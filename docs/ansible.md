@@ -29,6 +29,7 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 | `docker` | `docker01` | Docker CE, `daemon.json`, restart of socket containers |
 | `gitops_deploy` | `docker01` | timer that runs `deploy.sh` |
 | `gameserver_access` | `docker01` | SFTP users with SSH keys for the game server folders in `/srv/gameservers` |
+| `gameserver_backup` | `docker01` | one timer per game server that copies its saves for the restic run, see [backup-services.md](backup-services.md#game-servers) |
 | `postgresql`, `postgres_exporter` | `docker01` | PostgreSQL 18 (`pg_cron`, `pg_partman`), exporter on 9187 |
 | `postgresql_apply` | `docker01` | timer that runs `apply_declared.sh` |
 | `mariadb`, `mariadb_exporter` | `docker01` | MariaDB, exporter on 9104 |
@@ -147,6 +148,7 @@ All systemd timers set up by Ansible (no cron):
 |---|---|---|---|
 | `gitops-deploy.timer` | `docker01` | every 3 hours 08:00-20:00 (`gitops_deploy_calendar`) | `deploy.sh --pull --metrics-file ...`, see [docker.md](docker.md#automatic-deploy) |
 | `postgresql-apply.timer` | `docker01` | every 3 hours 08:30-20:30 (`postgresql_apply_calendar`) | `apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
+| `gameserver-backup-<server>.timer` | `docker01` | 02:30 UTC (`gameserver_backup_calendar`) | `gameserver-backup.sh <server> ...`, see [backup-services.md](backup-services.md#game-servers) |
 | `node-update-status.timer` | `docker01`, `k8sdev01` | 2 min after boot, then hourly | update metrics (above) |
 | `node-pvc-usage.timer` | `k8sdev01` | 3 min after boot, then every 15 minutes | volume usage metrics (above) |
 | unattended-upgrades | all | apt default | security updates, no reboot |

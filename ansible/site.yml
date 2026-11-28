@@ -23,6 +23,7 @@
         - docker
         - gitops_deploy
         - gameserver_access
+        - gameserver_backup
         - mariadb
         - mariadb_exporter
         - postgresql
@@ -74,6 +75,14 @@
   roles:
     - role: gameserver_access
       tags: gameserver_access
+
+# Copies the saves of the game servers for the nightly restic run (docs/backup-services.md: Game servers)
+- name: Copy the saves of the game servers regularly
+  hosts: has_gameserver_backup
+  become: true
+  roles:
+    - role: gameserver_backup
+      tags: gameserver_backup
 
 - name: Install MariaDB
   hosts: has_mariadb

@@ -14,8 +14,10 @@ apk add --no-cache restic rclone curl jq postgresql-client mariadb-client >/dev/
 
 # Static files only: the data directories of running services are not consistent when copied (see docs/backup-services.md).
 # /userdata/docker and /userdata/gitops are mounted read-only by the compose file
-KEY_FILES="/userdata/gitops /userdata/docker/offsite-sync/rclone/rclone.conf"
+KEY_FILES="/userdata/gitops /userdata/docker/offsite-sync/rclone/rclone.conf /userdata/docker/gameserver-backups"
 GITOPS_GIT_DIRECTORY=/userdata/gitops/.git
+# Copies of game server saves that scripts/docker/gameserver-backup.sh is still writing (it renames a copy when it is complete)
+UNFINISHED_GAMESERVER_COPIES="/userdata/docker/gameserver-backups/*/.tmp-*"
 MAX_UNUSED=10%
 # The repositories that other jobs write can still be locked when this run reaches them (a CronJob started late)
 RETRY_LOCK=15m
@@ -96,7 +98,7 @@ backup_key_files() {
     restic cat config >/dev/null 2>&1 || restic init || return 1
     # KEY_FILES is a list of paths without spaces, it must be split
     # shellcheck disable=SC2086
-    restic backup $KEY_FILES --exclude "$GITOPS_GIT_DIRECTORY"
+    restic backup $KEY_FILES --exclude "$GITOPS_GIT_DIRECTORY" --exclude "$UNFINISHED_GAMESERVER_COPIES"
 }
 
 # One group for all snapshots: the repository only holds the snapshots of this job (and the older ones

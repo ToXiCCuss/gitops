@@ -39,10 +39,20 @@ gitops_deploy_hosts:
 gameserver_access_hosts:
    - docker01
 
+# Copies the saves of the game servers with backup_paths (role gameserver_backup, docs/backup-services.md: Game servers)
+gameserver_backup_hosts:
+   - docker01
+
 # One folder /srv/gameservers/<name> and one group gs-<name> per game server. GIDs from 20000 on
 # (on docker01 only "debian" 1000 and "nobody" 65534 are taken). The container of docker/vhserver uses this GID (default.env)
+# backup_paths (optional): what scripts/docker/gameserver-backup.sh copies for the nightly backup, relative to the
+# server folder (the saves and the config, not the game files). A server without it is not copied.
 gameserver_access_servers:
-   - { name: vhserver, gid: 20000 }
+   - name: vhserver
+     gid: 20000
+     backup_paths:
+        - .config/unity3d/IronGate/Valheim
+        - config-lgsm
 
 # One entry per person. UIDs from 2000 on, the GID of the primary group is the UID. servers: names from the list above.
 # ssh_keys: public keys (no secret). A key or a person removed here loses access on the next run (the account is deleted, its files stay).

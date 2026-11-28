@@ -1,0 +1,50 @@
+---
+# One timer per game server that has backup_paths in gameserver_access_servers (group_vars/all/main.yml).
+# A server without backup_paths is not copied. Units of a server that was removed from the list stay: delete them by hand.
+- name: Ensure the folder of the copies
+  ansible.builtin.file:
+    path: "{{ gameserver_backup_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the service of every game server
+  ansible.builtin.template:
+    src: gameserver-backup.service.j2
+    dest: "/etc/systemd/system/gameserver-backup-{{ item.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ gameserver_access_servers | selectattr('backup_paths', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: gameserver_backup_services
+
+- name: Install the timer of every game server
+  ansible.builtin.template:
+    src: gameserver-backup.timer.j2
+    dest: "/etc/systemd/system/gameserver-backup-{{ item.name }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ gameserver_access_servers | selectattr('backup_paths', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: gameserver_backup_timers
+
+- name: Reload systemd after the units changed
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: gameserver_backup_services is changed or gameserver_backup_timers is changed
+
+# In check mode on a new host the unit files do not exist yet, so enabling them would fail
+- name: Ensure the timers are enabled and running
+  ansible.builtin.systemd:
+    name: "gameserver-backup-{{ item.name }}.timer"
+    state: started
+    enabled: true
+  loop: "{{ gameserver_access_servers | selectattr('backup_paths', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  ignore_errors: "{{ ansible_check_mode }}"

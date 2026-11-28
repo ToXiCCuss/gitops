@@ -104,6 +104,19 @@ docker run --rm --network shared curlimages/curl -s http://keycloak:8080/realms/
 - Policies come from the claim `roles`; the root login (`RUSTFS_ACCESS_KEY`) stays as emergency login
 - **Not verified:** whether `/rustfs/admin/v3/oidc/callback/default` is served on console port 9001 or API port 9000. On a 404 after Keycloak let the reverse proxy route `/rustfs/admin/` to 9000
 
+## Game servers
+
+The saves of the LinuxGSM servers (`/srv/gameservers/<server>`) go into the nightly restic run, not the game files (1-2 GB that can be downloaded again).
+
+- A server is in the backup when its entry in `gameserver_access_servers` (`ansible/group_vars/all/main.yml`) has `backup_paths`: folders or files relative to the server folder (Valheim: `.config/unity3d/IronGate/Valheim` with the world and admin lists, `config-lgsm` with name and password). The paths differ per game: look them up for a new game before you add it
+- Ansible role `gameserver_backup`: a timer `gameserver-backup-<server>.timer` per server, 02:30 UTC, runs `scripts/docker/gameserver-backup.sh`. It stops the container (it saves its world on stop), copies the paths to `/root/docker/gameserver-backups/<server>/<time>` and starts it again, so the server is down for a short time and the copy is consistent. The newest 7 copies stay
+- No race: one run per server (`flock`), the copy is written to `.tmp-<time>` and renamed when complete, and `restic-backup` excludes `.tmp-*` (`UNFINISHED_GAMESERVER_COPIES` in `docker/restic-backup/backup.sh`). restic only ever reads finished copies, so it does not matter when exactly it runs. Starting from the clock (02:30 before 03:00) only makes sure it finds today's copy
+- restic reads the folder `/userdata/docker/gameserver-backups` (below the mount of `/root/docker`, no change of the compose file for a new server). The copies hold the server password in `config-lgsm`: like `rclone.conf`, they are in the encrypted repository `docker`
+- Run now: `sudo scripts/docker/gameserver-backup.sh vhserver --path .config/unity3d/IronGate/Valheim --path config-lgsm --dry-run` (without `--dry-run` for real), or all of it with [backup-now.sh](#restic-backup)
+- Restore: restore the repository `docker` (`scripts/docker/restore.sh`), stop the server, copy the folders from `<server>/<time>` back to `/srv/gameservers/<server>` (keep owner and group: `cp -a`), start it
+- A server removed from the list keeps its timer and its copies: delete `gameserver-backup-<server>.*` in `/etc/systemd/system/` and the folder by hand
+- Not monitored yet: a failed copy shows up only in `journalctl -u gameserver-backup-<server>`, not in an alert
+
 ## Former Pelican backups
 
 Pelican was removed from the repo on 2026-11-28. The bucket `pelican` is listed under `removedBuckets` in `docker/rustfs/identities.json`, so `setup-rustfs.sh` deletes it with all archives (irreversible). The copy in pCloud (`Backups/s3/pelican/`) is not touched by that; delete it there by hand if it is not needed.

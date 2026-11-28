@@ -1,0 +1,14 @@
+---
+# Checkout of this repository on the host: the units run scripts/docker/gameserver-backup.sh from here
+gameserver_backup_repository_dir: /root/gitops
+
+# When the copies are made (systemd calendar event, UTC). The nightly restic run (BACKUP_HOUR in
+# docker/restic-backup/default.env) starts at 03:00 UTC and reads what is finished by then; a copy that is
+# still being written is invisible to it, so the time between the two is not needed for correctness
+gameserver_backup_calendar: "*-*-* 02:30:00 UTC"
+
+# How many finished copies stay per server
+gameserver_backup_keep_copies: 7
+
+# Folder of the copies (the same as TARGET_ROOT in gameserver-backup.sh, mounted into restic-backup below /userdata/docker)
+gameserver_backup_root: /root/docker/gameserver-backups

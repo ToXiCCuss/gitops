@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Copy the saves of the game server {{ item.name }} for the backup regularly
+
+[Timer]
+OnCalendar={{ gameserver_backup_calendar }}
+
+[Install]
+WantedBy=timers.target
