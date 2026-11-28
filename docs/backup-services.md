@@ -115,7 +115,7 @@ The saves of the LinuxGSM servers (`/srv/gameservers/<server>`) go into the nigh
 - Run now: `sudo scripts/docker/gameserver-backup.sh vhserver --path .config/unity3d/IronGate/Valheim --path config-lgsm --dry-run` (without `--dry-run` for real), or all of it with [backup-now.sh](#restic-backup)
 - Restore: restore the repository `docker` (`scripts/docker/restore.sh`), stop the server, copy the folders from `<server>/<time>` back to `/srv/gameservers/<server>` (keep owner and group: `cp -a`), start it
 - A server removed from the list keeps its timer and its copies: delete `gameserver-backup-<server>.*` in `/etc/systemd/system/` and the folder by hand
-- Not monitored yet: a failed copy shows up only in `journalctl -u gameserver-backup-<server>`, not in an alert
+- Monitoring: every run writes `gameserver-backup-<server>.prom` to the textfile collector (`gameserver_backup_success{server}`, `backup_last_success_timestamp_seconds{backup="gameserver-<server>"}`, `backup_last_duration_seconds`; after an error the time of the last success stays). Alerts `GameserverBackupFailed`, `BackupTooOld` (26 h, the existing rule) and `GameserverBackupNeverReported`, see [backups.md](backups.md#backup-age-alerts). The details of an error: `journalctl -u gameserver-backup-<server>`
 
 ## Former Pelican backups
 

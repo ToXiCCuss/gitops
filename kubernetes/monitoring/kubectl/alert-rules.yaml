@@ -123,6 +123,25 @@ spec:
             severity: critical
           annotations:
             summary: "Step {{ $labels.step }} of the restic repository {{ $labels.repository }} failed"
+        # gameserver-backup.sh (timer per game server on docker01, Ansible role gameserver_backup) copies the saves for the
+        # restic run and leaves gameserver_backup_success and the heartbeat backup_last_success_timestamp_seconds{backup="gameserver-<server>"}
+        # (BackupTooOld above reads that one). A failed run stays reported until the next success.
+        - alert: GameserverBackupFailed
+          expr: gameserver_backup_success == 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "The backup of the game server {{ $labels.server }} failed (journalctl -u gameserver-backup-{{ $labels.server }} on {{ $labels.instance }})"
+        # Fires for 26 h without any game server heartbeat, so also when the timers do not run at all. It stays active
+        # if the last game server is removed from gameserver_access_servers: then remove this rule too
+        - alert: GameserverBackupNeverReported
+          expr: absent(backup_last_success_timestamp_seconds{backup=~"gameserver-.+"})
+          for: 26h
+          labels:
+            severity: warning
+          annotations:
+            summary: "No game server backup ever reported a successful run (timers of the role gameserver_backup on docker01)"
         # The Forgejo and Vault backups are CronJobs in the cluster (forgejo-backup.yaml, kube-vault-backup.yaml);
         # their result comes from kube-state-metrics.
         # A failed job stays in the history, so only jobs of the last day count.

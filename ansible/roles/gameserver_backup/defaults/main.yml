@@ -12,3 +12,7 @@ gameserver_backup_keep_copies: 7
 
 # Folder of the copies (the same as TARGET_ROOT in gameserver-backup.sh, mounted into restic-backup below /userdata/docker)
 gameserver_backup_root: /root/docker/gameserver-backups
+
+# Textfile collector directory of the node_exporter (the same as node_exporter_textfile_dir in the node_exporter role).
+# Every run leaves its result there, Prometheus alerts on it (kubernetes/monitoring/kubectl/alert-rules.yaml)
+gameserver_backup_metrics_dir: /var/lib/prometheus/node-exporter

@@ -4,11 +4,17 @@
 # Copies the saves of a game server (LinuxGSM container) to a folder that the nightly restic run reads.
 # Only the paths you name, not the game files (1-2 GB that can be downloaded again).
 #
-#   sudo scripts/docker/gameserver-backup.sh SERVER --path RELATIVE_PATH [--path ...] [--keep COPIES] [--dry-run]
+#   sudo scripts/docker/gameserver-backup.sh SERVER --path RELATIVE_PATH [--path ...] [--keep COPIES] [--metrics-file FILE] [--dry-run]
 #
 #   SERVER         name of the server: its folder is /srv/gameservers/SERVER and its container is called SERVER
 #   --path PATH    a folder or file of the server folder that holds saves or config, relative to it (at least one)
 #   --keep COPIES  how many finished copies stay (default 7)
+#   --metrics-file FILE
+#                  write the result of the run for the node_exporter textfile collector: the heartbeat
+#                  backup_last_success_timestamp_seconds{backup="gameserver-SERVER"} (the alerts BackupTooOld and
+#                  GameserverBackupNeverReported read it) and gameserver_backup_success{server} (alert
+#                  GameserverBackupFailed). After an error the time of the last success stays as it was.
+#                  A run that finds another one in progress writes nothing
 #   --dry-run      print what would happen, change nothing
 #
 # No race with restic or another run:
@@ -36,6 +42,9 @@ readonly SAVE_PATH_PATTERN="^[A-Za-z0-9._][A-Za-z0-9._/-]*$"
 server_name=""
 save_paths=()
 is_dry_run=false
+metrics_file=""
+has_lock=false
+started_at=0
 keep_copies="$DEFAULT_KEEP_COPIES"
 stopped_by_script=false
 temporary_copy=""
@@ -44,7 +53,7 @@ log() { echo "$*" >&2; }
 die() { log "ERROR: $*"; exit 1; }
 
 usage() {
-  log "Usage: $0 SERVER --path RELATIVE_PATH [--path ...] [--keep COPIES] [--dry-run]"
+  log "Usage: $0 SERVER --path RELATIVE_PATH [--path ...] [--keep COPIES] [--metrics-file FILE] [--dry-run]"
   exit 2
 }
 
@@ -63,6 +72,9 @@ parse_arguments() {
       --keep)
         [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || usage
         keep_copies="$2"; shift 2 ;;
+      --metrics-file)
+        [[ $# -ge 2 && "$2" == /* ]] || usage
+        metrics_file="$2"; shift 2 ;;
       --dry-run) is_dry_run=true; shift ;;
       *) usage ;;
     esac
@@ -77,8 +89,40 @@ check_requirements() {
   [[ -d "$SERVERS_ROOT/$server_name" ]] || die "$SERVERS_ROOT/$server_name does not exist"
 }
 
-# Starts the server again if this script stopped it, removes an unfinished copy
+read_previous_success_time() {
+  local previous=""
+  if [[ -r "$metrics_file" ]]; then
+    previous="$(awk '/^backup_last_success_timestamp_seconds/ {print $2}' "$metrics_file")"
+  fi
+  echo "${previous:-0}"
+}
+
+# print_metrics <exit status> <now> <time of the last success>
+print_metrics() {
+  local is_success=0
+  [[ "$1" -eq 0 ]] && is_success=1
+  printf 'backup_last_success_timestamp_seconds{backup="gameserver-%s"} %s\n' "$server_name" "$3"
+  printf 'backup_last_duration_seconds{backup="gameserver-%s"} %s\n' "$server_name" "$(($2 - started_at))"
+  printf 'gameserver_backup_success{server="%s"} %s\n' "$server_name" "$is_success"
+  printf 'gameserver_backup_last_run_timestamp_seconds{server="%s"} %s\n' "$server_name" "$2"
+}
+
+# Written to a temporary file and moved, so the node_exporter never reads a half written file
+write_metrics() {
+  local exit_status="$1" now last_success
+  now="$(date +%s)"
+  last_success="$(read_previous_success_time)"
+  if [[ "$exit_status" -eq 0 ]]; then
+    last_success="$now"
+  fi
+  if ! print_metrics "$exit_status" "$now" "$last_success" > "$metrics_file.tmp" || ! mv "$metrics_file.tmp" "$metrics_file"; then
+    log "WARNING: writing the metrics to $metrics_file failed"
+  fi
+}
+
+# Starts the server again if this script stopped it, removes an unfinished copy and reports the result
 cleanup() {
+  local exit_status=$?
   if [[ -n "$temporary_copy" && -d "$temporary_copy" ]]; then
     rm -rf "$temporary_copy"
   fi
@@ -86,11 +130,16 @@ cleanup() {
     log "Starting $server_name"
     docker start "$server_name" >/dev/null || log "ERROR: $server_name did not start, start it by hand"
   fi
+  if [[ -n "$metrics_file" && "$has_lock" == true ]]; then
+    write_metrics "$exit_status"
+  fi
 }
 
 acquire_lock() {
   exec 9>"$LOCK_DIRECTORY/gameserver-backup-$server_name.lock"
   flock --nonblock 9 || die "another run for $server_name is in progress"
+  has_lock=true
+  started_at="$(date +%s)"
 }
 
 # Unfinished copies of a run that was killed: the lock guarantees that nobody is writing them

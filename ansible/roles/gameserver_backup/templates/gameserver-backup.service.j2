@@ -7,7 +7,7 @@ After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart={{ gameserver_backup_repository_dir }}/scripts/docker/gameserver-backup.sh {{ item.name }} --keep {{ gameserver_backup_keep_copies }}{% for path in item.backup_paths %} --path {{ path }}{% endfor %}
+ExecStart={{ gameserver_backup_repository_dir }}/scripts/docker/gameserver-backup.sh {{ item.name }} --keep {{ gameserver_backup_keep_copies }} --metrics-file {{ gameserver_backup_metrics_dir }}/gameserver-backup-{{ item.name }}.prom{% for path in item.backup_paths %} --path {{ path }}{% endfor %}
 
 # The server needs up to 60 s to stop, then the copy
 TimeoutStartSec=15min
