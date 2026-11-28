@@ -38,6 +38,21 @@
     line: "listen_addresses = '*'"
   notify: restart postgresql
 
+# Debian's postgresql.conf includes conf.d last, so these values win over the ones in postgresql.conf.
+# Quoted values are valid for every setting type.
+- name: Configure memory, planner and WAL settings
+  copy:
+    dest: "{{ postgresql_conf_dir }}/60-gitops.conf"
+    content: |
+      # Managed by Ansible (role postgresql, variable postgresql_settings)
+      {% for name, value in postgresql_settings.items() %}
+      {{ name }} = '{{ value }}'
+      {% endfor %}
+    owner: postgres
+    group: postgres
+    mode: "0644"
+  notify: restart postgresql
+
 - name: Allow external access in pg_hba.conf
   lineinfile:
     path: "{{ postgresql_hba_conf }}"

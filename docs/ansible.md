@@ -165,6 +165,8 @@ Included at the end of `postgresql` and `mariadb`, per database:
 - `limits.conf` is not used (systemd ignores it); service restarts once when the drop-in changes
 - Values: role `defaults/main.yml`
 
+PostgreSQL server settings (memory, planner, WAL) come from pgtune and live in `postgresql_settings` (role `postgresql`, `defaults/main.yml`). The role writes them to `/etc/postgresql/18/main/conf.d/60-gitops.conf` and restarts PostgreSQL when the file changes (short outage for Keycloak and the other containers on docker01). `io_method = io_uring` needs a PostgreSQL build with liburing and `kernel.io_uring_disabled = 0`, otherwise PostgreSQL does not start; check both on a new host (`SELECT enumvals FROM pg_settings WHERE name = 'io_method'`).
+
 ## Game server access
 
 Role `gameserver_access`: people upload to the game server folders over SFTP with their own SSH key. The compose projects of the game servers are deployed by `deploy.sh` as usual; this role only handles the files.

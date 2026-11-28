@@ -2,3 +2,28 @@
 postgresql_version: 18
 postgresql_conf: "/etc/postgresql/{{ postgresql_version }}/main/postgresql.conf"
 postgresql_hba_conf: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+postgresql_conf_dir: "/etc/postgresql/{{ postgresql_version }}/main/conf.d"
+
+# Server settings from pgtune (PostgreSQL 18, mixed, 4 CPUs, 8 GB, 100 connections, SSD, data smaller than RAM).
+# io_method = io_uring: PostgreSQL does not start if the build or the kernel lacks it. Checked on docker01
+# (2026-11-28): the build lists io_uring in pg_settings, kernel.io_uring_disabled = 0.
+# max_worker_processes stays at the default 8 (pg_cron and pg_partman_bgw use some).
+# shared_buffers, max_connections, wal_buffers and io_method need a restart, the handler does it.
+postgresql_settings:
+  max_connections: 100
+  shared_buffers: 2GB
+  effective_cache_size: 6GB
+  maintenance_work_mem: 512MB
+  wal_buffers: 16MB
+  random_page_cost: 1.1
+  effective_io_concurrency: 200
+  maintenance_io_concurrency: 200
+  work_mem: 12MB
+  jit: "off"
+  wal_compression: lz4
+  io_method: io_uring
+  min_wal_size: 1GB
+  max_wal_size: 4GB
+  max_parallel_workers_per_gather: 2
+  max_parallel_workers: 4
+  max_parallel_maintenance_workers: 2
