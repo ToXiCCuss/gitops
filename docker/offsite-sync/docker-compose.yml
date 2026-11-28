@@ -4,6 +4,8 @@ services:
     container_name: offsite-sync
     labels:
       gitops.type: "backup"
+      # Changes when a file of this folder changes (scripts/docker/deploy.sh), so a changed mounted script recreates the container
+      gitops.files-hash: "${GITOPS_FILES_HASH:-}"
     # The secrets come from Vault (docker/offsite-sync), scripts/docker/deploy.sh writes them to vault.env before it starts the project.
     # The file is optional so that docker compose logs/ps work without it. Deploy only with deploy.sh
     env_file:

@@ -28,6 +28,9 @@
 # fallback). A project in S3_IDENTITIES also gets the keys of its S3 identity (docker/s3/<identity>)
 # as AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. Needs curl and jq.
 #
+# A project whose compose file uses the label gitops.files-hash: "${GITOPS_FILES_HASH:-}" is recreated when any file of its folder
+# changed, also a script that is mounted into the container (a mounted file is otherwise not noticed by Compose).
+#
 # A project can have a pre-deploy.sh: it is run with bash after the variables were
 # checked and before the container is started. If it fails, that project is not deployed.
 # =============================================================================
@@ -305,6 +308,14 @@ adopt() {
     done
 }
 
+# files_hash <directory>: a checksum of the files of a project folder (without the host-only override.env). The compose files
+# of the projects that mount a script into the container (restic-backup: backup.sh, offsite-sync: sync.sh) put it into a label.
+# Compose only compares its own configuration with the container, never the content of a mounted file: without the label a changed
+# script would run in the container only after a manual restart
+files_hash() {
+    (cd "$1" && find . -type f ! -name override.env -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+}
+
 ensure_shared_network
 
 for project in "${PROJECTS[@]}"; do
@@ -325,7 +336,7 @@ for project in "${PROJECTS[@]}"; do
 
     proj="${project,,}"
     [[ -z "$ADOPT" ]] || adopt "$project" "$proj"
-    if (cd "$dir" && docker compose -p "$proj" up -d); then
+    if (cd "$dir" && GITOPS_FILES_HASH="$(files_hash "$dir")" docker compose -p "$proj" up -d); then
         success "$project is up"
         SUCCEEDED+=("$project")
     else
