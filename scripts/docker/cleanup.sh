@@ -11,7 +11,7 @@
 # Images that are pulled by digest (all of docker/) have no tag, so the old versions that Renovate
 # left behind show up as repository:<none>. Never removed, only listed: images with a tag, volumes,
 # stopped containers and networks. Volumes hold data, the images netbird-rollback/* are the rollback
-# points of netbird_upgrade.sh, and Pelican creates its networks and game server containers itself.
+# points of netbird_upgrade.sh.
 # =============================================================================
 
 set -euo pipefail

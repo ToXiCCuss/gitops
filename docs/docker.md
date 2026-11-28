@@ -7,7 +7,6 @@ Compose projects in `docker/`, deployed by `scripts/docker/deploy.sh` on `docker
 | `restic-backup`, `offsite-sync`, `rustfs` | backups, see [backups.md](backups.md) |
 | `netbird` | self-hosted NetBird server, see [netbird.md](netbird.md) |
 | `keycloak`, `keycloak-config` | login, see [keycloak.md](keycloak.md) |
-| `pelicanPanel`, `pelicanWings` | game servers |
 | `vhserver` | Valheim server (LinuxGSM), files over SFTP, see [ansible.md](ansible.md#game-server-access) |
 | `arcane` | Docker web UI, see [Arcane](#arcane) |
 | `cadvisor` | container metrics |
@@ -22,7 +21,7 @@ Compose projects in `docker/`, deployed by `scripts/docker/deploy.sh` on `docker
 
 - Projects with one container (`cadvisor`, `offsite-sync`, `restic-backup`, `rustfs`, `keycloak`, `keycloak-config`, `pokelit-bot`, `arcane`) share the network `shared` (`172.28.0.0/24`). `deploy.sh` creates it when it is missing; the compose files declare it `external`. Containers reach each other by container name (`keycloak-config` reaches `http://keycloak:8080`)
 - Their access to the host (PostgreSQL, MariaDB, S3) goes through `host.docker.internal`; Keycloak is reached by container name (`http://keycloak:8080`), because its published port 8180 is not open in UFW. The UFW rules allow `172.16.0.0/12`: a network outside of it (Docker takes `192.168.x` when `172.16.0.0/12` is used up) would lose that access
-- `netbird` (fixed subnet `172.30.0.0/24`, Traefik `172.30.0.10`) and the networks of Pelican (`pelicanpanel_default`, `wings0`, `pelican_nw`) stay as they are
+- `netbird` (fixed subnet `172.30.0.0/24`, Traefik `172.30.0.10`) stays as it is
 - After the first deploy the old networks (`cadvisor_default`, `offsite-sync_default`, `restic-backup_default`, `rustfs_default`, `keycloak`) are empty: `scripts/docker/cleanup.sh` lists them, remove by hand with `docker network rm <name>`
 
 ## Arcane
@@ -63,8 +62,8 @@ sudo scripts/docker/deploy.sh --list
 | `backup-now.sh [--background]` | all backups + offsite sync now (log: `/var/log/backup-now.log`) |
 | `setup-backup-host.sh`, `setup-rustfs.sh`, `restore.sh` | see [backups.md](backups.md) |
 
-- `cleanup.sh` only lists: tagged images without container, volumes (data), stopped containers, networks, `netbird-rollback/*`, Pelican's own networks
-- Containers mounting `/var/run/docker.sock` (`pelican_wings`): Docker runs with `live-restore`, so a `dockerd` restart leaves them on the old socket. Role `docker` adds a drop-in `docker.service.d/restart-socket-containers.conf` that restarts `docker_socket_containers` after each start
+- `cleanup.sh` only lists: tagged images without container, volumes (data), stopped containers, networks, `netbird-rollback/*`
+- Containers mounting `/var/run/docker.sock` (`arcane`): Docker runs with `live-restore`, so a `dockerd` restart leaves them on the old socket. Role `docker` adds a drop-in `docker.service.d/restart-socket-containers.conf` that restarts `docker_socket_containers` after each start
 - Move from the old management UI (once): `git pull`, `setup-backup-host.sh`, secrets into Vault, then deploy project by project with `--adopt` (removes the same-named container of another Compose project; short interruption, data stays), finally remove the old UI container
 
 ## Automatic deploy

@@ -30,7 +30,7 @@ flowchart LR
 | Offsite sync | copies the whole S3 to pCloud and verifies | deleted/overwritten files stay 30 days in `Backups-deleted` |
 
 - Everything writes to the S3 only; pCloud is written by the offsite sync alone
-- **Not covered:** Kubernetes PVCs except Forgejo. Pelican Panel and Wings config (on purpose), etcd snapshots, Jenkins build history, Traces and Loki logs are also not covered
+- **Not covered:** Kubernetes PVCs except Forgejo, etcd snapshots, Jenkins build history, Traces and Loki logs are also not covered
 - MariaDB is only backed up once `MARIADB_PASSWORD` is in the Vault secret `docker/restic-backup`
 
 ## Retention, checks and schedule
@@ -101,7 +101,7 @@ docker exec offsite-sync sh -c 'wget -q -O /dev/null --header "Content-Type: app
 1. pCloud remote: on a machine with browser + rclone run `rclone authorize "pcloud"`, keep the token JSON (setup script asks for it and creates remote `pCloud` in `/root/.config/rclone/rclone.conf`; an existing remote is reused)
 2. Discord webhook ([above](#discord-alerts))
 3. Prepare the host (data directories, `rclone.conf`, pCloud check): `sudo scripts/docker/setup-backup-host.sh`
-4. RustFS ([backup-services.md](backup-services.md#rustfs)): keys in Vault, deploy `rustfs`, `sudo scripts/docker/setup-rustfs.sh` (buckets `backups`, `databases`, `vault`, `pelican`, `netbird`, users, policies)
+4. RustFS ([backup-services.md](backup-services.md#rustfs)): keys in Vault, deploy `rustfs`, `sudo scripts/docker/setup-rustfs.sh` (buckets `backups`, `databases`, `vault`, `netbird`, users, policies)
 5. Secrets into Vault (`vault kv put docker/<project> ...`, admin token); `deploy.sh` lists what is missing:
 
 | Secret | Keys |
@@ -146,7 +146,6 @@ A backup never restored is not a backup. After the first nightly sync, then quar
 | Vault | `scripts/vault/vault_restore.sh` |
 | NetBird server | `netbird_restore.sh` |
 | Forgejo | CronJob `forgejo-restore`, see [apps.md](apps.md#forgejo) |
-| Pelican game servers | Pelican Panel, or unpack the `.tar.gz` by hand |
 | Whole S3 lost | restic directly from pCloud |
 
 `restore.sh` takes `docker`, `databases`, `vault`, `netbird`, `forgejo` (the last three can be browsed this way). Needs the running container `restic-backup`; with the S3 gone use `--from pcloud`.
@@ -210,10 +209,6 @@ sudo netbird_restore.sh
 ```
 
 - After a failed upgrade: `netbird_rollback.sh` returns to the rollback point from `netbird_upgrade.sh`
-
-### Pelican game servers
-
-Panel -> server -> Backups -> Restore. Pelican fetches from bucket `pelican`; the Wings must reach port 9000. Panel and Wings config are not backed up on purpose ([backup-services.md](backup-services.md#pelican-s3-backups)). Without the Panel unpack the `.tar.gz` by hand.
 
 ### The S3 is lost
 

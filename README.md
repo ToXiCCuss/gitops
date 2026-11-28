@@ -36,7 +36,7 @@ flowchart TB
     kc["Keycloak"]
     db[("PostgreSQL, MariaDB")]
     s3[("RustFS S3")]
-    pel["Pelican game servers"]
+    pel["Valheim game server"]
   end
   git --> argocd
   git --> timer
@@ -58,7 +58,7 @@ flowchart TB
 | Host | Runs | Reached via |
 |---|---|---|
 | `k8sdev01` | k3s: Argo CD, Vault, Istio, Harbor, Jenkins, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.k8sdev.rjst.de`); public hosts only through the public Istio gateway |
-| `docker01` | Compose projects (NetBird server, Keycloak, RustFS, backups, Pelican, cAdvisor), PostgreSQL 18, MariaDB, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
+| `docker01` | Compose projects (NetBird server, Keycloak, RustFS, backups, game servers, cAdvisor), PostgreSQL 18, MariaDB, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
 
 ## How a change goes live
 
@@ -139,7 +139,7 @@ Overview, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Vault: init, secrets, operator, AppRoles, OIDC | [docs/vault.md](docs/vault.md) |
 | Docker host: deploy, timer, secrets | [docs/docker.md](docs/docker.md) |
 | Backups: overview, alerts, restore | [docs/backups.md](docs/backups.md) |
-| Backup services: restic, dumps, RustFS, Pelican, Vault, NetBird | [docs/backup-services.md](docs/backup-services.md) |
+| Backup services: restic, dumps, RustFS, Vault, NetBird | [docs/backup-services.md](docs/backup-services.md) |
 | Ansible roles, firewall, k3s, timers | [docs/ansible.md](docs/ansible.md) |
 | Databases: scripts, audit log, declared access | [docs/databases.md](docs/databases.md) |
 | NetBird: server, CrowdSec, Kubernetes access | [docs/netbird.md](docs/netbird.md) |

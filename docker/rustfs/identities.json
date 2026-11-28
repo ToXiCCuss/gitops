@@ -1,17 +1,16 @@
 {
-  "buckets": ["backups", "databases", "vault", "pelican", "netbird", "forgejo", "er-launcher-dev", "er-launcher"],
-  "removedBuckets": ["leantime", "tofu-state"],
-  "removedIdentities": ["leantime", "databasus", "tofu-state"],
+  "buckets": ["backups", "databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher"],
+  "removedBuckets": ["leantime", "tofu-state", "pelican"],
+  "removedIdentities": ["leantime", "databasus", "tofu-state", "pelican"],
   "identities": [
     { "name": "restic-backup", "access": "readwrite", "buckets": ["backups", "databases", "vault", "netbird", "forgejo"] },
     { "name": "vault", "access": "readwrite", "buckets": ["vault"] },
-    { "name": "pelican", "access": "readwrite", "buckets": ["pelican"] },
     { "name": "netbird", "access": "readwrite", "buckets": ["netbird"] },
     { "name": "forgejo", "access": "readwrite", "buckets": ["forgejo"] },
     { "name": "er-launcher-dev", "access": "readwrite", "buckets": ["er-launcher-dev"],
       "vaultCopy": { "path": "dev/er-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
     { "name": "er-launcher", "access": "readwrite", "buckets": ["er-launcher"],
       "vaultCopy": { "path": "prod/er-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
-    { "name": "offsite-sync", "access": "read", "buckets": ["backups", "databases", "vault", "pelican", "netbird", "forgejo", "er-launcher-dev", "er-launcher"] }
+    { "name": "offsite-sync", "access": "read", "buckets": ["backups", "databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher"] }
   ]
 }

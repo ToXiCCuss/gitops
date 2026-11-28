@@ -104,29 +104,9 @@ docker run --rm --network shared curlimages/curl -s http://keycloak:8080/realms/
 - Policies come from the claim `roles`; the root login (`RUSTFS_ACCESS_KEY`) stays as emergency login
 - **Not verified:** whether `/rustfs/admin/v3/oidc/callback/default` is served on console port 9001 or API port 9000. On a 404 after Keycloak let the reverse proxy route `/rustfs/admin/` to 9000
 
-## Pelican S3 backups
+## Former Pelican backups
 
-Pelican stores server backups in bucket `pelican` (identity `pelican`: Read/Write/List on this bucket only, created by `setup-rustfs.sh`). Field names may differ per version.
-
-| Setting | Value |
-|---|---|
-| Driver | S3 in admin settings (Backups) |
-| Endpoint | `http://100.67.0.1:9000` (NetBird address of `docker01`) |
-| Bucket / region | `pelican` / any (e.g. `us-east-1`), path-style on |
-| Keys | identity `pelican`: `vault kv get docker/s3/pelican` (no spaces/quotes; the browser password manager may fill wrong fields) |
-
-- Why the IP: reachable from Panel and Wings (containers do not know `host.docker.internal` there nor `docker01.vpn.rjst.de`, host DNS is the NetBird resolver) and for browser downloads (presigned URLs; the browser must be in NetBird)
-- The firewall rule for `172.16.0.0/12` covers destination `100.67.0.1`. Test (`open` is right):
-
-```bash
-docker run --rm --network wings0 alpine nc -zv -w 5 100.67.0.1 9000
-docker run --rm --network pelicanpanel_default alpine nc -zv -w 5 100.67.0.1 9000
-```
-
-- Test a backup, the download and a restore on a test server; set backups per server in Pelican (every backup is a full archive, no deduplication)
-- Backups are **plain `.tar.gz`, not encrypted**, restic is not involved; readable in the S3 and, after the sync, in pCloud (`Backups/s3/pelican/`, deleted archives stay 30 days in `Backups-deleted`). Intended
-- Panel deliberately **not** backed up (SQLite in volume `pelican_panel_data`, only users/nodes/servers config); Wings config (`/etc/pelican`, node token) is recreated with the node; `/var/lib/pelican` is covered by the S3 backups
-- Restore without the Panel: download the `.tar.gz` from S3 or pCloud and unpack into the server's data directory
+Pelican was removed from the repo on 2026-11-28. The bucket `pelican` is listed under `removedBuckets` in `docker/rustfs/identities.json`, so `setup-rustfs.sh` deletes it with all archives (irreversible). The copy in pCloud (`Backups/s3/pelican/`) is not touched by that; delete it there by hand if it is not needed.
 
 ## Vault backup
 
