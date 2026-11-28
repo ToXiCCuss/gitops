@@ -13,7 +13,7 @@ spec:
   sources:
     - repoURL: 'ghcr.io/bakito/helm-charts'
       path: 'vault-unsealer'
-      targetRevision: 0.4.1
+      targetRevision: 0.5.0
       chart: vault-unsealer
       plugin:
         name: argocd-vault-plugin-helm
