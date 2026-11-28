@@ -168,7 +168,7 @@ sudo scripts/docker/restore.sh restore docker <snapshot> --include /userdata/doc
 
 ### Game servers
 
-The saves of the LinuxGSM servers are in the repository `docker` under `/userdata/docker/gameserver-backups/<server>/<time>/` (what is copied, when and why: [backup-services.md](backup-services.md#game-servers)). `<time>` is the UTC time of the copy, `20261128T023001Z`. Each copy holds the paths of `backup_paths`, for Valheim `.config/unity3d/IronGate/Valheim` (worlds in `worlds_local/<world>/`, admin lists) and `config-lgsm` (name and password).
+The saves of the LinuxGSM servers are in the repository `docker` under `/userdata/docker/gameserver-backups/<server>/<time>/` (what is copied, when and why: [backup-services.md](backup-services.md#game-servers)). `<time>` is the UTC time of the copy, `20261128T023001Z`. Each copy holds the paths of `backup_paths`, for Valheim `.config/unity3d/IronGate/Valheim` (worlds in `worlds_local/<world>/`: `_main.<n>.db2`, `_main.<n>.fwl2`, `_main.<n>.chunks`, `_main.<n>.ok` and many `*.chunk` files; admin lists) and `config-lgsm` (the LinuxGSM config with `vhserver.cfg`, `secrets-vhserver.cfg` and the defaults).
 
 **Test (quarterly, the server keeps running):** nothing is written to `/srv/gameservers`, so the live world is safe.
 
@@ -178,9 +178,9 @@ sudo scripts/docker/restore.sh --from pcloud files docker latest | grep gameserv
 sudo scripts/docker/restore.sh --from pcloud restore docker latest --include /userdata/docker/gameserver-backups/vhserver
 ```
 
-- The test passes if the restored folder (`/root/docker/restic-backup/restore/docker-<snapshot>-<time>`, the snapshot path `userdata/docker/gameserver-backups/vhserver/...` below it) holds a copy that is not older than two days and the world files (`.db` and `.fwl`) are there and not empty: `find <folder> -path "*worlds_local*" -type f -size +0 -ls`, and `config-lgsm/vhserver/vhserver.cfg` exists
+- The test passes if the restored folder (`/root/docker/restic-backup/restore/docker-<snapshot>-<time>`, the snapshot path `userdata/docker/gameserver-backups/vhserver/...` below it) holds a copy that is not older than two days and the newest `_main.<n>.db2` and `_main.<n>.fwl2` of the world are there and not empty (the world files are folders of `.chunk` files, so the size of the folder matters more than one file): `find <folder> -path "*worlds_local*" -type f -size +0 -ls`, and `config-lgsm/vhserver/vhserver.cfg` and `secrets-vhserver.cfg` exist
 - `--from pcloud` also proves that the offsite sync works. Do not start a second server from the copy on the host: it would use the same ports
-- Delete the restore folder afterwards, `vhserver.cfg` holds the server password in plain text
+- Delete the restore folder afterwards, `config-lgsm` holds the server password in plain text
 
 **Restore (world lost or broken):**
 
