@@ -4,8 +4,9 @@
 # Meant for a person who administers the server by hand. Application logins never get this (user_create.sh and
 # person_grant.sh give rights on single databases).
 #
-# The login is only allowed from localhost (socket, or TCP from the host itself, e.g. through an SSH tunnel).
-# The firewall lets only the Docker networks reach port 3306, so a host '%' would only add Docker containers.
+# The login is only allowed from the NetBird network (host '100.64.%'), so a client on the VPN connects directly.
+# Not '%': port 3306 is also open for the Docker networks, and no container should reach a full-rights login.
+# Locally, root uses the socket (sudo mariadb) anyway.
 #
 # Nothing is written to Vault. The password is typed in at the prompt (asked twice, not echoed) and handed to
 # MariaDB on stdin, so it never shows up in the process list, a file or the log. Keep it in your password manager.
@@ -23,7 +24,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 # the 80 characters of a MariaDB user name
 readonly MAX_NAME_LENGTH=80
 readonly MIN_PASSWORD_LENGTH=12
-readonly USER_HOST="localhost"
+readonly USER_HOST="100.64.%"
 readonly FULL_GRANT_PATTERN='^GRANT ALL PRIVILEGES ON \*\.\* TO .* WITH GRANT OPTION'
 
 RESET=false
