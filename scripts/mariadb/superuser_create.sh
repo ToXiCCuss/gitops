@@ -4,7 +4,8 @@
 # Meant for a person who administers the server by hand. Application logins never get this (user_create.sh and
 # person_grant.sh give rights on single databases).
 #
-# The login is only allowed from the NetBird network (host '100.64.%'), so a client on the VPN connects directly.
+# The login is only allowed from the NetBird network 100.64.0.0/10 (MariaDB writes it as address/netmask),
+# so a client on the VPN connects directly. A pattern like '100.64.%' is too narrow: peers get any 100.64-100.127.
 # Not '%': port 3306 is also open for the Docker networks, and no container should reach a full-rights login.
 # Locally, root uses the socket (sudo mariadb) anyway.
 #
@@ -24,7 +25,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 # the 80 characters of a MariaDB user name
 readonly MAX_NAME_LENGTH=80
 readonly MIN_PASSWORD_LENGTH=12
-readonly USER_HOST="100.64.%"
+readonly USER_HOST="100.64.0.0/255.192.0.0"
 readonly FULL_GRANT_PATTERN='^GRANT ALL PRIVILEGES ON \*\.\* TO .* WITH GRANT OPTION'
 
 RESET=false
