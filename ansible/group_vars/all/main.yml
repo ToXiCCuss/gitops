@@ -104,11 +104,12 @@ host_config:
       - { port: 2456,  proto: udp, comment: "Valheim game server" }
       - { port: 2457,  proto: udp, comment: "Valheim game server" }
       - { port: 2458,  proto: udp, comment: "Valheim game server" }
-      - { port: 15636, proto: udp, comment: "Enshrouded game server" }
-      - { port: 15637, proto: udp, comment: "Enshrouded query (Steam)" }
       - { port: 5432,  proto: tcp, from_ip: 172.16.0.0/12, comment: "PostgreSQL from the Docker networks" }
       - { port: 3306,  proto: tcp, from_ip: 172.16.0.0/12, comment: "MariaDB from the Docker networks" }
       - { port: 9000,  proto: tcp, from_ip: 172.16.0.0/12, comment: "RustFS S3 from the Docker networks" }
+    firewall_rules_removed:
+      - { port: 15636, proto: udp, comment: "Enshrouded game server" }
+      - { port: 15637, proto: udp, comment: "Enshrouded query (Steam)" }
   k8sdev01:
     # Only reached through NetBird, but UFW also filters what the pods send to the host
     # (e.g. the Kubernetes service address of the API server). docs.k3s.io asks for both CIDRs.
@@ -144,4 +145,5 @@ _config: "{{ (host_config | default({})).get('all', {}) | combine((host_config |
 
 # ── Per-host settings resolved from host_config ──────────────────────────────
 firewall_rules: "{{ _config['firewall_rules'] | default([]) }}"
+firewall_rules_removed: "{{ _config['firewall_rules_removed'] | default([]) }}"
 k3s_config: "{{ _config['k3s_config'] | default({}) }}"

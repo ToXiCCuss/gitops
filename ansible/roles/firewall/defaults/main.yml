@@ -5,3 +5,7 @@
 # Set per host in host_config (group_vars/all/main.yml). Incoming traffic that
 # matches none of them is denied.
 firewall_rules: []
+
+# Rules to delete from UFW, same format as firewall_rules (port, proto and from_ip must match
+# the rule that was created). Move an entry here when it leaves firewall_rules.
+firewall_rules_removed: []

@@ -13,6 +13,18 @@
   loop_control:
     label: "{{ item.comment }}"
 
+# The allow task above never removes anything, so retired rules are listed explicitly.
+- name: Delete the retired ports
+  community.general.ufw:
+    rule: allow
+    delete: true
+    port: "{{ (item.port | string) if item.port is defined else omit }}"
+    proto: "{{ item.proto | default(omit) }}"
+    from_ip: "{{ item.from_ip | default('any') }}"
+  loop: "{{ firewall_rules_removed }}"
+  loop_control:
+    label: "{{ item.comment }}"
+
 # Without an open port the client cannot be reached directly and falls back to the relay
 - name: Allow the WireGuard port of the NetBird client
   community.general.ufw:

@@ -43,7 +43,7 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 - UFW only filters host processes (sshd, PostgreSQL, node_exporter, NetBird client); **Docker-published ports bypass it** (FORWARD chain)
 - No SSH rule: hosts are reached through NetBird, port 22 is closed
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
-- Rules are never removed: delete by hand once (`ufw delete ...`) after removing from `firewall_rules`
+- Removing an entry from `firewall_rules` does not delete the rule: move it to `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it. Drop the entry once it has run on the host
 - Check: `--tags firewall --check --diff`, compare with `ufw status verbose`
 
 ```yaml
