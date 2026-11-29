@@ -1,7 +1,8 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
 # MariaDB view for the mysqld_exporter on docker01 (job mysqld-exporter): sessions, throughput, InnoDB, tables
-# and threads, and the exporter itself. Own build (replaces the import 14057). Needs the default collectors plus
-# info_schema.processlist (Ansible role mariadb_exporter). Alert: MariaDBDown (alert-rules.yaml).
+# and threads, storage, statements and the exporter itself. Own build (replaces the import 14057). Needs the
+# default collectors plus info_schema.processlist, info_schema.tables and perf_schema.eventsstatements (Ansible
+# role mariadb_exporter) and performance_schema = ON (role mariadb). Alert: MariaDBDown (alert-rules.yaml).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -1751,13 +1752,237 @@ data:
           }
         },
         {
+          "id": 33,
+          "type": "timeseries",
+          "title": "Redo log written",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 48,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "rate(mysql_global_status_innodb_os_log_written{instance=\"$instance\"}[$__rate_interval])",
+              "legendFormat": "Redo log",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": true,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "description": "Bytes written to the redo log per second, the write load behind every commit."
+        },
+        {
+          "id": 34,
+          "type": "timeseries",
+          "title": "Checkpoint age",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 48,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "mysql_global_status_innodb_checkpoint_age{instance=\"$instance\"}",
+              "legendFormat": "Checkpoint age",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "mysql_global_status_innodb_checkpoint_max_age{instance=\"$instance\"}",
+              "legendFormat": "Max age",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": true,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "description": "Redo log not yet covered by a checkpoint. Close to the max age InnoDB has to flush pages hard (stalls): raise innodb_log_file_size."
+        },
+        {
+          "id": 35,
+          "type": "timeseries",
+          "title": "Deadlocks per second",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 48,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "rate(mysql_global_status_innodb_deadlocks{instance=\"$instance\"}[$__rate_interval])",
+              "legendFormat": "Deadlocks",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": true,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
           "id": 26,
           "type": "row",
           "title": "Tables and threads",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 48,
+            "y": 56,
             "w": 24,
             "h": 1
           },
@@ -1773,7 +1998,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 49,
+            "y": 57,
             "w": 8,
             "h": 8
           },
@@ -1886,7 +2111,7 @@ data:
           },
           "gridPos": {
             "x": 8,
-            "y": 49,
+            "y": 57,
             "w": 8,
             "h": 8
           },
@@ -1957,7 +2182,7 @@ data:
           },
           "gridPos": {
             "x": 16,
-            "y": 49,
+            "y": 57,
             "w": 8,
             "h": 8
           },
@@ -2031,13 +2256,457 @@ data:
           "description": "Many new threads mean thread_cache_size is too small for the connection churn."
         },
         {
+          "id": 36,
+          "type": "row",
+          "title": "Storage",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 65,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 37,
+          "type": "timeseries",
+          "title": "Database size",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 66,
+            "w": 16,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (schema) (mysql_info_schema_table_size{instance=\"$instance\", component=~\"data_length|index_length\"})",
+              "legendFormat": "{{schema}}",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": true,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "description": "Data and indexes per database (information_schema.tables, without free space)."
+        },
+        {
+          "id": 38,
+          "type": "bargauge",
+          "title": "Size by database",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 66,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sort_desc(sum by (schema) (mysql_info_schema_table_size{instance=\"$instance\", component=~\"data_length|index_length\"}))",
+              "legendFormat": "{{schema}}",
+              "instant": true,
+              "range": false,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "min": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 39,
+          "type": "row",
+          "title": "Statements (performance_schema)",
+          "collapsed": false,
+          "gridPos": {
+            "x": 0,
+            "y": 74,
+            "w": 24,
+            "h": 1
+          },
+          "panels": []
+        },
+        {
+          "id": 40,
+          "type": "timeseries",
+          "title": "Statements per second",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 75,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (schema) (rate(mysql_perf_schema_events_statements_total{instance=\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{schema}}",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 20,
+                "showPoints": "never",
+                "spanNulls": true,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "description": "An empty schema means statements run without a default database."
+        },
+        {
+          "id": 41,
+          "type": "timeseries",
+          "title": "Execution time per second",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 75,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (schema) (rate(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{schema}}",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 20,
+                "showPoints": "never",
+                "spanNulls": true,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "description": "Seconds of statement execution per second of wall time, so roughly the average number of busy sessions."
+        },
+        {
+          "id": 42,
+          "type": "table",
+          "title": "Top 10 statements by total time (selected time range)",
+          "description": "Normalized statements (literals replaced by ?) from performance_schema.events_statements_summary_by_digest. The exporter cuts the text after 120 characters and only reads the 250 statements with the most time.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 83,
+            "w": 24,
+            "h": 9
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range])))",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "table",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_total{instance=\"$instance\"}[$__range])) and on (schema, digest, digest_text) topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range])))",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "table",
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "(sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range]))) / (sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_total{instance=\"$instance\"}[$__range]))) and on (schema, digest, digest_text) topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range])))",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "table",
+              "refId": "C"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "digest": true
+                },
+                "indexByName": {
+                  "schema": 0,
+                  "digest_text": 1,
+                  "Value #A": 2,
+                  "Value #B": 3,
+                  "Value #C": 4
+                },
+                "renameByName": {
+                  "schema": "Database",
+                  "digest_text": "Statement",
+                  "Value #A": "Total time",
+                  "Value #B": "Calls",
+                  "Value #C": "Mean time"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Total time"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Calls"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "none"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Mean time"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 3
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "Total time",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
           "id": 30,
           "type": "row",
           "title": "Exporter",
           "collapsed": false,
           "gridPos": {
             "x": 0,
-            "y": 57,
+            "y": 92,
             "w": 24,
             "h": 1
           },
@@ -2053,8 +2722,8 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 58,
-            "w": 12,
+            "y": 93,
+            "w": 8,
             "h": 8
           },
           "targets": [
@@ -2122,9 +2791,9 @@ data:
             "uid": "prometheus"
           },
           "gridPos": {
-            "x": 12,
-            "y": 58,
-            "w": 12,
+            "x": 8,
+            "y": 93,
+            "w": 8,
             "h": 8
           },
           "targets": [
@@ -2184,6 +2853,79 @@ data:
             }
           },
           "description": "A sudden drop means a collector of the exporter stopped delivering."
+        },
+        {
+          "id": 43,
+          "type": "timeseries",
+          "title": "Failed collectors",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 93,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "1 - mysql_exporter_collector_success{instance=\"$instance\"}",
+              "legendFormat": "{{collector}}",
+              "instant": false,
+              "range": true,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": true,
+                "stacking": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "min": 0,
+              "max": 1,
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "mean",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "description": "1 means the collector failed in the last scrape, for example missing privileges or performance_schema switched off."
         }
       ]
     }

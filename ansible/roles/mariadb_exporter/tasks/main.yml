@@ -52,9 +52,11 @@
   when: mariadb_exporter_user_state.stdout == '0'
 
 # PROCESS (SHOW PROCESSLIST, InnoDB status), BINLOG MONITOR (= REPLICATION CLIENT, binary log
-# status) and REPLICA MONITOR (SHOW REPLICA STATUS) on all databases, SELECT only on
-# performance_schema. 4 = all of them are granted. information_schema lists REPLICA MONITOR
-# under its old name SLAVE MONITOR.
+# status), REPLICA MONITOR (SHOW REPLICA STATUS) and SELECT on all databases. information_schema.tables
+# only lists tables the user has a privilege on, so the database sizes need SELECT on *.* (as the
+# upstream README grants it); it also covers performance_schema. The user can read all data, but only
+# the local system user prometheus logs in as it (socket). 4 = all of them are granted.
+# information_schema lists REPLICA MONITOR under its old name SLAVE MONITOR.
 - name: Check the privileges of the monitoring user
   command:
     argv:
@@ -63,13 +65,9 @@
       - -B
       - -e
       - >-
-        SELECT
-        (SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES
-         WHERE GRANTEE = "'{{ mariadb_exporter_database_user }}'@'localhost'"
-         AND PRIVILEGE_TYPE IN ('PROCESS', 'BINLOG MONITOR', 'SLAVE MONITOR'))
-        + (SELECT COUNT(*) FROM information_schema.SCHEMA_PRIVILEGES
-         WHERE GRANTEE = "'{{ mariadb_exporter_database_user }}'@'localhost'"
-         AND TABLE_SCHEMA = 'performance_schema' AND PRIVILEGE_TYPE = 'SELECT')
+        SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES
+        WHERE GRANTEE = "'{{ mariadb_exporter_database_user }}'@'localhost'"
+        AND PRIVILEGE_TYPE IN ('PROCESS', 'BINLOG MONITOR', 'SLAVE MONITOR', 'SELECT')
   register: mariadb_exporter_privilege_state
   changed_when: false
   check_mode: false
@@ -80,10 +78,8 @@
       - mariadb
       - -e
       - >-
-        GRANT PROCESS, BINLOG MONITOR, REPLICA MONITOR
-        ON *.* TO '{{ mariadb_exporter_database_user }}'@'localhost';
-        GRANT SELECT ON performance_schema.*
-        TO '{{ mariadb_exporter_database_user }}'@'localhost'
+        GRANT PROCESS, BINLOG MONITOR, REPLICA MONITOR, SELECT
+        ON *.* TO '{{ mariadb_exporter_database_user }}'@'localhost'
   when: mariadb_exporter_privilege_state.stdout != '4'
 
 # Right after the apt run systemd may not know the new unit yet, so retry with a daemon

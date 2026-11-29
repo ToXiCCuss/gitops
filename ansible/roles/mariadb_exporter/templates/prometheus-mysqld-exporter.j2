@@ -1,3 +1,3 @@
 # Managed by Ansible (roles/mariadb_exporter) - local changes are overwritten.
 
-ARGS="--config.my-cnf={{ mariadb_exporter_client_file }} --collect.info_schema.processlist"
+ARGS="--config.my-cnf={{ mariadb_exporter_client_file }}{% for collector in mariadb_exporter_collectors %} --collect.{{ collector }}{% endfor %}"

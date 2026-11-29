@@ -13,6 +13,13 @@ mariadb_exporter_socket: /run/mysqld/mysqld.sock
 # name logs in through the Unix socket (unix_socket authentication), so no password is needed.
 mariadb_exporter_database_user: prometheus
 
+# Collectors that are off by default (the default ones stay on). info_schema.tables (database sizes) needs
+# SELECT on the tables, perf_schema.eventsstatements (statements) needs performance_schema = ON (role mariadb).
+mariadb_exporter_collectors:
+  - info_schema.processlist
+  - info_schema.tables
+  - perf_schema.eventsstatements
+
 # Upper limit of parallel connections of the monitoring user, so a stuck scrape cannot use up
 # the connections of the applications
 mariadb_exporter_max_user_connections: 3
