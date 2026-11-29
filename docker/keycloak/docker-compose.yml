@@ -1,7 +1,7 @@
 services:
   keycloak:
     # Raise docker/keycloak-config together with this image: its tag names the Keycloak version it is built for.
-    image: quay.io/keycloak/keycloak:26.6.3@sha256:5fdbf2dbb5897cc34e82de49d13e23db011f9925089dbc555fc095f2c8bc1dac
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     container_name: keycloak
     command: ["start"]
     # The secrets come from Vault (docker/keycloak), scripts/docker/deploy.sh writes them to vault.env before it starts the project.
