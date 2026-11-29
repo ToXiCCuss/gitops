@@ -122,3 +122,13 @@
   roles:
     - role: k3s
       tags: k3s
+
+# Last on purpose: the reconnect drops SSH through NetBird, the run must be finished by then
+- name: Move the NetBird client to the fixed WireGuard port
+  hosts: has_netbird
+  become: true
+  tasks:
+    - name: Schedule the port change
+      ansible.builtin.include_role:
+        name: netbird
+        tasks_from: wireguard_port

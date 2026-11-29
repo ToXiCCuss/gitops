@@ -64,10 +64,10 @@ netbird up --setup-key <key> --wireguard-port 51821 --management-url <url of the
 
 - Not connected: playbook only warns, firewall stays off
 - WireGuard port `netbird_wireguard_port` (51821, `group_vars/all/main.yml`): 51820 is taken on both hosts (NetBird reverse proxy on `docker01`, flannel on `k8sdev01`). Otherwise the client takes a random port that UFW blocks, every connection goes through the relay on `docker01` and drops during a NetBird server upgrade. The firewall role opens the port; the hoster's cloud firewall must allow `51821/udp` too
-- Client on another port: the playbook warns. Change it in tmux, because SSH through NetBird drops for a few seconds:
+- Client on another port: the **last play** of `site.yml` schedules `netbird down && netbird up --wireguard-port 51821` as transient unit `netbird-wireguard-port` 15 s later, so the run finishes first. **SSH through NetBird then drops for a few seconds**: reconnect. Not in `--check`. A client without the `Wireguard port` line in `netbird status -d` (older than 0.72) only gets a warning
+- Check afterwards:
 
 ```bash
-tmux new -d 'netbird down && netbird up --wireguard-port 51821'
 netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "Connection type: P2P"
 ```
 

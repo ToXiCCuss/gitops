@@ -1,0 +1,43 @@
+---
+# Moves the client to netbird_wireguard_port. Runs in the last play of site.yml: the reconnect drops SSH sessions
+# that run through NetBird, the playbook among them, so a delayed transient unit does it after the run.
+- name: Check the WireGuard port of the NetBird client
+  command: netbird status -d
+  register: netbird_detailed_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Decide whether the WireGuard port has to change
+  ansible.builtin.set_fact:
+    netbird_is_connected: "{{ 'Management: Connected' in netbird_detailed_status.stdout }}"
+    netbird_port_is_reported: "{{ netbird_detailed_status.stdout is search('(?i)wireguard port:') }}"
+    netbird_port_differs: >-
+      {{ netbird_detailed_status.stdout is not search('(?i)wireguard port:\s*' ~ netbird_wireguard_port ~ '(?!\d)') }}
+
+# Older clients do not print the port: without it a changed port cannot be told from an unchanged one
+- name: Warn that the WireGuard port cannot be checked
+  ansible.builtin.debug:
+    msg: "netbird status -d shows no WireGuard port (client older than 0.72?), the port is not changed."
+  when:
+    - netbird_is_connected
+    - not netbird_port_is_reported
+
+- name: Schedule the change to the fixed WireGuard port
+  ansible.builtin.shell: >-
+    systemctl is-active --quiet {{ netbird_port_change_unit }}.timer && echo scheduled ||
+    systemd-run --unit {{ netbird_port_change_unit }} --on-active={{ netbird_port_change_delay }} --collect
+    /bin/sh -c 'netbird down && netbird up --wireguard-port {{ netbird_wireguard_port }}'
+  register: netbird_port_change
+  changed_when: "'scheduled' not in netbird_port_change.stdout"
+  when:
+    - netbird_is_connected
+    - netbird_port_is_reported
+    - netbird_port_differs
+
+- name: Warn that SSH through NetBird drops after the run
+  ansible.builtin.debug:
+    msg: >-
+      The NetBird client reconnects on WireGuard port {{ netbird_wireguard_port }} in {{ netbird_port_change_delay }}.
+      SSH through NetBird drops for a few seconds, reconnect afterwards.
+  when: netbird_port_change is changed

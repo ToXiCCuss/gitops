@@ -68,23 +68,3 @@
       netbird up --setup-key <one-time key from the dashboard> --wireguard-port {{ netbird_wireguard_port }}
       {{ ('--management-url ' + netbird_management_url) if netbird_management_url | length > 0 else '' }}
   when: "'Management: Connected' not in netbird_status.stdout"
-
-- name: Check the WireGuard port of the NetBird client
-  command: netbird status -d
-  register: netbird_detailed_status
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  when: "'Management: Connected' in netbird_status.stdout"
-
-# Changing the port reconnects the client and drops SSH sessions that run through NetBird, so it is not
-# done by the playbook. tmux keeps the command running when the session drops.
-- name: Warn that the client does not use the fixed WireGuard port
-  ansible.builtin.debug:
-    msg: >-
-      The NetBird client does not listen on WireGuard port {{ netbird_wireguard_port }}, so peers may only reach
-      this host through the relay. Change it (drops SSH through NetBird for a few seconds):
-      tmux new -d 'netbird down && netbird up --wireguard-port {{ netbird_wireguard_port }}'
-  when:
-    - netbird_detailed_status is not skipped
-    - netbird_detailed_status.stdout is not search('(?i)wireguard port:\s*' ~ netbird_wireguard_port ~ '(?!\d)')

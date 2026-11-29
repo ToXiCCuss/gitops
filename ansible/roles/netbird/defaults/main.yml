@@ -1,3 +1,8 @@
 ---
 # Management URL for self-hosted NetBird. Leave empty to use NetBird Cloud.
 netbird_management_url: ""
+
+# Transient systemd unit that moves the client to netbird_wireguard_port, and how long it waits so the
+# playbook (the change is its last play) can finish before SSH through NetBird drops
+netbird_port_change_unit: netbird-wireguard-port
+netbird_port_change_delay: 15s
