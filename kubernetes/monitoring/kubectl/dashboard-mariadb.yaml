@@ -51,6 +51,30 @@ data:
             "sort": 1,
             "multi": false,
             "includeAll": false
+          },
+          {
+            "name": "schema",
+            "label": "Database",
+            "type": "query",
+            "description": "Filters only the Storage and Statements panels. All other MariaDB values are server-wide (global status).",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "query": {
+              "query": "label_values({__name__=~\"mysql_info_schema_table_size|mysql_perf_schema_events_statements_total\", instance=\"$instance\"}, schema)",
+              "refId": "schema"
+            },
+            "definition": "label_values({__name__=~\"mysql_info_schema_table_size|mysql_perf_schema_events_statements_total\", instance=\"$instance\"}, schema)",
+            "refresh": 2,
+            "sort": 1,
+            "multi": true,
+            "includeAll": true,
+            "allValue": ".*",
+            "current": {
+              "text": "All",
+              "value": "$__all"
+            }
           }
         ]
       },
@@ -2288,7 +2312,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (schema) (mysql_info_schema_table_size{instance=\"$instance\", component=~\"data_length|index_length\"})",
+              "expr": "sum by (schema) (mysql_info_schema_table_size{instance=\"$instance\", schema=~\"$schema\", component=~\"data_length|index_length\"})",
               "legendFormat": "{{schema}}",
               "instant": false,
               "range": true,
@@ -2359,7 +2383,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sort_desc(sum by (schema) (mysql_info_schema_table_size{instance=\"$instance\", component=~\"data_length|index_length\"}))",
+              "expr": "sort_desc(sum by (schema) (mysql_info_schema_table_size{instance=\"$instance\", schema=~\"$schema\", component=~\"data_length|index_length\"}))",
               "legendFormat": "{{schema}}",
               "instant": true,
               "range": false,
@@ -2427,7 +2451,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (schema) (rate(mysql_perf_schema_events_statements_total{instance=\"$instance\"}[$__rate_interval]))",
+              "expr": "sum by (schema) (rate(mysql_perf_schema_events_statements_total{instance=\"$instance\", schema=~\"$schema\"}[$__rate_interval]))",
               "legendFormat": "{{schema}}",
               "instant": false,
               "range": true,
@@ -2498,7 +2522,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (schema) (rate(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__rate_interval]))",
+              "expr": "sum by (schema) (rate(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\", schema=~\"$schema\"}[$__rate_interval]))",
               "legendFormat": "{{schema}}",
               "instant": false,
               "range": true,
@@ -2570,7 +2594,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range])))",
+              "expr": "topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\", schema=~\"$schema\"}[$__range])))",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -2582,7 +2606,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_total{instance=\"$instance\"}[$__range])) and on (schema, digest, digest_text) topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range])))",
+              "expr": "sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_total{instance=\"$instance\", schema=~\"$schema\"}[$__range])) and on (schema, digest, digest_text) topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\", schema=~\"$schema\"}[$__range])))",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -2594,7 +2618,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "(sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range]))) / (sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_total{instance=\"$instance\"}[$__range]))) and on (schema, digest, digest_text) topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\"}[$__range])))",
+              "expr": "(sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\", schema=~\"$schema\"}[$__range]))) / (sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_total{instance=\"$instance\", schema=~\"$schema\"}[$__range]))) and on (schema, digest, digest_text) topk(10, sum by (schema, digest, digest_text) (increase(mysql_perf_schema_events_statements_seconds_total{instance=\"$instance\", schema=~\"$schema\"}[$__range])))",
               "legendFormat": "",
               "instant": true,
               "range": false,
