@@ -3,10 +3,10 @@ services:
   # deploy.sh starts it again on every run, the import is idempotent. Check the result with:
   #   docker logs keycloak-config
   keycloak-config:
-    # The tag is <tool version>-<Keycloak version it is built for>. Keep the second part at the Keycloak
-    # version of docker/keycloak/docker-compose.yml (or the closest tag that exists). Renovate only moves the
-    # tool version, the Keycloak part is raised by hand together with the Keycloak image.
-    image: adorsys/keycloak-config-cli:6.6.0-26.8.1
+    # The tag is <tool version>-<Keycloak major>: each release is built against the newest Keycloak 26.x, so
+    # Keycloak minor and patch updates need no change here and Renovate only moves the tool version.
+    # Only a new Keycloak major (27) needs the suffix raised by hand.
+    image: adorsys/keycloak-config-cli:6.6.0-26@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2
     container_name: keycloak-config
     labels:
       gitops.type: "infra"

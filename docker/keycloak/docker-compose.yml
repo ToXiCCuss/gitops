@@ -1,6 +1,6 @@
 services:
   keycloak:
-    # Raise docker/keycloak-config together with this image: its tag names the Keycloak version it is built for.
+    # docker/keycloak-config follows the Keycloak major (tag suffix -26): raise it by hand only on a major update.
     image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     container_name: keycloak
     command: ["start"]
