@@ -19,5 +19,8 @@ spec:
             hosts:
               - "rjst.de"
               - "www.rjst.de"
+              # rt-games-frontend prod (own Gateway and certificate from its chart release)
+              - "rt-games.de"
+              - "www.rt-games.de"
               # every public app with `istio.public: true`, see kube-istio-public.yaml
               - "*.cloud.rjst.de"
