@@ -12,7 +12,7 @@ spec:
   project: default
   source:
     repoURL: ghcr.io/netbirdio/helm-charts
-    targetRevision: 0.8.0
+    targetRevision: 0.9.0
     chart: netbird-operator
     plugin:
       env:
