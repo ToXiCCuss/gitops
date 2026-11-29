@@ -9,7 +9,8 @@
 # event_scheduler: events are off by default, the audit log of scripts/mariadb/audit_setup.sh
 # adds and drops its partitions with a daily event.
 # skip_name_resolve: no reverse DNS lookup per connection. Logins must use '%', IPs or 'localhost', never host names.
-- name: Configure MariaDB (bind-address, event scheduler, name resolution)
+# mariadb_settings: memory and InnoDB settings, see defaults/main.yml.
+- name: Configure MariaDB (bind-address, event scheduler, name resolution, memory and InnoDB)
   copy:
     dest: /etc/mysql/mariadb.conf.d/60-gitops.cnf
     content: |
@@ -17,6 +18,9 @@
       bind-address = {{ mariadb_bind_address }}
       event_scheduler = ON
       skip_name_resolve = ON
+      {% for name, value in mariadb_settings.items() %}
+      {{ name }} = {{ value }}
+      {% endfor %}
     owner: root
     group: root
     mode: "0644"

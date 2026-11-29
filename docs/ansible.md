@@ -167,7 +167,7 @@ Included at the end of `postgresql` and `mariadb`, per database:
 
 PostgreSQL server settings (memory, planner, WAL) come from pgtune and live in `postgresql_settings` (role `postgresql`, `defaults/main.yml`). The role writes them to `/etc/postgresql/18/main/conf.d/60-gitops.conf` and restarts PostgreSQL when the file changes (short outage for Keycloak and the other containers on docker01). `io_method = io_uring` needs a PostgreSQL build with liburing and `kernel.io_uring_disabled = 0`, otherwise PostgreSQL does not start; check both on a new host (`SELECT enumvals FROM pg_settings WHERE name = 'io_method'`).
 
-MariaDB keeps its defaults (MySQLTuner 2026-11-28: no application tables, almost no load). Only `skip_name_resolve = ON` is set in `/etc/mysql/mariadb.conf.d/60-gitops.cnf`, so logins must use `%`, IPs or `localhost`, never host names.
+MariaDB server settings (InnoDB buffer pool, redo log, I/O, connections, temporary tables) live in `mariadb_settings` (role `mariadb`, `defaults/main.yml`) and are sized for the same budget as PostgreSQL: 8 GB RAM, 4 CPUs, SSD. The role writes them to `/etc/mysql/mariadb.conf.d/60-gitops.cnf` and restarts MariaDB when the file changes. Re-check them with MySQLTuner once there is real load (the run of 2026-11-28 saw no application tables). The same file sets `skip_name_resolve = ON`, so logins must use `%`, IPs or `localhost`, never host names.
 
 ## Game server access
 
