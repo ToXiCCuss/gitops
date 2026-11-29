@@ -12,6 +12,8 @@
       - ncdu
       - iptraf-ng
       - ufw
+      # Keeps NetBird upgrades and client changes running when SSH through NetBird drops
+      - tmux
 
     state: present
     update_cache: yes

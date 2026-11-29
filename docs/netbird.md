@@ -21,6 +21,7 @@ NetBird is the VPN and reverse proxy: every internal app and both hosts are reac
 | Config, labels, a secret | merge, `git pull` in `/root/gitops`, `sudo scripts/docker/deploy.sh netbird` |
 | New image version (Renovate or by hand) | merge, `git pull`, `sudo scripts/netbird/netbird_upgrade.sh`, then `deploy.sh netbird` if a template changed too |
 
+- Run `netbird_upgrade.sh` and `deploy.sh netbird` in tmux, e.g. `tmux new -s nb-upgrade 'sudo scripts/netbird/netbird_upgrade.sh --yes --auto-rollback'`: SSH runs through NetBird and can drop while the server restarts, the script must then finish (or roll back) on its own. Reconnect and `tmux attach -t nb-upgrade`. Relayed connections drop while the server restarts (the relay is part of it), direct (P2P) ones should hold: see the fixed WireGuard port in [ansible.md](ansible.md#netbird-client)
 - `deploy.sh netbird` refuses an image change (needs the rollback point of `netbird_upgrade.sh`) and a `NETBIRD_STORE_ENCRYPTION_KEY` that differs from `/root/netbird/config.yaml` (database would become unreadable)
 - After `netbird_rollback.sh` the host runs the old version while Git holds the new one: `git revert` the version change on `master`
 - Images stay on plain tags without digest (`netbird_rollback.sh` needs that); server, proxy, dashboard come in one Renovate PR. Check validated Traefik/CrowdSec versions in the [upgrade docs](https://docs.netbird.io/selfhosted/maintenance/upgrade) before merging. The Traefik bouncer plugin version is not tracked by Renovate

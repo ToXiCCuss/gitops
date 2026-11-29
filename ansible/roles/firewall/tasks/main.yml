@@ -13,6 +13,15 @@
   loop_control:
     label: "{{ item.comment }}"
 
+# Without an open port the client cannot be reached directly and falls back to the relay
+- name: Allow the WireGuard port of the NetBird client
+  community.general.ufw:
+    rule: allow
+    port: "{{ netbird_wireguard_port | string }}"
+    proto: udp
+    comment: "NetBird client (WireGuard)"
+  when: ansible_hostname in netbird_hosts
+
 # Port 22 is closed to the Internet, the host is reached through NetBird. Denying everything
 # before the host has joined would lock us out, so the policy waits for the connection.
 - name: Check the NetBird connection

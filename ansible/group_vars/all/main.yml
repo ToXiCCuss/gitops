@@ -76,6 +76,12 @@ netbird_hosts:
    - k8sdev01
    - docker01
 
+# Fixed WireGuard port of the NetBird client, opened in UFW on every host in netbird_hosts. 51820 is taken on both
+# hosts (the NetBird reverse proxy container on docker01, flannel wireguard-native on k8sdev01), so the client would
+# pick a random port that UFW blocks and every connection would go through the relay on docker01, which drops
+# during a NetBird server upgrade. Set at the join (netbird up --wireguard-port), the role only checks it.
+netbird_wireguard_port: 51821
+
 # SSH public keys for root (key-only login, password login gets disabled)
 ssh_authorized_keys:
    - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ557k6uQaq3TV0Li8Y3+S3tOgQUPU6y0IM8E/TWSJGA robert@pc"
@@ -94,7 +100,7 @@ host_config:
       - { port: 80,    proto: tcp, comment: "NetBird server (HTTP)" }
       - { port: 443,   proto: tcp, comment: "NetBird server (HTTPS)" }
       - { port: 3478,  proto: udp, comment: "NetBird server (STUN/TURN)" }
-      - { port: 51820, proto: udp, comment: "WireGuard" }
+      - { port: 51820, proto: udp, comment: "NetBird reverse proxy (WireGuard)" }
       - { port: 2456,  proto: udp, comment: "Valheim game server" }
       - { port: 2457,  proto: udp, comment: "Valheim game server" }
       - { port: 2458,  proto: udp, comment: "Valheim game server" }
