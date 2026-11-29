@@ -23,15 +23,6 @@ services:
       # Owned by 10001:10001, the runtime user of the image (pre-deploy.sh)
       - /root/docker/rustfs/data:/data
       - /root/docker/rustfs/logs:/app/logs
-    labels:
-      gitops.type: "backup"
-      # Catalog link (portal.* labels). The NetBird reverse proxy s3-admin.proxy.rjst.de
-      # points to the console (9001)
-      portal.name: "RustFS"
-      portal.url: "https://s3-admin.proxy.rjst.de"
-      portal.group: "CI/CD"
-      portal.description: "S3 storage"
-      portal.icon: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/rustfs.svg"
     # A process in the container cannot gain more privileges than it started with (setuid binaries, file capabilities)
     security_opt:
       - no-new-privileges:true

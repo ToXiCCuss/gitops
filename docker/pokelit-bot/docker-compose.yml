@@ -1,7 +1,7 @@
 # The Pokelit bot (own app, Node.js with a headed Chromium). Its source is not in this repository: the image is built on this host
 # from /opt/pokelit-bot (copy of github.com/ToXiCCuss/pokelit-bot). Not in ALL_PROJECTS of scripts/docker/deploy.sh: deploy deploys it
 # by name and `up -d` never rebuilds, so the timer would neither update the code nor rebuild the 3.7 GB image. Update procedure: docs/docker.md.
-# The project name has to stay pokelit-bot (name of the folder): the login profile lives in the volume pokelit-bot_pokelit-profile.
+# Keep the project name pokelit-bot so Compose uses the locally built image pokelit-bot-pokelit-bot.
 services:
   pokelit-bot:
     build:
@@ -26,13 +26,10 @@ services:
       - path: "/run/gitops/pokelit-bot/vault.env"
         required: false
     volumes:
-      - pokelit-profile:/app/profile
+      - /root/docker/pokelit-bot/profile:/app/profile
       - /opt/pokelit-bot/logs:/app/logs
     security_opt:
       - no-new-privileges:true
-
-volumes:
-  pokelit-profile:
 
 # The shared network of the single-container projects (created by scripts/docker/deploy.sh, docs/docker.md: Network)
 networks:

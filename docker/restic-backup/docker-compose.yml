@@ -3,7 +3,6 @@ services:
     image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     container_name: restic-backup
     labels:
-      gitops.type: "backup"
       # Changes when a file of this folder changes (scripts/docker/deploy.sh), so a changed mounted script recreates the container
       gitops.files-hash: "${GITOPS_FILES_HASH:-}"
     hostname: restic-backup-docker

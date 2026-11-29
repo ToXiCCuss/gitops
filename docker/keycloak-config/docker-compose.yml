@@ -8,8 +8,6 @@ services:
     # Only a new Keycloak major (27) needs the suffix raised by hand.
     image: adorsys/keycloak-config-cli:6.6.0-26@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2
     container_name: keycloak-config
-    labels:
-      gitops.type: "infra"
     # The secrets come from Vault (docker/keycloak-config), scripts/docker/deploy.sh writes them to vault.env before it starts the project.
     # The file is optional so that docker compose logs/ps work without it. Deploy only with deploy.sh
     env_file:

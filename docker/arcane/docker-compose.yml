@@ -9,16 +9,9 @@ services:
     ports:
       # The NetBird reverse proxy arcane.proxy.rjst.de points to it
       - "3552:3552"
-    labels:
-      gitops.type: "infra"
-      # Catalog link (portal.* labels)
-      portal.name: "Arcane"
-      portal.url: "https://arcane.proxy.rjst.de"
-      portal.group: "Management"
-      portal.description: "Docker web UI"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - arcane_data:/app/data
+      - /root/docker/arcane/data:/app/data
     cgroup: host
     healthcheck:
       test: ["CMD", "./arcane", "health", "--timeout", "2s"]
@@ -27,11 +20,6 @@ services:
       retries: 3
       start_period: 15s
     restart: unless-stopped
-
-volumes:
-  arcane_data:
-    # Without name Compose prefixes the project (arcane_arcane_data)
-    name: arcane_data
 
 # The shared network of the single-container projects (created by scripts/docker/deploy.sh, docs/docker.md: Network):
 # Arcane reaches Keycloak by its container name, http://keycloak:8080

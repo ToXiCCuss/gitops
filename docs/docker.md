@@ -27,7 +27,7 @@ Compose projects in `docker/`, deployed by `scripts/docker/deploy.sh` on `docker
 
 ## Arcane
 
-Arcane can inspect running containers and work with named Docker volumes through the Docker socket. Its own database lives in the `arcane_data` volume. Docker deployments continue through `deploy.sh`. The Git checkout is outside the Arcane container.
+Arcane can inspect running containers and work with named Docker volumes through the Docker socket. Its database and application data live in `/root/docker/arcane/data`. Docker deployments continue through `deploy.sh`. The Git checkout is outside the Arcane container.
 
 1. Before merging, run `scripts/vault/Generate-Secrets.ps1` ([vault.md](vault.md#secrets)): it creates `ARCANE_ENCRYPTION_KEY` and `ARCANE_OIDC_CLIENT_SECRET` in `docker/arcane` and `ARCANE_CLIENT_SECRET` (the same value as the OIDC client secret) in `docker/keycloak-config`.
 2. From `/root/gitops` on `docker01`, run `sudo scripts/docker/deploy.sh keycloak-config` and check `docker logs keycloak-config` for a successful import. Arcane is part of `ALL_PROJECTS`: the deploy timer starts it within 3 hours of the merge, or run `sudo scripts/docker/deploy.sh arcane` at once. Without the two Vault secrets the timer fails on `arcane` (see `DockerDeployNeverReported`).
@@ -35,14 +35,39 @@ Arcane can inspect running containers and work with named Docker volumes through
 4. Roles come from Keycloak, like for the other apps: give a user the client role `admin` of the client `arcane` (Users > Role mapping). `ARCANE_OIDC_ROLE_MAPPINGS` in `docker/arcane/default.env` turns it into the Arcane role `role_admin` on every startup; these mappings are read-only in the Arcane UI. Admin means control of the Docker socket, so grant it only to people who may be root on `docker01`. For scoped roles (a project or volume) map further claim values under **System → Groups** in Arcane.
 5. For the initial setup and recovery, sign in as `arcane` with the initial password from `/app/data/initial-admin-password` in the container and set a new password. Then test a Keycloak login with a user that has the role.
 
+Before the first deploy with the bind mount, including a fresh install, create the data directory on `docker01` with `sudo install -d -m 0700 -o 65532 -g 65532 /root/docker/arcane/data`. When moving from `arcane_data`, start with this directory empty and follow step 5. Keep `arcane_data` for rollback until the new instance is healthy and Keycloak login works.
+
 ## Pokelit bot
 
 Own Node.js app with a headed Chromium (not a Spring app, so not built by Jenkins). The source is **not** in this repository: the image is built on `docker01` from `/opt/pokelit-bot` (copy of `github.com/ToXiCCuss/pokelit-bot`), the compose file here only runs it. Not in `ALL_PROJECTS`: `up -d` never rebuilds, so the timer could not update the code.
 
 - Login (`BOT_LOGIN_NAME`, `BOT_LOGIN_PASSWORD`) is in Vault `docker/pokelit-bot`; `BOT_REGION` is in `default.env`
-- The project name has to stay `pokelit-bot`: the login profile lives in the volume `pokelit-bot_pokelit-profile`, and the image `pokelit-bot-pokelit-bot` keeps its name
+- Keep the project name `pokelit-bot` so Compose uses the locally built image `pokelit-bot-pokelit-bot`. The Chromium profile lives in `/root/docker/pokelit-bot/profile`
 - New code: copy the source to `/opt/pokelit-bot`, then `cd /root/gitops/docker/pokelit-bot && sudo docker compose -p pokelit-bot build`, then `sudo scripts/docker/deploy.sh pokelit-bot`. A change of the compose file or `default.env` needs only the deploy
 - Logs: `/opt/pokelit-bot/logs`
+
+### Move an existing Pokelit profile
+
+On `docker01`, prepare the profile before the first deploy with the bind mount. This copies the complete directory from the stopped container with its ownership and permissions. The final rename publishes the copy only after it succeeds.
+
+```bash
+(
+  set -euo pipefail
+  base=/root/docker/pokelit-bot
+  sudo test ! -e "$base/profile"
+  sudo test ! -L "$base/profile"
+  mount=$(sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/profile"}}{{.Type}}:{{.Name}}{{end}}{{end}}' pokelit-bot)
+  test "$mount" = volume:pokelit-bot_pokelit-profile
+  sudo install -d -m 0700 "$base"
+  stage=$(sudo mktemp -d -- "$base/.profile.XXXXXX")
+  sudo docker stop --time 40 pokelit-bot
+  sudo docker cp -a pokelit-bot:/app/profile "$stage/"
+  sudo mv -T --no-clobber -- "$stage/profile" "$base/profile"
+  sudo rmdir -- "$stage"
+)
+```
+
+Then deploy from the updated Git checkout with `sudo scripts/docker/deploy.sh pokelit-bot` and verify that the bot can use its existing login. If the copy fails before deployment, start the previous container with `sudo docker start pokelit-bot`. Keep the named volume for rollback. After deployment, rollback for either project means reverting the Compose change in Git and deploying that project again. Any data written to the bind mount after switching stays in the host directory.
 
 ## Deploy
 
