@@ -22,7 +22,7 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 - Internal gateway ports 8443–8451 belong to the platform apps here; 9000–9999 are Spring apps (`kubernetes-values/PORTS.md`). No overlap.
 
 ## Rules for changes
-- Pin chart versions exactly (`targetRevision: v1.2.3`), never `*`, `latest` or branches. Renovate raises versions (minimum age 3 days); do not guess or raise them by hand without a request.
+- Pin chart versions exactly (`targetRevision: v1.2.3`), never `*`, `latest` or branches. Renovate raises versions; do not guess or raise them by hand without a request.
 - New Applications: `project: default`, `CreateNamespace=true`, resource requests and limits like the existing charts, explicit namespace.
 - Deleting a file means deleting the resource (`prune`). For resources with data or dependencies (PVC, namespace, operators, CRDs, Vault) only after explicit confirmation.
 - Never vendor huge upstream files (such as CRDs) into Git; take them from a pinned chart. Prometheus CRDs: `monitoring/helm/prometheus-operator-crds.yaml`, bumped together with `prometheus.yaml`.

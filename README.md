@@ -77,7 +77,7 @@ flowchart LR
 | Docker (`docker/`) | `gitops-deploy.timer`, every 3 hours 08:00-20:00 (NetBird project: by hand) | `git revert` | [docker.md](docs/docker.md) |
 | Hosts (`ansible/`) | by hand: dry run (`--check --diff`), then apply, on explicit request | `git revert` + re-run | [ansible.md](docs/ansible.md) |
 | Databases (`databases/`) | `postgresql-apply.timer`, every 3 hours 08:30-20:30 (no `--prune`, MariaDB by hand) | `git revert` | [databases.md](docs/databases.md#declared-access) |
-| Versions | Renovate PRs (3 days minimum age); some Docker digests auto-merge | `git revert` | [updates.md](docs/updates.md) |
+| Versions | Renovate PRs; some Docker digests auto-merge | `git revert` | [updates.md](docs/updates.md) |
 
 ## Secrets
 

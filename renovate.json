@@ -6,7 +6,6 @@
     ":prHourlyLimitNone"
   ],
   "timezone": "Europe/Berlin",
-  "minimumReleaseAge": "3 days",
   "argocd": {
     "managerFilePatterns": [
       "/^kubernetes/[^/]+/helm/.+\\.yaml$/",
@@ -36,34 +35,7 @@
   ],
   "packageRules": [
     {
-      "description": "Pinning a tag to its digest does not change the image that runs, and many registries give no release date to measure the age against, so these PRs would stay pending forever.",
-      "matchUpdateTypes": [
-        "pin",
-        "pinDigest"
-      ],
-      "minimumReleaseAge": null
-    },
-    {
-      "description": "Major updates carry breaking changes and are often followed by quick fixes: wait a week. Minor updates use the default of 3 days.",
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "minimumReleaseAge": "7 days"
-    },
-    {
-      "description": "Patch and digest updates are fixes or rebuilds: one day is enough to catch a withdrawn release.",
-      "matchUpdateTypes": [
-        "patch",
-        "digest"
-      ],
-      "minimumReleaseAge": "1 day"
-    },
-    {
       "description": "The CRD chart and kube-prometheus-stack must ship the same prometheus-operator version, so they are raised in one PR.",
-      "matchFileNames": [
-        "kubernetes/monitoring/helm/prometheus.yaml",
-        "kubernetes/monitoring/helm/prometheus-operator-crds.yaml"
-      ],
       "matchPackageNames": [
         "kube-prometheus-stack",
         "prometheus-operator-crds"
@@ -72,10 +44,6 @@
     },
     {
       "description": "Keycloak and keycloak-config-cli are reviewed together: the config-cli tag carries the Keycloak version it is built for (<tool>-<keycloak>), Renovate does not move that part, so adjust it by hand in the same PR.",
-      "matchFileNames": [
-        "docker/keycloak/docker-compose.yml",
-        "docker/keycloak-config/docker-compose.yml"
-      ],
       "matchPackageNames": [
         "quay.io/keycloak/keycloak",
         "adorsys/keycloak-config-cli"
@@ -100,10 +68,7 @@
       "groupName": "netbird"
     },
     {
-      "description": "Merge digest and patch updates of these Docker images by themselves. The gitops-deploy timer rolls them out within 15 minutes. Every other image stays a manual review.",
-      "matchManagers": [
-        "docker-compose"
-      ],
+      "description": "Merge digest and patch updates of these images by themselves, wherever they are used: alpine shares one branch across docker/ and the CronJobs in kubernetes/, and Renovate only automerges a branch when every update in it may. The gitops-deploy timer (Docker host) or Argo CD rolls them out. Every other image stays a manual review.",
       "matchPackageNames": [
         "gcr.io/cadvisor/cadvisor",
         "rclone/rclone",
