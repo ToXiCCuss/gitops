@@ -36,12 +36,13 @@
   ],
   "packageRules": [
     {
-      "description": "The CRD chart and kube-prometheus-stack must ship the same prometheus-operator version, so they are raised in one PR.",
+      "description": "The CRD chart and kube-prometheus-stack must ship the same prometheus-operator version, so they are raised in one PR, also when one of them is a major and the other a minor update. Compare the appVersion of both charts before merging.",
       "matchPackageNames": [
         "kube-prometheus-stack",
         "prometheus-operator-crds"
       ],
-      "groupName": "prometheus-operator"
+      "groupName": "prometheus-operator",
+      "separateMajorMinor": false
     },
     {
       "description": "NetBird stays on plain tags: netbird_rollback.sh cannot tag an old image back onto a digest reference.",
