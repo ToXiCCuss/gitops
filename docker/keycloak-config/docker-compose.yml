@@ -6,7 +6,7 @@ services:
     # The tag is <tool version>-<Keycloak version it is built for>. Keep the second part at the Keycloak
     # version of docker/keycloak/docker-compose.yml (or the closest tag that exists). Renovate only moves the
     # tool version, the Keycloak part is raised by hand together with the Keycloak image.
-    image: adorsys/keycloak-config-cli:6.6.0-26.6.2@sha256:af329e508d4a28c4606350f408e213502752c1976d46ca883bf5e97c64dbd5ca
+    image: adorsys/keycloak-config-cli:6.6.0-26.8.1
     container_name: keycloak-config
     labels:
       gitops.type: "infra"
