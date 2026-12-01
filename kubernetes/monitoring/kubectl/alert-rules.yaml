@@ -385,3 +385,36 @@ spec:
             severity: warning
           annotations:
             summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not ready for an hour"
+---
+# Docker containers on docker01 (cAdvisor, scrape job cadvisor-docker). Only containers with a memory limit can be
+# near it; the container name is in the `name` label.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: docker-containers
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  groups:
+    - name: docker-containers
+      rules:
+        # a limit of 0 means "no limit": filtered out so the division never runs on it
+        - alert: DockerContainerNearMemoryLimit
+          expr: >-
+            container_memory_working_set_bytes{job="cadvisor-docker", name!=""}
+            / (container_spec_memory_limit_bytes{job="cadvisor-docker", name!=""} > 0) > 0.9
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Docker container {{ $labels.name }} uses {{ $value | humanizePercentage }} of its memory limit"
+        # cAdvisor's --disable_metrics in docker/cadvisor/docker-compose.yml does not list oom_event, so the counter
+        # is exported (to be checked after the sync)
+        - alert: DockerContainerOOM
+          expr: increase(container_oom_events_total{job="cadvisor-docker", name!=""}[10m]) > 0
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Docker container {{ $labels.name }} was OOM-killed"
