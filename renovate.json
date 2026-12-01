@@ -62,11 +62,12 @@
       "groupName": "netbird"
     },
     {
-      "description": "Merge digest and patch updates of these images by themselves, wherever they are used: alpine shares one branch across docker/ and the CronJobs in kubernetes/, and Renovate only automerges a branch when every update in it may. The gitops-deploy timer (Docker host) or Argo CD rolls them out. Every other image stays a manual review.",
+      "description": "Merge digest and patch updates of these images by themselves, wherever they are used: alpine shares one branch across docker/ and the CronJobs in kubernetes/, and Renovate only automerges a branch when every update in it may. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the ubi8 base of the AVP containers in kubernetes/argocd-values.yaml only reaches the cluster with the next manual helm upgrade. Every other image stays a manual review.",
       "matchPackageNames": [
         "gcr.io/cadvisor/cadvisor",
         "rclone/rclone",
-        "alpine"
+        "alpine",
+        "registry.access.redhat.com/ubi8"
       ],
       "matchUpdateTypes": [
         "digest",
