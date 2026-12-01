@@ -37,8 +37,15 @@ again: with a slot that needs a touch you touch the key for every call, so the f
 Reading is one call.
 
 Values go to keepassxc-cli and to vault through standard input, never through the command line, and are never printed or written
-to a file. The log shows secret paths and keys only. A value with a line break cannot be set by keepassxc-cli (it reads one line):
-such a key is reported and skipped when it goes from Vault to KeePassXC; set it in KeePassXC by hand, the next run pushes or adopts it.
+to a file. The log shows secret paths and keys only.
+
+A value with a line break (a PEM key, for example) cannot go through standard input: keepassxc-cli reads one line for a password and
+takes notes only as a command line argument. Without -MultilineInNotes such a key is reported and skipped. With -MultilineInNotes it
+is stored in the Notes field of its entry (the password field stays empty): the first line is "vault-sync version=<n> value=notes",
+the value follows. The sync works on it like on any other key, in both directions. **Cost: for the one call of keepassxc-cli that
+writes such an entry, the value is part of that program's command line and can be read by other programs of your user (task list,
+WMI) until the call ends; with a YubiKey that lasts until you have touched it.** Line endings are kept as LF, and a line break at the
+end of the value is not compared.
 
 Windows PowerShell 5.1 or PowerShell 7, the Vault CLI (vault) and KeePassXC with keepassxc-cli are needed.
 Exit code: 0 all done, 1 something failed, 2 conflicts remain.
@@ -55,6 +62,7 @@ param(
     [ValidateSet('Both', 'ToKeePass', 'ToVault')][string]$Direction = 'Both',
     [ValidateSet('Skip', 'Vault', 'KeePass')][string]$OnConflict = 'Skip',
     [switch]$Prune,
+    [switch]$MultilineInNotes,
     [switch]$DryRun,
     [switch]$Yes,
     [string]$KeePassCli
@@ -65,7 +73,8 @@ $ErrorActionPreference = 'Stop'
 $DefaultMounts = @('argocd', 'docker', 'dev', 'prod', 'databases')
 # Mount, secret path segments and keys: what can be a group or an entry title of keepassxc-cli without any quoting
 $NamePattern = '^[A-Za-z0-9][A-Za-z0-9._-]*$'
-$MarkerPattern = '(?m)^vault-sync version=(\d+)[ \t]*\r?$'
+# "vault-sync version=<n>" marks a synced entry; "... value=notes" an entry whose value (with line breaks) is in the notes
+$MarkerPattern = '(?m)^vault-sync version=(\d+)(?: (value=notes))?[ \t]*\r?$'
 $ProcessTimeoutSeconds = 30
 $YubiKeyTimeoutSeconds = 120
 $MaximumFailuresInARow = 3
@@ -203,11 +212,33 @@ function Read-KeePassGroup {
     }
 }
 
+# Line endings as KeePassXC keeps them (LF) and no line break at the end: the form in which values with line breaks are compared.
+function ConvertTo-ComparableText {
+    param([string]$Text)
+
+    return ($Text -replace "`r`n", "`n" -replace "`r", "`n").TrimEnd("`n")
+}
+
+# True when two values are the same. A value with a line break is compared in the form above, as it is kept in the notes.
+function Test-SameValue {
+    param([string]$Left, [string]$Right)
+
+    if ($Left -match "[\r\n]" -or $Right -match "[\r\n]") { return (ConvertTo-ComparableText -Text $Left) -ceq (ConvertTo-ComparableText -Text $Right) }
+    return $Left -ceq $Right
+}
+
+# The notes of an entry that holds its value in the notes: the marker line, then the value.
+function Get-ValueNotes {
+    param([string]$Value, [int]$Version)
+
+    return "vault-sync version=$Version value=notes`n" + (ConvertTo-ComparableText -Text $Value)
+}
+
 # The notes of an entry with the line "vault-sync version=<n>" set (the other lines are kept).
 function Set-Marker {
     param([string]$Notes, [int]$Version)
 
-    $kept = @($Notes -split "`r?`n" | Where-Object { $_ -notmatch '^vault-sync version=\d+[ \t]*$' })
+    $kept = @($Notes -split "`r?`n" | Where-Object { $_ -notmatch '^vault-sync version=\d+(?: value=notes)?[ \t]*$' })
     while ($kept.Count -gt 0 -and $kept[-1].Trim() -eq '') { $kept = @($kept | Select-Object -SkipLast 1) }
     return (($kept + "vault-sync version=$Version") -join "`n").TrimStart("`n")
 }
@@ -226,14 +257,16 @@ function Confirm-KeePassGroup {
     }
 }
 
-# Sets value and/or notes of an entry (the entry is created when it does not exist yet).
+# Sets value and/or notes of an entry (the entry is created when it does not exist yet). The value goes to the password field through
+# standard input; without -Value the password is left as it is (empty for a new entry: the value is in the notes then).
 function Save-KeePassEntry {
     param([string]$GroupPath, [string]$Title, [string]$Notes, [string]$Value, [switch]$Create, [switch]$ValueChanged)
 
     $entryPath = "$GroupPath/$Title"
     if ($Create) {
         Confirm-KeePassGroup -GroupPath $GroupPath
-        $result = Invoke-KeePass -Command 'add' -Arguments @('-p', '--notes', $Notes, $Database, $entryPath) -EntryPassword $Value
+        if ($PSBoundParameters.ContainsKey('Value')) { $result = Invoke-KeePass -Command 'add' -Arguments @('-p', '--notes', $Notes, $Database, $entryPath) -EntryPassword $Value }
+        else { $result = Invoke-KeePass -Command 'add' -Arguments @('--notes', $Notes, $Database, $entryPath) }
     }
     elseif ($ValueChanged) {
         $result = Invoke-KeePass -Command 'edit' -Arguments @('-p', '--notes', $Notes, $Database, $entryPath) -EntryPassword $Value
@@ -326,8 +359,18 @@ foreach ($entry in $state.Entries) {
     }
     if ($mounts -notcontains $mountName) { Write-Notice "$id is in a mount that is not synced ($mountName), ignored"; continue }
     $marker = $null
-    if ($entry.Notes -match $MarkerPattern) { $marker = [int]$Matches[1] }
-    $kpKeys[$id] = [pscustomobject]@{ Id = $id; Mount = $mountName; Path = $path; Key = $entry.Title; Value = $entry.Password; Notes = $entry.Notes; Marker = $marker; GroupPath = (@($Group) + $entry.Path) -join '/' }
+    $value = $entry.Password
+    $valueInNotes = $false
+    $found = [regex]::Match($entry.Notes, $MarkerPattern)
+    if ($found.Success) {
+        $marker = [int]$found.Groups[1].Value
+        if ($found.Groups[2].Success) {
+            # The value is what follows the marker line (one line break after it belongs to the marker)
+            $valueInNotes = $true
+            $value = $entry.Notes.Substring($found.Index + $found.Length) -replace '^\r?\n', ''
+        }
+    }
+    $kpKeys[$id] = [pscustomobject]@{ Id = $id; Mount = $mountName; Path = $path; Key = $entry.Title; Value = $value; ValueInNotes = $valueInNotes; Notes = $entry.Notes; Marker = $marker; GroupPath = (@($Group) + $entry.Path) -join '/' }
 }
 Write-Info "$($kpKeys.Count) entr(ies)"
 
@@ -350,7 +393,7 @@ foreach ($id in (@($vaultKeys.Keys) + @($kpKeys.Keys) | Sort-Object -Unique)) {
         else { Add-Plan -Action $(if ($Prune) { 'Prune' } else { 'Gone' }) -Id $id -Kp $k }
         continue
     }
-    if ($v.Value -ceq $k.Value) {
+    if (Test-SameValue -Left $v.Value -Right $k.Value) {
         if ($k.Marker -ne $v.Version) { Add-Plan -Action 'KpMarker' -Id $id -Vault $v -Kp $k }
         continue
     }
@@ -361,8 +404,8 @@ foreach ($id in (@($vaultKeys.Keys) + @($kpKeys.Keys) | Sort-Object -Unique)) {
     else {
         $old = Read-VaultSecret -MountName $v.Mount -Path $v.Path -Version $k.Marker
         if (-not $old -or -not $old.Data.ContainsKey($v.Key)) { $changedSide = 'Conflict'; $why = "Vault changed since version $($k.Marker) and that version cannot be read any more" }
-        elseif ($k.Value -ceq $old.Data[$v.Key]) { $changedSide = 'Vault' }
-        elseif ($v.Value -ceq $old.Data[$v.Key]) { $changedSide = 'KeePass' }
+        elseif (Test-SameValue -Left $k.Value -Right $old.Data[$v.Key]) { $changedSide = 'Vault' }
+        elseif (Test-SameValue -Left $v.Value -Right $old.Data[$v.Key]) { $changedSide = 'KeePass' }
         else { $changedSide = 'Conflict'; $why = 'both sides changed' }
     }
     if ($changedSide -eq 'Conflict') {
@@ -444,19 +487,33 @@ foreach ($item in $work) {
     try {
         # No switch here: a continue inside a switch only leaves the switch, not the loop
         if ($item.Action -eq 'KpCreate') {
-            if ($item.Vault.Value -match "[\r\n]") { Write-Notice "$($item.Id): the value has a line break, keepassxc-cli cannot set it. Create the entry in KeePassXC by hand (the next run adopts it)"; $skippedLines++; continue }
+            $multiline = $item.Vault.Value -match "[\r\n]"
+            if ($multiline -and -not $MultilineInNotes) { Write-Notice "$($item.Id): the value has a line break, keepassxc-cli can only set it through the notes (-MultilineInNotes). Not copied"; $skippedLines++; continue }
             $groupPath = (@($Group, $item.Vault.Mount) + $item.Vault.Path.Split('/')) -join '/'
-            Save-KeePassEntry -GroupPath $groupPath -Title $item.Vault.Key -Notes (Set-Marker -Notes '' -Version $item.Vault.Version) -Value $item.Vault.Value -Create
-            Write-Success "$($item.Id): created in KeePassXC"
+            if ($multiline) { Save-KeePassEntry -GroupPath $groupPath -Title $item.Vault.Key -Notes (Get-ValueNotes -Value $item.Vault.Value -Version $item.Vault.Version) -Create }
+            else { Save-KeePassEntry -GroupPath $groupPath -Title $item.Vault.Key -Notes (Set-Marker -Notes '' -Version $item.Vault.Version) -Value $item.Vault.Value -Create }
+            Write-Success "$($item.Id): created in KeePassXC$(if ($multiline) { ' (the value is in the notes)' })"
         }
         elseif ($item.Action -eq 'KpUpdate') {
-            if ($item.Vault.Value -match "[\r\n]") { Write-Notice "$($item.Id): the value has a line break, keepassxc-cli cannot set it. Change the entry in KeePassXC by hand"; $skippedLines++; continue }
-            Save-KeePassEntry -GroupPath $item.Kp.GroupPath -Title $item.Kp.Key -Notes (Set-Marker -Notes $item.Kp.Notes -Version $item.Vault.Version) -Value $item.Vault.Value -ValueChanged
-            Write-Success "$($item.Id): updated in KeePassXC"
+            $multiline = $item.Vault.Value -match "[\r\n]"
+            if ($multiline -and -not $MultilineInNotes) { Write-Notice "$($item.Id): the value has a line break, keepassxc-cli can only set it through the notes (-MultilineInNotes). Not changed"; $skippedLines++; continue }
+            if ($multiline) {
+                $notes = Get-ValueNotes -Value $item.Vault.Value -Version $item.Vault.Version
+                # An entry that held the value in the password field gets an empty password; one that has it in the notes keeps it
+                if ($item.Kp.ValueInNotes) { Save-KeePassEntry -GroupPath $item.Kp.GroupPath -Title $item.Kp.Key -Notes $notes }
+                else { Save-KeePassEntry -GroupPath $item.Kp.GroupPath -Title $item.Kp.Key -Notes $notes -Value '' -ValueChanged }
+            }
+            else {
+                # The notes of an entry with the value in them are the value: they are replaced, not kept
+                $keptNotes = if ($item.Kp.ValueInNotes) { '' } else { $item.Kp.Notes }
+                Save-KeePassEntry -GroupPath $item.Kp.GroupPath -Title $item.Kp.Key -Notes (Set-Marker -Notes $keptNotes -Version $item.Vault.Version) -Value $item.Vault.Value -ValueChanged
+            }
+            Write-Success "$($item.Id): updated in KeePassXC$(if ($multiline) { ' (the value is in the notes)' })"
         }
         elseif ($item.Action -eq 'KpMarker') {
             $version = if ($item.Vault) { $item.Vault.Version } else { $item.Version }
-            Save-KeePassEntry -GroupPath $item.Kp.GroupPath -Title $item.Kp.Key -Notes (Set-Marker -Notes $item.Kp.Notes -Version $version)
+            $notes = if ($item.Kp.ValueInNotes) { Get-ValueNotes -Value $item.Kp.Value -Version $version } else { Set-Marker -Notes $item.Kp.Notes -Version $version }
+            Save-KeePassEntry -GroupPath $item.Kp.GroupPath -Title $item.Kp.Key -Notes $notes
             Write-Success "$($item.Id): sync mark set (version $version)"
         }
         elseif ($item.Action -eq 'Prune') {
@@ -482,7 +539,7 @@ Write-Progress -Activity 'Writing KeePassXC' -Completed
 
 Write-Host ''
 Write-Info "$done change(s) done, $failed failed, $($conflicts.Count) conflict(s) left."
-if ($skippedLines -gt 0) { Write-Notice "$skippedLines value(s) with a line break were not copied to KeePassXC (see above)." }
+if ($skippedLines -gt 0) { Write-Notice "$skippedLines value(s) with a line break were not copied to KeePassXC (see above). -MultilineInNotes stores them in the notes; read its note on the command line in the help first." }
 if ($failed -gt 0) { exit 1 }
 if ($conflicts.Count -gt 0) { exit 2 }
 exit 0
