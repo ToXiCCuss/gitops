@@ -117,7 +117,7 @@ sudo systemctl stop gitops-deploy.timer     # pause, e.g. while editing /root/gi
 
 ## Memory limits
 
-`deploy.resources.limits.memory` in the compose files under `docker/` caps each long-running container, so a leak cannot starve the host. Exceptions: the one-shot job `keycloak-config` has no limit, and the limit of `cadvisor` (256M) predates this rule. Each value is the 7-day peak of the container times 1.5 (times 2 for `pokelit-bot` and `vhserver`, whose peaks vary more), rounded up to 64M, at least 128M (measured 2026-12). Re-measure when an alert fires and raise the limit if the new peak is legitimate:
+`deploy.resources.limits.memory` in the compose files under `docker/` caps each long-running container, so a leak cannot starve the host. Exceptions: the one-shot job `keycloak-config` has no limit, and the limit of `cadvisor` (256M) predates this rule. Each value is the 7-day peak of the container times 1.5 (times 2 for `pokelit-bot` and `vhserver`, their memory grows with load: browser pages and players), rounded up to 64M, at least 128M (measured 2026-12). Re-measure when an alert fires and raise the limit if the new peak is legitimate:
 
 ```promql
 max_over_time(container_memory_working_set_bytes{job="cadvisor-docker"}[7d])
