@@ -98,6 +98,29 @@ vault login -method=oidc role=default
 
 The values come from the random number generator of the system, go to Vault through the standard input of the vault process (the script keeps a byte order mark of a UTF-8 console out of them) and are never printed. The list holds only random values: what has to match reality is typed (see below), database logins come from `db_create.sh`, S3 keys from `setup-rustfs.sh`, the values of the NetBird installer from the installer. **Never replace `security.secret_key` of Forgejo** (it encrypts the database; the script never changes an existing key). A new app adds its lines to the list and runs the script again; a pod reads its secrets at start, so restart it after a change. The server has no Vault CLI and no browser for the login, so the script runs on your PC.
 
+### Sync with KeePassXC
+
+`scripts/vault/Sync-VaultToKeePassXC.ps1` keeps a group of a KeePassXC database in step with the KV secrets, in **both directions** (Windows PowerShell 5.1 or 7, the Vault CLI and `keepassxc-cli` of KeePassXC on your PC). Every key is one entry: group `Vault/<mount>/<secret>`, title = key, password = value. The first run loads everything from Vault; after that you can create a new entry in KeePassXC and the next run creates the key in Vault, or change a value on either side.
+
+```powershell
+$env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+vault login -method=oidc role=default
+.\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\path\secrets.kdbx -DryRun
+.\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\path\secrets.kdbx            # asks for the master password
+.\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\path\secrets.kdbx -YubiKeySlot 2 -KeyFile C:\path\key.keyx
+```
+
+| Topic | Detail |
+|---|---|
+| Who wins | each entry has the line `vault-sync version=<n>` in its notes (the version of the secret at the last sync). If only one side changed since then, that side is copied; if both changed it is a **conflict**: reported, nothing written, exit code 2. `-OnConflict Vault` or `KeePass` picks a side |
+| Never deleted from Vault | a key that is gone in Vault is only reported; `-Prune` moves its entry to the recycle bin of the database. KeePassXC keeps old values in the history of the entry |
+| Writes to Vault | one write per secret with a check of its version (`-cas`), a changed secret is not overwritten. The script asks before it writes to Vault (`-Yes` skips it), `-DryRun` writes nothing, `-Direction ToKeePass` or `ToVault` limits it to one way |
+| New secrets | the group of the entry names the secret: `Vault/dev/my-service` + title `token` creates `dev/my-service`, key `token`. Mounts must exist; names are `A-Z a-z 0-9 . _ -` |
+| Login | your own token, the root token is refused. Reading needs read and list, pushing needs create and update in the mount (role `admin` for `argocd` and `docker`, `developer` for `dev` and `prod`). Without the right to list mounts it uses `argocd, docker, dev, prod, databases` (`-Mount` names them) |
+| Master password, key file, YubiKey | master password asked for (or `-MasterPassword` as SecureString), `-KeyFile`, `-YubiKeySlot 2` (or `2:<serial>`) for challenge-response. Every change is one call of `keepassxc-cli`: with a slot that needs a touch you touch the key for each one. The first run (all entries new) therefore takes a while; reading is one call. Lock or close the database in the KeePassXC window while it runs |
+| Secrets stay off disk | values go to `keepassxc-cli` and `vault` through standard input, never the command line, and are never printed or written to a file. The database is read in memory (one XML export). Make a copy of the `.kdbx` before the first run |
+| Not synced | a value with a line break (a PEM key, for example): `keepassxc-cli` can only set one line, so such a key is reported and skipped; keys that are not text or have other characters in the name too |
+
 Helpers for the manual blocks below (define once per shell):
 
 | Helper | Does |
