@@ -15,7 +15,7 @@ Compose projects in `docker/`, deployed by `scripts/docker/deploy.sh` on `docker
 - Every service has the label `gitops.type`: `gameserver`, `backup`, `infra` or `app` (own application, `pokelit-bot`). A new service gets one too, on every service of a project with several (list style `- gitops.type=infra` where the labels are a list, as in `netbird`). The label sorts containers (`docker ps --filter label=gitops.type=backup`); nothing else reads it yet
 - Compose recreates a container only when its own configuration changed, never when the content of a mounted file did. A project that mounts a script (`restic-backup`: `backup.sh`, `offsite-sync`: `sync.sh`) therefore has the label `gitops.files-hash: "${GITOPS_FILES_HASH:-}"`: `deploy.sh` sets the variable to a checksum of the files of the project folder, so a changed script recreates the container (a running backup of `restic-backup` stops with it, the nightly run is at 04:00 local time, the deploy window 08:00-20:00). Use `deploy.sh` for such projects, a bare `docker compose up -d` sets an empty hash and recreates the container. Another project that mounts files and should be recreated on a change gets the same label
 - Images pinned by digest, updated by Renovate ([updates.md](updates.md))
-- Per project: `default.env` (all variables, empty secrets), `vault.env.example` (keys from Vault; `NAME=` required, `#NAME=` optional)
+- Per project: `default.env` (all variables, empty secrets; the secret file projects list no secrets there), `vault.env.example` (keys from Vault; `NAME=` required, `#NAME=` optional)
 - Projects with secrets: `rustfs`, `restic-backup`, `offsite-sync`, `keycloak`, `keycloak-config`, `arcane`, `netbird`
 
 ## Network
@@ -131,7 +131,7 @@ sequenceDiagram
   D->>D: check required keys of vault.env.example
   D->>D: write /run/gitops/project/vault.env (tmpfs, 600)
   D->>C: docker compose up
-  D->>D: remove vault.env
+  D->>D: remove vault.env (env_file projects only)
 ```
 
 | Topic | Detail |
@@ -139,17 +139,20 @@ sequenceDiagram
 | Login | AppRole `docker01` (policy `docker`, in `infra/kubectl/kube-vault-config.yaml`); files `/etc/gitops/role_id`, `secret_id` (600) |
 | Setup | KV engine `docker` and the files: [vault.md](vault.md#approle-logins-of-the-hosts) |
 | **No CIDR binding** | Vault sees a pod address (`10.42.x.x`), else "source address unauthorized by CIDR restrictions" |
-| Compose | reads `default.env` and `vault.env` (later wins; `vault.env` optional only so `docker compose logs` works) |
+| Compose (env_file) | default: reads `default.env` and `vault.env` (later wins; `vault.env` optional only so `docker compose logs` works). The values are environment variables of the container: visible in `docker inspect`, `docker exec env` and Arcane, and stored in the container configuration on disk |
+| Compose (secret file) | the projects in `SECRETS_AS_FILE` of `deploy.sh` (`restic-backup`, `offsite-sync`): `vault.env` is a Compose secret, the container sees it as `/run/secrets/vault_env` and its script sources it (`common.sh`, `sync.sh`). Not part of the container environment, so not in `docker inspect`, `docker exec env` or Arcane. `default.env` holds no secret names for them |
+| Secret file stays | `/run/gitops/<project>/vault.env` is not removed for these projects: Docker mounts it at every start of the container, also after a crash. It is RAM only (tmpfs, 600, root) |
+| After a reboot | `/run` is empty: `restic-backup` and `offsite-sync` do not start until `sudo scripts/docker/deploy.sh` ran again (or the next timer run, 08:00-20:00). Prometheus alerts on the missing run. No automatic start at boot (decision) |
 | S3 keys | `restic-backup`, `offsite-sync` get theirs from `docker/s3/<identity>` (added by `deploy.sh`) |
 | Needs | `curl`, `jq` on the host |
 | Values | no single quote or control character (line break); `deploy.sh` refuses them |
 | Vault down / secret missing | project not deployed, running containers untouched, no fallback |
-| Deploy only with `deploy.sh` | a manual `docker compose up` has no `vault.env` and starts without secrets |
+| Deploy only with `deploy.sh` | a manual `docker compose up` has no `vault.env`: env_file projects start without secrets, secret file projects do not start |
 
 New or changed secret:
 
 1. `vault kv patch docker/<project> NAME=value` with an admin token (`vault kv put` replaces the whole secret). A new variable in the example file is reported by `deploy.sh` after `git pull`
-2. `sudo scripts/docker/deploy.sh <project>`: Compose sees the changed environment and recreates the container (data lives in host folders)
+2. `sudo scripts/docker/deploy.sh <project>`: Compose sees the changed environment (secret file projects: the label `gitops.secrets-hash`) and recreates the container (data lives in host folders)
 
 Example: `vault kv put docker/keycloak KC_DB_USERNAME=... KC_DB_PASSWORD=... KC_BOOTSTRAP_ADMIN_PASSWORD=...`, then `sudo scripts/docker/deploy.sh keycloak`.
 

@@ -1,6 +1,16 @@
 # Shared by backup.sh and the host script scripts/docker/restore.sh (docker exec): which restic
-# repositories exist and how to reach them. The S3 keys and the passwords come from the environment
-# of the container (default.env / vault.env). Sourced by /bin/sh, so POSIX only.
+# repositories exist and how to reach them. The settings come from the environment of the container (default.env),
+# the S3 keys and the passwords from the secret file below. Sourced by /bin/sh, so POSIX only.
+
+# The secrets of Vault as NAME='value' lines (compose secret vault_env, written by scripts/docker/deploy.sh). They are
+# loaded into the shell that sources this file and exported from there, so they are not part of the container
+# environment (docker inspect, docker exec env) and a process only gets them from here
+SECRETS_FILE=/run/secrets/vault_env
+[ -r "$SECRETS_FILE" ] || { echo "$SECRETS_FILE is missing, deploy with scripts/docker/deploy.sh restic-backup" >&2; exit 1; }
+set -a
+# shellcheck source=/dev/null
+. "$SECRETS_FILE"
+set +a
 
 PCLOUD_REMOTE=pCloud
 PCLOUD_ROOT=/Backups/s3

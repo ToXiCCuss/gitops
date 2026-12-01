@@ -20,9 +20,17 @@
 #
 # The secrets of a project are in Vault (KV engine docker, path docker/<project>), never in a file
 # of the repository or of the host. A project that has a docker/<project>/vault.env.example gets them:
-# the script logs in with the AppRole of /etc/gitops/role_id and /etc/gitops/secret_id, writes the
-# keys to /run/gitops/<project>/vault.env (tmpfs, mode 600) for the compose file and removes the file
-# again after the container was started. The names a project needs are in vault.env.example:
+# the script logs in with the AppRole of /etc/gitops/role_id and /etc/gitops/secret_id and writes the
+# keys to /run/gitops/<project>/vault.env (tmpfs, mode 600). Two ways to hand them to the container:
+#   env_file (default)   the compose file reads vault.env, the file is removed after the container was started.
+#                        The values become part of the container environment (docker inspect, docker exec env)
+#   secret file          the projects in SECRETS_AS_FILE: the compose file mounts vault.env as a Compose secret
+#                        (/run/secrets/vault_env) and the scripts of the container source it themselves, so the
+#                        values are not in the container configuration. The file stays in /run (RAM, gone after a
+#                        reboot) because Docker needs it at every start of the container, also after a crash.
+#                        After a reboot such a project runs again after the next deploy.sh run. A changed secret
+#                        recreates the container through the label gitops.secrets-hash
+# The names a project needs are in vault.env.example:
 # NAME= is required, #NAME= is optional. A missing or empty required variable stops the deploy of that
 # project before anything is changed. If Vault cannot be reached, that project is not deployed (no
 # fallback). A project in S3_IDENTITIES also gets the keys of its S3 identity (docker/s3/<identity>)
@@ -56,6 +64,10 @@ ALL_PROJECTS=(rustfs restic-backup keycloak keycloak-config arcane offsite-sync 
 # Projects that need the keys of an S3 identity (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY), as project:identity.
 # The keys are docker/s3/<identity> in Vault (docs/vault.md: Secrets)
 S3_IDENTITIES=(restic-backup:restic-backup offsite-sync:offsite-sync)
+
+# Projects whose secrets are a file in the container instead of environment variables (see the header). Their compose file has the
+# secret vault_env (file: /run/gitops/<project>/vault.env) and their scripts read /run/secrets/vault_env
+SECRETS_AS_FILE=(restic-backup offsite-sync)
 SHARED_NETWORK="shared"
 SHARED_NETWORK_SUBNET="172.28.0.0/24"
 VAULT_ADDR="${VAULT_ADDR:-https://vault.k8sdev.rjst.de}"
@@ -246,24 +258,47 @@ append_s3_keys() {
         || { error "$1: $VAULT_KV_MOUNT/s3/$2 holds no access_key and secret_key (docs/vault.md: Secrets)"; return 1; }
 }
 
-# write_vault_env <project>: the secrets of the project from Vault to /run/gitops/<project>/vault.env
+# secrets_as_file <project>: succeeds if the project gets its secrets as a file in the container (SECRETS_AS_FILE)
+secrets_as_file() {
+    local entry
+    for entry in "${SECRETS_AS_FILE[@]}"; do
+        [[ "$entry" != "$1" ]] || return 0
+    done
+    return 1
+}
+
+# write_vault_env <project>: the secrets of the project from Vault to /run/gitops/<project>/vault.env. They are collected in
+# vault.env.new and moved over the file in one step, so a failed run never removes the file a running container needs at its next start
 write_vault_env() {
-    local directory="$VAULT_ENV_DIR/$1" file="$VAULT_ENV_DIR/$1/vault.env" identity
+    local directory="$VAULT_ENV_DIR/$1" file="$VAULT_ENV_DIR/$1/vault.env" identity staged
+    staged="$file.new"
     identity=$(s3_identity_of "$1")
     [[ -n "$VAULT_TOKEN" ]] || vault_login || return 1
     install -d -m 700 "$VAULT_ENV_DIR" "$directory"
-    VAULT_ENV_FILES+=("$file")
-    (umask 077; : > "$file")
-    append_secret_env "$1" "$file" || { rm -f "$file"; return 1; }
+    VAULT_ENV_FILES+=("$staged")
+    secrets_as_file "$1" || VAULT_ENV_FILES+=("$file")
+    (umask 077; : > "$staged")
+    append_secret_env "$1" "$staged" || { rm -f "$staged"; return 1; }
     if [[ -n "$identity" ]]; then
-        append_s3_keys "$1" "$identity" "$file" || { rm -f "$file"; return 1; }
+        append_s3_keys "$1" "$identity" "$staged" || { rm -f "$staged"; return 1; }
     fi
-    [[ -s "$file" ]] || { error "$1: Vault holds no keys for this project"; rm -f "$file"; return 1; }
-    info "$1: $(wc -l < "$file") keys from Vault"
+    [[ -s "$staged" ]] || { error "$1: Vault holds no keys for this project"; rm -f "$staged"; return 1; }
+    info "$1: $(wc -l < "$staged") keys from Vault"
+    mv -f "$staged" "$file"
 }
 
+# remove_vault_env <project>: the file of an env_file project is removed once the container has it. The file of a secret file
+# project stays, Docker mounts it again at every start of the container
 remove_vault_env() {
-    rm -f "$VAULT_ENV_DIR/$1/vault.env"
+    secrets_as_file "$1" || rm -f "$VAULT_ENV_DIR/$1/vault.env"
+}
+
+# secrets_hash <project>: a short checksum of vault.env of a secret file project, empty for the others. Compose does not see a changed
+# secret in a mounted file, so the compose file puts the checksum into the label gitops.secrets-hash and the container is recreated
+secrets_hash() {
+    if secrets_as_file "$1"; then
+        sha256sum "$VAULT_ENV_DIR/$1/vault.env" | cut -c1-16
+    fi
 }
 
 # The token is revoked and the env files are removed whatever happens
@@ -336,7 +371,7 @@ for project in "${PROJECTS[@]}"; do
 
     proj="${project,,}"
     [[ -z "$ADOPT" ]] || adopt "$project" "$proj"
-    if (cd "$dir" && GITOPS_FILES_HASH="$(files_hash "$dir")" docker compose -p "$proj" up -d); then
+    if (cd "$dir" && GITOPS_FILES_HASH="$(files_hash "$dir")" GITOPS_SECRETS_HASH="$(secrets_hash "$project")" docker compose -p "$proj" up -d); then
         success "$project is up"
         SUCCEEDED+=("$project")
     else
