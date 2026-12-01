@@ -3,3 +3,6 @@
 # The secrets of the Docker projects are in Vault, there is no override.env any more. A leftover file must not be committed
 override.env
 
+# KeePassXC databases (scripts/vault/Sync-VaultToKeePassXC.ps1 fills one with the secrets of Vault): never in Git
+*.kdbx
+
