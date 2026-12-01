@@ -22,6 +22,8 @@ spec:
               enabled: true
               servicemonitor:
                 enabled: true
+                # keeps the namespace label of the certificate instead of the one of the scrape target
+                honorLabels: true
             resources:
               requests:
                 cpu: "0"

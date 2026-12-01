@@ -358,8 +358,8 @@ spec:
           annotations:
             summary: "StatefulSet {{ $labels.namespace }}/{{ $labels.statefulset }} has fewer ready replicas than desired for 15 minutes"
 ---
-# Certificates of cert-manager (metrics from its ServiceMonitor). cert-manager renews 30 days before expiry by
-# default, so a certificate below 14 days means the renewal does not work.
+# Certificates of cert-manager (metrics from its ServiceMonitor). cert-manager renews at 1/3 of the lifetime left by
+# default (30 days for 90-day certificates), so a certificate below 14 days means the renewal does not work.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
