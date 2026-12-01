@@ -128,6 +128,8 @@ Argo CD is not part of GitOps: a change of `argocd-values.yaml` only takes effec
 
 Its metrics are scraped by the PodMonitor `monitoring/kubectl/argocd-metrics.yaml` (port `metrics` of every component, so the chart's ServiceMonitors stay off); dashboard **Argo CD** in folder Infrastructure (`dashboard-argocd.yaml`). Alerts to Discord (`alert-rules.yaml`, group `argocd`): `ArgoAppOutOfSync` (30 min), `ArgoAppUnhealthy` (Degraded, Missing or Unknown for 15 min), `ArgoAppProgressingTooLong` (1 h). A Secret that AVP drops for a missing Vault key leaves the Application `Synced` and raises none of them.
 
+More alerts to Discord (`alert-rules.yaml`): group `kubernetes-workloads`: `PodCrashLooping` (CrashLoopBackOff for 10 min), `ContainerOOMKilled` (at once, on the restart after an OOM kill), `PodNotReady` (15 min; not for Job pods and finished pods, not in `vault`), `VaultNotReady` (5 min; the readiness probe of `vault-N` also fails while Vault is sealed, so this catches a sealed Vault), `WorkloadIncomplete` (Deployment or StatefulSet below its replicas for 15 min). Group `cert-manager`: `CertificateExpiresSoon` (less than 14 days left for 1 h; renewal normally happens at 30 days) and `CertificateNotReady` (1 h). Dashboard **Certificates** in folder Infrastructure (`dashboard-certificates.yaml`), fed by the ServiceMonitor of the cert-manager chart (`infra/helm/cert-manager.yaml`).
+
 ### 2. Deploy Vault standalone
 
 ```bash
