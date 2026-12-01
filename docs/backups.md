@@ -132,6 +132,37 @@ vault kv patch argocd/vault-backup token=<token>
 
 A backup never restored is not a backup. After the first nightly sync, then quarterly, restore a volume or database from **pCloud**, not the local S3. Key files: `sudo scripts/docker/restore.sh --from pcloud restore docker`. Game server saves: the test in [Game servers](#game-servers) (it does not touch the running server).
 
+## Rotate restic passwords
+
+`scripts/vault/Rotate-ResticPasswords.ps1` (PowerShell 5.1 or 7, Vault CLI and SSH to the Docker host on your PC) changes the password of a restic repository without a moment in which the repository cannot be opened. A repository can have several keys, so the old one stays until everything uses the new one:
+
+1. **Add**: a new key is added with the old password and tested (the repository opens with it, the old key is still there).
+2. **Vault**: the new password is written to every place that holds it and read back. If that fails, the new key is removed again and the Vault values that were changed are restored.
+3. **Consumers** get the new password (see the table).
+4. **Remove**: the old key is removed, using the new password. The tool first checks that the container `restic-backup` really opens the repository with the new key.
+
+```powershell
+$env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+vault login -method=oidc role=default
+.\scripts\vault\Rotate-ResticPasswords.ps1 -SshHost root@docker01                                  # status of all repositories
+.\scripts\vault\Rotate-ResticPasswords.ps1 -SshHost root@docker01 -Action Rotate -Deploy -DryRun   # the plan
+.\scripts\vault\Rotate-ResticPasswords.ps1 -SshHost root@docker01 -Action Rotate -Deploy           # add, deploy, remove
+# step by step: -Action Add, do the steps of the table, deploy restic-backup, then -Action Remove
+```
+
+| Repository | Places in Vault (all are changed) | Other consumers (the old key goes only after they have the new password) |
+|---|---|---|
+| `docker`, `databases` | `docker/restic-backup#RESTIC_PASSWORD_<NAME>` | only the container `restic-backup` (recreated by `-Deploy`) |
+| `vault` | `docker/restic-backup#RESTIC_PASSWORD_VAULT`, `docker/vault-backup#RESTIC_PASSWORD`, `argocd/vault-backup#restic_password` | CronJob `vault-backup`: Hard Refresh of the Application `secrets` in Argo CD |
+| `forgejo` | `docker/restic-backup#RESTIC_PASSWORD_FORGEJO`, `argocd/forgejo#backup.restic_password` | CronJob `forgejo-backup`: the same Hard Refresh |
+| `netbird` | `docker/restic-backup#RESTIC_PASSWORD_NETBIRD` | `/root/restic` on the host: the tool replaces it (mode 600, in one step) |
+
+- The container reads the passwords once at its start. Until it is recreated (`-Deploy` = `scripts/docker/deploy.sh restic-backup`), it uses the old one, so **Remove refuses** while the container is on the old key. For `vault` and `forgejo` it also asks you to confirm the Hard Refresh (`-ConsumersUpdated` answers in advance); every key is confirmed one by one (`-Yes` skips that, `-KeyId` names a key).
+- Nothing is changed when a place in Vault differs from the others, cannot be read by your login, or the Vault password does not open the repository. A repository with two keys is not rotated again until `-Action Remove` ran.
+- Passwords go to restic through standard input only (never a command line, never `docker inspect`); the new one is a file in RAM (`/dev/shm`) for one call. The log never shows a password.
+- The offsite sync copies the changed key files to pCloud at its next run. The removed key stays there for `RETENTION_DAYS` in `Backups-deleted` (30 days): until then the old password still opens that copy.
+- Afterwards run `Sync-VaultToKeePassXC.ps1`, so that the password manager gets the new passwords ([vault.md](vault.md#sync-with-keepassxc)).
+
 ## Restore
 
 **Keep in the password manager** (not on the servers, nothing is readable without them):
