@@ -46,6 +46,8 @@ spec:
                   group_wait: 30s
                   group_interval: 5m
                   repeat_interval: 12h
+                  # The chart default routes Watchdog to the receiver "null", which no longer exists
+                  routes: []
                 receivers:
                   - name: discord
                     discord_configs:

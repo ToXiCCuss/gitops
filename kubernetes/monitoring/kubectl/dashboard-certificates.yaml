@@ -105,7 +105,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "count((certmanager_certificate_expiration_timestamp_seconds - time()) < 14*86400) or vector(0)",
+              "expr": "count(((certmanager_certificate_expiration_timestamp_seconds > 0) - time()) < 14*86400) or (count(certmanager_certificate_expiration_timestamp_seconds) * 0)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -164,7 +164,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "count(certmanager_certificate_ready_status{condition=\"False\"} == 1) or vector(0)",
+              "expr": "count(certmanager_certificate_ready_status{condition=\"False\"} == 1) or (count(certmanager_certificate_ready_status) * 0)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -223,7 +223,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "(certmanager_certificate_expiration_timestamp_seconds - time()) / 86400",
+              "expr": "((certmanager_certificate_expiration_timestamp_seconds > 0) - time()) / 86400",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -247,7 +247,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "certmanager_certificate_renewal_timestamp_seconds * 1000",
+              "expr": "(certmanager_certificate_renewal_timestamp_seconds > 0) * 1000",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -417,7 +417,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "(certmanager_certificate_expiration_timestamp_seconds - time()) / 86400",
+              "expr": "((certmanager_certificate_expiration_timestamp_seconds > 0) - time()) / 86400",
               "legendFormat": "{{namespace}}/{{name}}",
               "instant": false,
               "range": true,
