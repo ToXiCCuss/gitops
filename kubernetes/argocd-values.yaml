@@ -131,7 +131,7 @@ repoServer:
       emptyDir: {}
   initContainers:
     - name: download-tools
-      image: registry.access.redhat.com/ubi8@sha256:feee2655217a224861662f6de35e11e6c0925e6afa603d490895b5a4e2a9bc10
+      image: registry.access.redhat.com/ubi8@sha256:1412f4765d41c61f8b15d7c23697f1df5f3a96ce45ec30eb472cd80a0fba26de
       # Only downloads the AVP binary at the start of the pod: a short run, not measured
       resources:
         limits:
@@ -155,7 +155,7 @@ repoServer:
   extraContainers:
     - name: avp
       command: [/var/run/argocd/argocd-cmp-server]
-      image: registry.access.redhat.com/ubi8@sha256:feee2655217a224861662f6de35e11e6c0925e6afa603d490895b5a4e2a9bc10
+      image: registry.access.redhat.com/ubi8@sha256:1412f4765d41c61f8b15d7c23697f1df5f3a96ce45ec30eb472cd80a0fba26de
       resources:
         limits:
           cpu: 500m
