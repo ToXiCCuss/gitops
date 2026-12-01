@@ -1,5 +1,6 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
-# Dashboard 21361 (revision 1) from grafana.com, unchanged.
+# Dashboard 21361 (revision 1) from grafana.com, plus the panels "Memory of limit" and "Memory limits" (limits of the Compose
+# services, docs/docker.md: Memory limits). Keep both when the upstream dashboard is updated.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -427,6 +428,232 @@ data:
           "type": "timeseries"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "id": 20,
+          "title": "Memory of limit",
+          "description": "Working set divided by the memory limit of the container (deploy.resources.limits.memory). Containers without a limit are not shown. DockerContainerNearMemoryLimit alerts above 90 % for 15 minutes.",
+          "type": "bargauge",
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 17
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1,
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 0.7
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.9
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "showUnfilled": true,
+            "valueMode": "color",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (name) (container_memory_working_set_bytes{instance=~\"$docker_host\",name=~\"$container_name\",name=~\".+\"}) / (sum by (name) (container_spec_memory_limit_bytes{instance=~\"$docker_host\",name=~\"$container_name\",name=~\".+\"}) > 0)",
+              "instant": true,
+              "legendFormat": "{{name}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "id": 21,
+          "title": "Memory limits",
+          "description": "Limit per container; an empty limit means the container has none (no alert covers it).",
+          "type": "table",
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 17
+          },
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Used"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Limit"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Used of limit"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-text"
+                    }
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 0.7
+                        },
+                        {
+                          "color": "red",
+                          "value": 0.9
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Used of limit",
+                "desc": true
+              }
+            ]
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (name) (container_memory_working_set_bytes{instance=~\"$docker_host\",name=~\"$container_name\",name=~\".+\"})",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (name) (container_spec_memory_limit_bytes{instance=~\"$docker_host\",name=~\"$container_name\",name=~\".+\"}) > 0",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (name) (container_memory_working_set_bytes{instance=~\"$docker_host\",name=~\"$container_name\",name=~\".+\"}) / (sum by (name) (container_spec_memory_limit_bytes{instance=~\"$docker_host\",name=~\"$container_name\",name=~\".+\"}) > 0)",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "C"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "name": "Container",
+                  "Value #A": "Used",
+                  "Value #B": "Limit",
+                  "Value #C": "Used of limit"
+                },
+                "indexByName": {
+                  "name": 0,
+                  "Value #A": 1,
+                  "Value #B": 2,
+                  "Value #C": 3
+                }
+              }
+            }
+          ]
+        },
+        {
           "collapsed": false,
           "datasource": {
             "type": "prometheus",
@@ -436,7 +663,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 17
+            "y": 26
           },
           "id": 2,
           "panels": [],
@@ -516,7 +743,7 @@ data:
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 18
+            "y": 27
           },
           "id": 4,
           "options": {
@@ -616,7 +843,7 @@ data:
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 18
+            "y": 27
           },
           "id": 6,
           "options": {
@@ -661,7 +888,7 @@ data:
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 26
+            "y": 35
           },
           "id": 19,
           "panels": [],
@@ -754,7 +981,7 @@ data:
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 27
+            "y": 36
           },
           "id": 17,
           "options": {
