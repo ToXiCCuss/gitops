@@ -15,6 +15,11 @@ services:
       - 1.1.1.1
       - 8.8.8.8
     restart: unless-stopped
+    # 7-day peak 3383 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    deploy:
+      resources:
+        limits:
+          memory: 6784M
     # The bot leaves a running run via the pause menu on SIGTERM; this must stay above its 20 s leave timeout.
     stop_grace_period: 40s
     # Chromium needs more shared memory than Docker's 64 MB default.

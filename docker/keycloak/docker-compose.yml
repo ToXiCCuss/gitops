@@ -19,6 +19,11 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    # 7-day peak 1267 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    deploy:
+      resources:
+        limits:
+          memory: 1920M
 
 # The shared network (created by scripts/docker/deploy.sh, docs/docker.md: Network): the job of docker/keycloak-config reaches
 # Keycloak by its container name, http://keycloak:8080
