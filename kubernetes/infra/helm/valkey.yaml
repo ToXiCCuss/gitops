@@ -12,7 +12,7 @@ spec:
     # Official chart of the Valkey project. OCI chart: a repoURL without a scheme is pulled as OCI.
     repoURL: ghcr.io/valkey-io/valkey-helm
     chart: valkey
-    targetRevision: 1.0.0
+    targetRevision: 1.1.0
     plugin:
       env:
         - name: HELM_VALUES
