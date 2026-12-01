@@ -110,6 +110,20 @@ vault login -method=oidc role=default
 .\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\path\secrets.kdbx -YubiKeySlot 2 -KeyFile C:\path\key.keyx
 ```
 
+**First run.** Copy the `.kdbx` first, then `-DryRun`, then `-Direction ToKeePass` (it only reads Vault). If your YubiKey slot asks for a touch, every write is one touch (about one per entry plus one per new group): create the database with a master password only, load it, and add the YubiKey afterwards in KeePassXC (Database security). `-Group` names another top group than `Vault`.
+
+**A new secret in KeePassXC (KeePassXC to Vault).**
+
+1. Below the group `Vault`, take the group of the mount (`dev`, `prod`, `argocd`, `docker`; it must be a KV v2 mount that exists in Vault) and create a group for the secret in it. Nested groups are a nested path: `Vault/dev/my-service` is the secret `dev/my-service`.
+2. In that group create one entry per key: **title = the key, password = the value**, notes empty. Names use `A-Z a-z 0-9 . _ -`. A value with several lines cannot be typed into the password field: create such a key in Vault, the sync copies it to KeePassXC (with `-MultilineInNotes`, see below).
+3. Run the sync with `-DryRun`: the plan lists `KeePassXC -> Vault: new key`. Without `-DryRun` it asks, writes the secret in one step and puts the line `vault-sync version=<n>` into the notes of the entries.
+
+What surprises people:
+
+- **Deleting an entry in KeePassXC does not delete the key in Vault.** The next run creates the entry again. To delete a key, delete it in Vault by hand; the sync reports it as gone and `-Prune` moves the entry to the recycle bin.
+- **A moved or renamed entry (group or title) is another key.** The old entry comes back from Vault, and the moved one is reported as "gone in Vault", because its notes still carry the marker. To push it as a new key, delete the line `vault-sync version=...` from its notes.
+- **Leave the marker line alone** otherwise. Without it an entry counts as new, and one that differs from Vault is a conflict.
+
 | Topic | Detail |
 |---|---|
 | Who wins | each entry has the line `vault-sync version=<n>` in its notes (the version of the secret at the last sync). If only one side changed since then, that side is copied; if both changed it is a **conflict**: reported, nothing written, exit code 2. `-OnConflict Vault` or `KeePass` picks a side |
