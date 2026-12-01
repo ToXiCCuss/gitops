@@ -8,6 +8,11 @@ services:
     image: traefik:v3.8.0
     container_name: netbird-traefik
     restart: unless-stopped
+    # 7-day peak 194 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    deploy:
+      resources:
+        limits:
+          memory: 320M
     networks:
       netbird:
         ipv4_address: 172.30.0.10
@@ -64,6 +69,11 @@ services:
     image: netbirdio/dashboard:v2.100.0
     container_name: netbird-dashboard
     restart: unless-stopped
+    # 7-day peak 42 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     networks: [netbird]
     env_file:
       - /root/netbird/dashboard.env
@@ -89,6 +99,11 @@ services:
     image: netbirdio/netbird-server:0.84.0
     container_name: netbird-server
     restart: unless-stopped
+    # 7-day peak 160 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    deploy:
+      resources:
+        limits:
+          memory: 256M
     networks: [netbird]
     ports:
       - '3478:3478/udp'
@@ -138,6 +153,11 @@ services:
     ports:
       - 51820:51820/udp
     restart: unless-stopped
+    # 7-day peak 182 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    deploy:
+      resources:
+        limits:
+          memory: 320M
     networks: [netbird]
     depends_on:
       netbird-server:
@@ -168,6 +188,11 @@ services:
     image: crowdsecurity/crowdsec:v1.8.2
     container_name: netbird-crowdsec
     restart: unless-stopped
+    # 7-day peak 274 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    deploy:
+      resources:
+        limits:
+          memory: 448M
     networks: [netbird]
     environment:
       COLLECTIONS: "crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
