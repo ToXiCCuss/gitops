@@ -68,6 +68,7 @@ $NamePattern = '^[A-Za-z0-9][A-Za-z0-9._-]*$'
 $MarkerPattern = '(?m)^vault-sync version=(\d+)[ \t]*\r?$'
 $ProcessTimeoutSeconds = 30
 $YubiKeyTimeoutSeconds = 120
+$MaximumFailuresInARow = 3
 
 if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de' }
 
@@ -119,7 +120,9 @@ function Get-VaultSecretPaths {
 function Invoke-KeePass {
     param([Parameter(Mandatory)][string]$Command, [string[]]$Arguments = @(), [string]$EntryPassword)
 
-    $common = @($Command, '-q')
+    # No -q: with it a database that cannot be unlocked ends with exit code 1 and no message at all. Without it the question for the
+    # password goes to stderr (Get-KeePassError leaves it out) and stdout holds only the result (the XML of an export).
+    $common = @($Command)
     if ($KeyFile) { $common += @('-k', $KeyFile) }
     if ($YubiKeySlot) { $common += @('-y', $YubiKeySlot) }
     if ($NoMasterPassword) { $common += '--no-password' }
@@ -129,6 +132,19 @@ function Invoke-KeePass {
     $text = if ($lines.Count -gt 0) { ($lines -join "`n") + "`n" } else { '' }
     $timeout = if ($YubiKeySlot) { $YubiKeyTimeoutSeconds } else { $ProcessTimeoutSeconds }
     return Invoke-Program -FilePath $script:KeePassPath -Arguments ($common + $Arguments) -StandardInput $text -TimeoutSeconds $timeout
+}
+
+# What keepassxc-cli complained about, without the line that asks for the password. A database that cannot be unlocked can end with
+# exit code 1 and no text at all; then the exit code and the usual causes are named.
+function Get-KeePassError {
+    param($Result)
+
+    $fileName = [System.IO.Path]::GetFileName($Database)
+    $lines = @($Result.Error -split "`r?`n" | Where-Object { $_.Trim() -and -not ($_.Contains($fileName) -and $_.TrimEnd().EndsWith(':')) })
+    if ($lines.Count -gt 0) { return ($lines -join ' ') }
+    $causes = if ($YubiKeySlot) { 'touch the YubiKey when it blinks, and close or lock the database in the KeePassXC window (the key answers one program at a time)' }
+    else { 'check the master password and the key file, and that no other program holds the database open' }
+    return "keepassxc-cli ended with exit code $($Result.ExitCode) and no message, most likely because it could not unlock the database: $causes"
 }
 
 function Get-XmlText {
@@ -148,9 +164,12 @@ function Get-EntryField {
 # of all its groups.
 function Read-KeePass {
     $result = Invoke-KeePass -Command 'export' -Arguments @('-f', 'xml', $Database)
-    if ($result.ExitCode -ne 0) { throw "keepassxc-cli cannot open the database: $($result.Error.Split("`n")[0])" }
+    if ($result.ExitCode -ne 0) { throw "keepassxc-cli cannot open the database: $(Get-KeePassError -Result $result)" }
+    # The XML starts at its declaration, whatever the program wrote in front of it
+    $start = $result.Output.IndexOf('<?xml')
+    if ($start -lt 0) { throw "keepassxc-cli did not return the database as XML: $(Get-KeePassError -Result $result)" }
     $xml = New-Object System.Xml.XmlDocument
-    $xml.LoadXml($result.Output)
+    $xml.LoadXml($result.Output.Substring($start))
     $node = $xml.SelectSingleNode('/KeePassFile/Root/Group')
     $groups = New-Object 'System.Collections.Generic.HashSet[string]'
     $entries = New-Object System.Collections.Generic.List[object]
@@ -202,7 +221,7 @@ function Confirm-KeePassGroup {
         $current = if ($current) { "$current/$segment" } else { $segment }
         if ($script:KeePassGroups.Contains($current)) { continue }
         $result = Invoke-KeePass -Command 'mkdir' -Arguments @($Database, $current)
-        if ($result.ExitCode -ne 0) { throw "cannot create the group ${current}: $($result.Error.Split("`n")[0])" }
+        if ($result.ExitCode -ne 0) { throw "cannot create the group ${current}: $(Get-KeePassError -Result $result)" }
         [void]$script:KeePassGroups.Add($current)
     }
 }
@@ -222,7 +241,7 @@ function Save-KeePassEntry {
     else {
         $result = Invoke-KeePass -Command 'edit' -Arguments @('--notes', $Notes, $Database, $entryPath)
     }
-    if ($result.ExitCode -ne 0) { throw "$($result.Error.Split("`n")[0])" }
+    if ($result.ExitCode -ne 0) { throw (Get-KeePassError -Result $result) }
 }
 
 # --- Start -----------------------------------------------------------------------------------------------------------------------
@@ -418,6 +437,7 @@ $work = New-Object System.Collections.Generic.List[object]
 foreach ($item in $toKeePass) { $work.Add($item) }
 foreach ($item in ($toVault | Where-Object { $markerAfterPush.ContainsKey($_.Id) })) { $work.Add([pscustomobject]@{ Action = 'KpMarker'; Id = $item.Id; Vault = $null; Kp = $item.Kp; Text = ''; Version = $markerAfterPush[$item.Id] }) }
 $index = 0
+$failuresInARow = 0
 foreach ($item in $work) {
     $index++
     Write-Progress -Activity 'Writing KeePassXC' -Status "$index of $($work.Count)" -PercentComplete ([int](100 * $index / [Math]::Max($work.Count, 1)))
@@ -441,14 +461,21 @@ foreach ($item in $work) {
         }
         elseif ($item.Action -eq 'Prune') {
             $result = Invoke-KeePass -Command 'rm' -Arguments @($Database, "$($item.Kp.GroupPath)/$($item.Kp.Key)")
-            if ($result.ExitCode -ne 0) { throw "$($result.Error.Split("`n")[0])" }
+            if ($result.ExitCode -ne 0) { throw (Get-KeePassError -Result $result) }
             Write-Success "$($item.Id): moved to the recycle bin"
         }
         $done++
+        $failuresInARow = 0
     }
     catch {
         $failed++
+        $failuresInARow++
         Write-Failure "$($item.Id): $($item.Action) failed: $($_.Exception.Message)"
+        # The same reason over and over (a database that cannot be written) would also cost a YubiKey touch for every entry
+        if ($failuresInARow -ge $MaximumFailuresInARow) {
+            Write-Failure "Stopped after $MaximumFailuresInARow failures in a row, $($work.Count - $index) change(s) were not tried. Fix the cause above and run it again: what is done stays, the rest is picked up."
+            break
+        }
     }
 }
 Write-Progress -Activity 'Writing KeePassXC' -Completed
