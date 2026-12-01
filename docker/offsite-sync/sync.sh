@@ -3,6 +3,15 @@
 # $PCLOUD_DELETED/<date> instead of being removed, so damage in the S3 does not reach pCloud for good.
 set -u
 
+# The secrets of Vault as NAME='value' lines (compose secret vault_env, written by scripts/docker/deploy.sh). They are loaded
+# into this shell only, so they are not part of the container environment (docker inspect, docker exec env)
+SECRETS_FILE=/run/secrets/vault_env
+[ -r "$SECRETS_FILE" ] || { echo "$SECRETS_FILE is missing, deploy with scripts/docker/deploy.sh offsite-sync" >&2; exit 1; }
+set -a
+# shellcheck source=/dev/null
+. "$SECRETS_FILE"
+set +a
+
 export RCLONE_CONFIG_RUSTFS_TYPE=s3
 export RCLONE_CONFIG_RUSTFS_PROVIDER=Other
 export RCLONE_CONFIG_RUSTFS_ENDPOINT="$S3_ENDPOINT"

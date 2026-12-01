@@ -4,12 +4,15 @@ services:
     container_name: offsite-sync
     labels:
       gitops.files-hash: "${GITOPS_FILES_HASH:-}"
-    # The secrets come from Vault (docker/offsite-sync), scripts/docker/deploy.sh writes them to vault.env before it starts the project.
-    # The file is optional so that docker compose logs/ps work without it. Deploy only with deploy.sh
+      # Changes when a secret in Vault changes (scripts/docker/deploy.sh): Compose does not see the content of a mounted secret
+      gitops.secrets-hash: "${GITOPS_SECRETS_HASH:-}"
     env_file:
       - "default.env"
-      - path: "/run/gitops/offsite-sync/vault.env"
-        required: false
+    # The secrets come from Vault (docker/offsite-sync). scripts/docker/deploy.sh writes them to /run/gitops/offsite-sync/vault.env (RAM)
+    # and they appear as /run/secrets/vault_env, which sync.sh sources. They are not environment variables of the container,
+    # so docker inspect and docker exec env do not show them. Deploy only with deploy.sh: without the file the container does not start
+    secrets:
+      - vault_env
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # The host DNS is the NetBird resolver (100.x), which containers cannot reach
@@ -27,6 +30,10 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+
+secrets:
+  vault_env:
+    file: /run/gitops/offsite-sync/vault.env
 
 # The shared network of the single-container projects (created by scripts/docker/deploy.sh, docs/docker.md: Network)
 networks:
