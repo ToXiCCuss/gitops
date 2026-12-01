@@ -51,6 +51,7 @@ param(
     [string[]]$KeyId,
     [switch]$ConsumersUpdated,
     [switch]$SkipContainerCheck,
+    [ValidateRange(0, 900)][int]$WaitForContainerSeconds = 180,
     [switch]$DryRun,
     [switch]$Yes,
     [string]$LocalShell
@@ -172,6 +173,27 @@ function Get-ResticKeys {
     return @{ Ok = $true; Error = ''; Keys = $keys.ToArray() }
 }
 
+# A container that was just recreated installs its tools first (apk add restic ... at the start of backup.sh), so for a short time
+# there is no restic in it. Waits until the container can run it; once it can, the answer is remembered for this run.
+function Assert-ResticReady {
+    param([switch]$Again)
+
+    if ($Again) { $script:ResticReady = $false }
+    if ($script:ResticReady) { return }
+    $deadline = (Get-Date).AddSeconds($WaitForContainerSeconds)
+    $announced = $false
+    while ($true) {
+        try {
+            $probe = Invoke-Remote -Script 'command -v restic >/dev/null && restic version >/dev/null' -TimeoutSeconds 60
+            if ($probe.ExitCode -eq 0) { $script:ResticReady = $true; return }
+        }
+        catch { Write-Verbose "The container did not answer yet: $($_.Exception.Message)" }
+        if ((Get-Date) -ge $deadline) { throw "The container $Container cannot run restic (not within $WaitForContainerSeconds seconds). Look at: docker logs $Container. Nothing was changed; run it again when the container is up." }
+        if (-not $announced) { Write-Info "Waiting until $Container can run restic (up to $WaitForContainerSeconds s, it installs its tools at the start) ..."; $announced = $true }
+        Start-Sleep -Seconds 5
+    }
+}
+
 function Format-Key {
     param($Key)
 
@@ -227,6 +249,7 @@ function Show-Status {
     $state = Get-RepositoryState -Name $Name
     $definition = $Repositories[$Name]
     Write-Host "`n== $Name" -ForegroundColor Cyan
+    Assert-ResticReady
     foreach ($entry in $state.Places) {
         $what = if ($null -eq $entry.Value) { 'missing' } elseif ($entry.Primary) { 'found' } elseif ($entry.Value -ceq $state.Password) { 'same value' } else { 'DIFFERENT value' }
         Write-Info "$($entry.Place.Text): $what"
@@ -269,6 +292,7 @@ function Invoke-Add {
     param([string]$Name)
 
     Write-Host "`n== ${Name}: add the new password" -ForegroundColor Cyan
+    Assert-ResticReady
     $state = Get-RepositoryState -Name $Name
     Assert-UsablePassword -State $state
     $old = $state.Password
@@ -345,6 +369,7 @@ function Invoke-Remove {
     param([string]$Name)
 
     Write-Host "`n== ${Name}: remove the old key" -ForegroundColor Cyan
+    Assert-ResticReady
     $state = Get-RepositoryState -Name $Name
     Assert-UsablePassword -State $state
     $keys = Get-ResticKeys -Repo $Name -Password $state.Password
@@ -406,7 +431,9 @@ function Invoke-DeployOnHost {
     $result = Invoke-Program -FilePath $script:SshPath -Arguments @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', $SshHost, $command) -TimeoutSeconds $DeployTimeoutSeconds
     foreach ($line in ($result.Output -split "`r?`n" | Where-Object { $_.Trim() })) { Write-Host "          $($line -replace '\x1b\[[0-9;]*m', '')" }
     if ($result.ExitCode -ne 0) { Write-Failure "deploy.sh failed (exit $($result.ExitCode)): $(Get-ErrorText -Text $result.Error)"; return $false }
-    Write-Success 'restic-backup was recreated and reads the new passwords'
+    try { Assert-ResticReady -Again }
+    catch { Write-Failure "restic-backup was recreated, but: $($_.Exception.Message) The old keys stay."; return $false }
+    Write-Success 'restic-backup was recreated, can run restic and reads the new passwords'
     return $true
 }
 
