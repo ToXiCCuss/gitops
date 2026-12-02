@@ -114,6 +114,9 @@ notifications:
 
 
 repoServer:
+  # No token for the whole pod: only the AVP sidecars log in to Vault with it (AVP_AUTH_TYPE=k8s), they mount the
+  # volume vault-login-token where AVP expects it. A new sidecar with AVP needs the same mount.
+  automountServiceAccountToken: false
   # Limits about three times the maximum of 7 days (repo-server 310 MiB, avp 113 MiB, avp-helm 167 MiB): a sync renders
   # every manifest, a broken chart must not take the whole node with it. Requests stay 0 like the other components.
   resources:
@@ -129,6 +132,13 @@ repoServer:
       name: cmp-plugin
     - name: custom-tools
       emptyDir: {}
+    - name: vault-login-token
+      projected:
+        sources:
+          # Without an audience: the default of the API server, which the Vault role argocd expects
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 3600
   initContainers:
     - name: download-tools
       image: registry.access.redhat.com/ubi8@sha256:27bbeae0316ffa318f3ec15ce24a199127d8d02bb208bb09f15f3fbba9bd6ed2
@@ -176,6 +186,9 @@ repoServer:
         runAsNonRoot: true
         runAsUser: 999
       volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: vault-login-token
+          readOnly: true
         - mountPath: /var/run/argocd
           name: var-files
         - mountPath: /home/argocd/cmp-server/plugins
@@ -211,6 +224,9 @@ repoServer:
         runAsNonRoot: true
         runAsUser: 999
       volumeMounts:
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: vault-login-token
+          readOnly: true
         - mountPath: /var/run/argocd
           name: var-files
         - mountPath: /home/argocd/cmp-server/plugins
