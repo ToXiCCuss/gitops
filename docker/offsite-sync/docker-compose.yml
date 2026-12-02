@@ -34,7 +34,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 192M
+          memory: 1024M
 
 secrets:
   vault_env:

@@ -45,11 +45,10 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
-    # 7-day peak 58 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
     deploy:
       resources:
         limits:
-          memory: 128M
+          memory: 1024M
 
 secrets:
   vault_env:
