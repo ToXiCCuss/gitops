@@ -69,7 +69,7 @@ Status: PostgreSQL tested (complete run + restore of `fw_chaos` into a scratch d
 
 ## Offsite sync
 
-Nightly `rclone sync` of the S3 to pCloud (05:00 UTC, `SYNC_HOUR`) followed by `rclone check`. Deleted/overwritten files move to `Backups-deleted/<date>` for `RETENTION_DAYS`. **Only container holding pCloud credentials.**
+Nightly `rclone sync` of the S3 to pCloud (05:00 UTC, `SYNC_HOUR`) followed by `rclone check`. Deleted/overwritten files move to `Backups-deleted/<date>`; a date folder is removed `RETENTION_DAYS` after that date (the age of the files does not count). **Only container holding pCloud credentials.** To get files back: [backups.md](backups.md#files-deleted-or-overwritten-in-the-s3).
 
 - `rclone.conf` (pCloud remote) installed to `/root/docker/offsite-sync/rclone/rclone.conf` by `setup-backup-host.sh`
 - S3 keys (read-only identity `offsite-sync`) from Vault `docker/s3/offsite-sync`; `DISCORD_WEBHOOK_URL` in Vault `docker/offsite-sync`

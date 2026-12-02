@@ -277,7 +277,19 @@ sudo netbird_restore.sh
 
 - After a failed upgrade: `netbird_rollback.sh` returns to the rollback point from `netbird_upgrade.sh`
 
+### Files deleted or overwritten in the S3
+
+What a nightly sync removed or replaced in pCloud is in `pCloud:/Backups-deleted/<date of that sync>/<bucket>/<path>`, for `RETENTION_DAYS` (30 days).
+
+1. Stop the sync before anything else, or the next night moves the files away again: `sudo systemctl stop gitops-deploy.timer` (it would start the container), then `docker stop offsite-sync`
+2. Look what is there: `rclone lsf --dirs-only pCloud:/Backups-deleted`, then `rclone lsf -R pCloud:/Backups-deleted/<date>`
+3. Copy it back over the copy in pCloud: `rclone copy pCloud:/Backups-deleted/<date> pCloud:/Backups/s3`. After several damaged nights copy every date since the damage, **newest first**, so that the oldest version wins
+4. restic repository: `restic -r rclone:pCloud:/Backups/s3/<repository path> check` (paths below). Packs that `prune` had removed are only extra data
+5. Refill the S3 from pCloud ([below](#the-s3-is-lost)), then `docker start offsite-sync` and `sudo systemctl start gitops-deploy.timer`
+
 ### The S3 is lost
+
+If a sync ran after the loss, `Backups/s3` is incomplete: first do the steps above.
 
 The offsite sync keeps a copy of each bucket in `pCloud:/Backups/s3/<bucket>/`. Restic repositories can be read from there directly (needs `rclone.conf` + restic password):
 

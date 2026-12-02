@@ -38,6 +38,29 @@ write_metrics() {
         || echo "Writing the metrics failed" >&2
 }
 
+# Removes the date folders of $PCLOUD_DELETED that are older than RETENTION_DAYS. The date in the folder name counts,
+# not the age of the files: a file keeps its modification time when it is moved there, so rclone --min-age would
+# delete an old file in the same run that moved it. Anything without a date as its name is left alone.
+prune_deleted() {
+    case $RETENTION_DAYS in
+        '' | *[!0-9]*) echo "RETENTION_DAYS must be a number of days, got '$RETENTION_DAYS'" >&2; return 1 ;;
+    esac
+    cutoff=$(date -d "@$(($(date +%s) - RETENTION_DAYS * 86400))" +%Y%m%d) || return 1
+    folders=$(rclone lsf --dirs-only "$PCLOUD_REMOTE:$PCLOUD_DELETED") || return 1
+    while IFS= read -r folder; do
+        folder=${folder%/}
+        case $folder in
+            [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+            *) continue ;;
+        esac
+        [ "$(echo "$folder" | tr -d -)" -lt "$cutoff" ] || continue
+        echo "Removing $PCLOUD_DELETED/$folder, older than $RETENTION_DAYS days"
+        rclone purge "$PCLOUD_REMOTE:$PCLOUD_DELETED/$folder" || return 1
+    done <<EOF
+$folders
+EOF
+}
+
 run_sync() {
     started=$(date +%s)
     day=$(date +%Y-%m-%d)
@@ -49,8 +72,7 @@ run_sync() {
     rclone check "RUSTFS:" "$PCLOUD_REMOTE:$PCLOUD_TARGET" --one-way --size-only --checkers 4 || return 1
     # The folder only exists after the first file was overwritten or deleted
     rclone mkdir "$PCLOUD_REMOTE:$PCLOUD_DELETED" || return 1
-    rclone delete "$PCLOUD_REMOTE:$PCLOUD_DELETED" --min-age "${RETENTION_DAYS}d" || return 1
-    rclone rmdirs "$PCLOUD_REMOTE:$PCLOUD_DELETED" --leave-root || return 1
+    prune_deleted || return 1
     write_metrics "$started"
 }
 
