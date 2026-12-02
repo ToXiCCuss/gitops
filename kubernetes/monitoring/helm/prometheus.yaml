@@ -23,6 +23,9 @@ spec:
               # which has to be bumped together with this chart.
               enabled: false
             fullnameOverride: prometheus
+            # Without it the custom resources are named prometheus-prometheus and prometheus-alertmanager, and the operator
+            # puts prometheus- and alertmanager- in front again. A change renames the PVC, so the metrics start empty.
+            cleanPrometheusOperatorObjectNames: true
             defaultRules:
               create: false
             alertmanager:
@@ -206,6 +209,9 @@ spec:
                 retention: 7d
                 storageSpec:
                   volumeClaimTemplate:
+                    # PVC data-prometheus-prometheus-0; the operator would otherwise repeat the name of the resource
+                    metadata:
+                      name: data
                     spec:
                       storageClassName: local-path
                       resources:
