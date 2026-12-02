@@ -96,7 +96,7 @@ services:
 
   # Combined server (Management + Signal + Relay + STUN)
   netbird-server:
-    image: netbirdio/netbird-server:0.84.0
+    image: netbirdio/netbird-server:0.84.1
     container_name: netbird-server
     restart: unless-stopped
     # 7-day peak 160 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
@@ -148,7 +148,7 @@ services:
 
   # NetBird Proxy - exposes internal resources to the internet
   proxy:
-    image: netbirdio/reverse-proxy:0.84.0
+    image: netbirdio/reverse-proxy:0.84.1
     container_name: netbird-proxy
     ports:
       - 51820:51820/udp
