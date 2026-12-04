@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Proxmox-Zielbild</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: technical target picture for a homelab move
+   IDEA a network rack diagram: one server frame, a firewall wall, zones as coloured fields
+   PICTURE the topology itself, internet to VMs, with routed IPs drawn as wires
+   COLOUR white ground, ink #101418, VyOS as a black wall, zones in four tints
+   TYPE Space Grotesk + Inter
+   LAYOUT title across the top, topology full width beneath, then IPs + firewall matrix side by side, GitOps below; phone stacks */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1317);--ink:light-dark(#101418,#e8edf2);--mute:light-dark(#56606b,#9aa6b2);--line:light-dark(#d5dbe1,#2a333c);
+--wall:light-dark(#101418,#e8edf2);--wallink:light-dark(#ffffff,#101418);
+--mgmt:light-dark(#e3e8ee,#232b34);--dmz:light-dark(#ffe58a,#4a3d0c);--int:light-dark(#c4f2d6,#123d27);--game:light-dark(#ffd3e2,#4a1828);--wan:light-dark(#f1f3f5,#181e24);
+--card:light-dark(#ffffffd9,#0f1317cc);--accent:light-dark(#e0245e,#ff6b98)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);font-weight:700}
+h2{font-size:24px;font-weight:700;margin-bottom:14px}
+h3{font-size:17px;font-weight:700}
+p{margin:0}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.head{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px 48px;align-items:end;padding-bottom:0}
+.lead{font-size:17px;color:var(--mute);max-width:62ch;margin-top:12px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fact{border-top:2px solid var(--ink);padding-top:8px}
+.fact b{display:block;font:700 26px/1.1 "Space Grotesk",sans-serif}
+.fact span{font-size:13px;color:var(--mute)}
+#topo{position:relative;display:grid;gap:18px}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#wires path{fill:none;stroke:var(--ink);stroke-width:2}
+#wires path.r{stroke:var(--accent);stroke-width:2.5}
+#wires path.d{stroke-dasharray:5 5}
+#wires circle{fill:var(--ink)}
+.net{background:var(--wan);border:1px solid var(--line);border-radius:10px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;justify-content:space-between}
+.net h3{flex:1 1 140px}
+.ips{display:flex;flex-wrap:wrap;gap:10px;flex:3 1 420px;justify-content:space-around}
+.ip{position:relative;z-index:1;background:var(--bg);border:2px solid var(--ink);border-radius:999px;padding:5px 14px;font:600 14px/1.3 Inter,sans-serif;white-space:nowrap}
+.ip.r{border-color:var(--accent)}
+.ip small{font-weight:400;color:var(--mute)}
+.server{border:2px dashed var(--ink);border-radius:14px;padding:30px 16px 16px;position:relative;display:grid;gap:18px}
+.server>.tag{position:absolute;top:-12px;left:16px;background:var(--bg);padding:0 8px;font:700 14px "Space Grotesk",sans-serif}
+.split{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:14px}
+.hostpair{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+.box{position:relative;z-index:1;background:var(--mgmt);border-radius:10px;padding:12px 14px}
+.box p,.vm p{font-size:14px;color:var(--mute);margin-top:4px}
+.route{background:var(--bg);border:2px solid var(--accent)}
+.left{display:grid;gap:18px;align-content:start}
+.wall{position:relative;z-index:1;background:var(--wall);color:var(--wallink);border-radius:10px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline}
+.wall p{font-size:14px;opacity:.8}
+.zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.zone{position:relative;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.zone header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.zone header span{font-size:13px;color:var(--mute);white-space:nowrap}
+.z-mgmt{background:var(--mgmt)}.z-dmz{background:var(--dmz)}.z-int{background:var(--int)}
+.z-game{background:var(--game);border:2px solid var(--accent)}
+.vm{position:relative;z-index:1;background:var(--card);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:8px;padding:10px 12px}
+.vm h3{font-size:15px}
+.vm.opt{border-style:dashed}
+.vm ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+.zone .rule{font-size:13px;margin-top:auto;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;color:var(--mute);margin-top:12px}
+.legend i{display:inline-block;width:26px;height:0;border-top:2.5px solid var(--accent);vertical-align:middle;margin-right:6px}
+.legend i.k{border-color:var(--ink);border-top-width:2px}
+.legend i.d{border-top-style:dashed;border-color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:40px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+td.y{background:color-mix(in srgb,var(--int) 70%,transparent)}
+td.n{color:var(--mute)}
+td.p{background:color-mix(in srgb,var(--dmz) 60%,transparent)}
+td.g{background:color-mix(in srgb,var(--game) 70%,transparent)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.layer{border-top:3px solid var(--ink);padding-top:10px}
+.layer code{font-size:13px;background:var(--wan);padding:1px 5px;border-radius:4px}
+.layer p{font-size:14px;margin-top:6px}
+ol.boot{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 24px}
+ol.boot li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+ol.boot li::before{content:counter(s);font:700 22px/1 "Space Grotesk",sans-serif}
+.warns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+.warn{background:var(--game);border-radius:10px;padding:12px 16px;font-size:14px}
+.warn ul{margin:6px 0 0;padding-left:18px}
+@media(max-width:900px){.zones{grid-template-columns:minmax(0,1fr)}.layers{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}ol.boot{grid-template-columns:repeat(2,minmax(0,1fr))}.head{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+@media(max-width:600px){.split,.layers,.hostpair,ol.boot,.warns{grid-template-columns:minmax(0,1fr)}.fact b{font-size:20px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap head">
+  <div>
+    <h1>Ein Proxmox-Server, drei Zonen hinter VyOS, Gameserver direkt</h1>
+    <p class="lead">Zielbild für den Dedicated Server bei ZAP-Hosting: drei geroutete IPs. Der Proxmox-Host nur über NetBird, VyOS als Tür zu MGMT, DMZ und Intern, der Gameserver an VyOS vorbei direkt am Host. Alles aus Git.</p>
+  </div>
+  <div class="facts">
+    <div class="fact"><b>3</b><span>geroutete IPv4</span></div>
+    <div class="fact"><b>5–6</b><span>VMs inkl. VyOS</span></div>
+    <div class="fact"><b>1</b><span>k3s-Node</span></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:20px"><div class="wrap">
+  <div id="topo">
+    <svg id="wires" aria-hidden="true"></svg>
+    <div class="net">
+      <h3>Internet</h3>
+      <div class="ips">
+        <span class="ip" id="ipA">IP 1 <small>Haupt-IP · Host</small></span>
+        <span class="ip r" id="ipB">IP 2 <small>VyOS · DMZ</small></span>
+        <span class="ip r" id="ipC">IP 3 <small>Gameserver</small></span>
+      </div>
+    </div>
+    <div class="server"><span class="tag">ZAP Dedicated · Proxmox VE</span>
+      <div class="split">
+        <div class="hostpair">
+          <div class="box" id="host"><h3>Proxmox-Host · vmbr0</h3><p>Haupt-IP. Web-UI 8006 und SSH nur über NetBird, WAN-seitig Proxmox-Firewall: alles zu außer WireGuard.</p></div>
+          <div class="box route" id="routeB"><h3>Route IP 2 → vmbr1</h3><p>/32-Route über die Transfer-Bridge an VyOS.</p></div>
+        </div>
+        <div class="box route" id="routeC"><h3>Route IP 3 → vmbr3</h3><p>/32-Route direkt auf gs01, ohne VyOS.</p></div>
+      </div>
+      <div class="split">
+        <div class="left">
+          <div class="wall" id="vyos"><h3>vyos01 · Firewall und Router</h3><p>WAN auf vmbr1 · Zonen als VLANs auf vmbr2 · Zone-Policy, NAT, Konfiguration aus Git</p></div>
+          <div class="zones">
+            <div class="zone z-mgmt" id="zMgmt">
+              <header><h3>MGMT</h3><span>VLAN 10 · 10.10.10.0/24</span></header>
+              <div class="vm"><h3>Proxmox-Host</h3><p>Management-Interface</p></div>
+              <div class="vm"><h3>VyOS-Management</h3><p>SSH/API für Ansible</p></div>
+              <p class="rule">Zugang nur über NetBird</p>
+            </div>
+            <div class="zone z-dmz" id="zDmz">
+              <header><h3>DMZ</h3><span>VLAN 20 · 10.10.20.0/24</span></header>
+              <div class="vm"><h3>k8s01 · k3s</h3><ul><li>Argo CD, Vault, Istio</li><li>Harbor, Jenkins, Forgejo</li><li>Monitoring, Spring dev/prod</li></ul></div>
+              <div class="vm"><h3>docker01 · Docker</h3><ul><li>NetBird-Server, Keycloak</li><li>Arcane, cAdvisor, Bots</li></ul></div>
+              <p class="rule">Von außen: 80/443 (Istio public), NetBird</p>
+            </div>
+            <div class="zone z-int" id="zInt">
+              <header><h3>INTERN</h3><span>VLAN 30 · 10.10.30.0/24</span></header>
+              <div class="vm"><h3>db01 · Datenbanken</h3><ul><li>PostgreSQL 18</li><li>MariaDB</li></ul></div>
+              <div class="vm opt"><h3>stor01 · Backup (Vorschlag)</h3><ul><li>RustFS (S3)</li><li>restic-backup, offsite-sync</li></ul></div>
+              <p class="rule">Kein Zugriff von außen</p>
+            </div>
+          </div>
+        </div>
+        <div class="zone z-game" id="zGame">
+          <header><h3>GAME</h3><span>vmbr3 · nur IP 3</span></header>
+          <div class="vm"><h3>gs01 · Gameserver</h3><ul><li>Valheim (vhserver)</li><li>öffentliche IP 3 direkt auf der VM</li><li>NetBird-Client für Admin und SFTP</li></ul></div>
+          <p class="rule">Schutz: Proxmox-Firewall auf der VM-NIC. Keine Verbindung zu vmbr1/vmbr2.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="legend"><span><i></i>öffentliche, geroutete IP</span><span><i class="k"></i>Haupt-IP</span><span><i class="d"></i>Weiterleitung durch VyOS</span><span>Subnetze und VLAN-Nummern sind Vorschläge</span></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>Die drei IPs</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>IP</th><th>Endet auf</th><th>Offen</th></tr></thead>
+      <tbody>
+        <tr><td>IP 1 (Haupt)</td><td>Proxmox-Host</td><td>nur WireGuard/NetBird</td></tr>
+        <tr><td>IP 2</td><td>VyOS → DMZ</td><td>80/443 → k8s01, NetBird → docker01</td></tr>
+        <tr><td>IP 3</td><td>gs01 direkt (vmbr3)</td><td>Valheim 2456–2458/udp</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">IP 3 geht ohne VyOS auf die VM: kein zusätzlicher Hop. Die Regeln für gs01 liegen dafür in der Proxmox-Firewall statt in VyOS. SFTP der Spieler läuft über NetBird, nicht offen im Internet.</p>
+  </div>
+  <div>
+    <h2>Wer darf wohin</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>von \ nach</th><th>WAN</th><th>MGMT</th><th>DMZ</th><th>INTERN</th><th>GAME</th></tr></thead>
+      <tbody>
+        <tr><th>WAN</th><td class="n">–</td><td class="n">nein</td><td class="p">80/443, NetBird</td><td class="n">nein</td><td class="g">Spielports (Proxmox-FW)</td></tr>
+        <tr><th>MGMT</th><td class="y">ja</td><td class="n">–</td><td class="y">ja</td><td class="y">ja</td><td class="g">über NetBird</td></tr>
+        <tr><th>DMZ</th><td class="y">ja</td><td class="n">nein</td><td class="n">–</td><td class="p">5432, 3306, 9000</td><td class="n">nein</td></tr>
+        <tr><th>INTERN</th><td class="p">Updates, pCloud</td><td class="n">nein</td><td class="p">Vault</td><td class="n">–</td><td class="n">nein</td></tr>
+        <tr><th>GAME</th><td class="g">ja (direkt)</td><td class="n">nein</td><td class="n">nein</td><td class="g">nur S3 für Backup, über NetBird</td><td class="n">–</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Gelb: VyOS-Regeln. Rosa: Proxmox-Firewall bzw. NetBird-Policy, weil der Gameserver nicht hinter VyOS liegt. DMZ → INTERN nur von k8s01 und docker01.</p>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>GitOps auf vier Ebenen</h2>
+  <div class="layers">
+    <div class="layer"><h3>Host</h3><p><code>ansible/</code> neue Rolle <code>proxmox_host</code>: Bridges vmbr0–3, /32-Routen für IP 2 und 3, Proxmox-Firewall inkl. Regeln für gs01, NetBird.</p></div>
+    <div class="layer"><h3>Netz</h3><p><code>ansible/</code> Rolle <code>vyos</code> mit der Collection <code>vyos.vyos</code>: Interfaces, Zonen, NAT, Regeln als YAML.</p></div>
+    <div class="layer"><h3>VMs</h3><p><code>opentofu/</code> mit Provider <code>bpg/proxmox</code>: VMs aus Cloud-Init-Template, CPU, RAM, Disks, Bridge/VLAN, Firewall-Flag der NIC.</p></div>
+    <div class="layer"><h3>Dienste</h3><p>bleibt wie heute: <code>kubernetes/</code> über Argo CD, <code>docker/</code> über den Timer, <code>databases/</code> über <code>postgresql-apply</code>.</p></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Aufbau-Reihenfolge</h2>
+  <ol class="boot">
+    <li>Proxmox installieren, KVM- oder Rescue-Zugang von ZAP testen</li>
+    <li>Host-Rolle: Bridges, Routen, Firewall, NetBird auf dem Host</li>
+    <li>VyOS-VM anlegen, Konfiguration aus Git anwenden</li>
+    <li>VMs per OpenTofu, Basis-Rollen per Ansible</li>
+    <li>db01 und stor01, dann docker01 (NetBird, Keycloak)</li>
+    <li>k8s01 mit Argo CD und Vault, gs01 unabhängig davon</li>
+  </ol>
+  <div class="warns">
+    <p class="warn"><b>Gameserver ohne VyOS absichern:</b></p>
+    <ul class="warn" style="margin:0;padding-left:34px">
+      <li>Proxmox-Firewall auf der NIC von gs01: eingehend nur Spielports, Standard drop</li>
+      <li>vmbr3 ohne physischen Port und ohne Verbindung zu den anderen Bridges</li>
+      <li>NetBird-Policy: gs01 darf nur S3 (Backup) und wird nur von Admins erreicht</li>
+    </ul>
+  </div>
+  <p class="warn" style="margin-top:14px"><b>Notzugang:</b> NetBird-Server und Vault laufen in VMs hinter VyOS. Fällt VyOS aus, bleibt nur der Host über IP 1 und die KVM-Konsole von ZAP. Darum NetBird direkt auf dem Host und eine lokale VyOS-Konsole über Proxmox. Der Gameserver läuft in dem Fall weiter.</p>
+</div></section>
+
+<script>
+{
+  const topo = document.getElementById('topo');
+  const svg = document.getElementById('wires');
+  const at = (id) => document.getElementById(id).getBoundingClientRect();
+  const links = [
+    ['ipA', 'host', 'k', 'c'],
+    ['ipB', 'routeB', 'r', 'c'],
+    ['ipC', 'routeC', 'r', 'c'],
+    ['routeB', 'vyos', 'r', 'same'],
+    ['routeC', 'zGame', 'r', 'drop'],
+    ['vyos', 'zMgmt', 'd', 'drop'],
+    ['vyos', 'zDmz', 'd', 'drop'],
+    ['vyos', 'zInt', 'd', 'drop']
+  ];
+  const draw = () => {
+    const o = topo.getBoundingClientRect();
+    let out = '';
+    for (const [a, b, cls, mode] of links) {
+      const A = at(a), B = at(b);
+      if (mode === 'drop' && B.top - A.bottom > 60) continue;
+      const x1 = mode === 'drop' ? B.left + B.width / 2 - o.left : A.left + A.width / 2 - o.left;
+      const y1 = A.bottom - o.top;
+      let x2 = mode === 'same' || mode === 'drop' ? x1 : B.left + B.width / 2 - o.left;
+      x2 = Math.min(Math.max(x2, B.left - o.left + 12), B.right - o.left - 12);
+      const y2 = B.top - o.top;
+      if (y2 <= y1) continue;
+      const m = (y1 + y2) / 2;
+      const c = cls === 'r' ? 'r' : cls === 'd' ? 'd' : '';
+      out += `<path class="${c}" d="M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2 - 4}"/>`;
+      out += `<circle cx="${x2}" cy="${y2 - 3}" r="3.5"/>`;
+    }
+    svg.innerHTML = out;
+  };
+  const ro = new ResizeObserver(draw);
+  ro.observe(topo);
+  window.addEventListener('load', draw);
+}
+</script>
+</body>
+</html>
