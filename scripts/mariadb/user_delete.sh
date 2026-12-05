@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Ensures the MariaDB login (host '%') does not exist.
 #
+# Refused while the login is the DEFINER of views, routines, triggers or events: they would stop working.
+#
 # Idempotent: a missing login is reported as unchanged. Open connections of the login stay until they end.
 # The password in Vault (databases/mariadb/<login>) is deleted first, whether the login still exists or not, so a
 # repeated run also cleans up an old leftover. It needs the current policy of kubernetes/infra/kubectl/kube-vault-config.yaml (databases-write).
@@ -12,6 +14,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/mariadb-definer.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/mariadb-definer.sh"
 
 # the 80 characters of a MariaDB user name
 readonly MAX_NAME_LENGTH=80
@@ -44,8 +48,19 @@ mariadb_admin() {
   sudo mariadb --batch --skip-column-names "$@"
 }
 
+login_exists() {
+  [[ -n "$(mariadb_admin -e "SELECT 1 FROM mysql.user WHERE User = '$LOGIN_NAME' AND Host = '$USER_HOST' AND is_role = 'N'")" ]]
+}
+
+# Checked before the Vault entry goes, so a refused run changes nothing
+require_login_unused_as_definer() {
+  if login_exists; then
+    require_no_definer_objects "$LOGIN_NAME" "$USER_HOST" "dropping the login"
+  fi
+}
+
 ensure_login_absent() {
-  if [[ -n "$(mariadb_admin -e "SELECT 1 FROM mysql.user WHERE User = '$LOGIN_NAME' AND Host = '$USER_HOST' AND is_role = 'N'")" ]]; then
+  if login_exists; then
     if [[ $DRY_RUN == true ]]; then
       log "[dry-run] dropped: login $LOGIN_NAME (not executed)"
     else
@@ -62,6 +77,7 @@ main() {
   parse_arguments "$@"
   require_commands sudo mariadb
   require_vault_access
+  require_login_unused_as_definer
 
   ensure_vault_entry_absent "mariadb/$LOGIN_NAME"
   ensure_login_absent

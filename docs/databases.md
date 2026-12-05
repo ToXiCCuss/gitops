@@ -34,7 +34,6 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 | `user_create.sh <db> <user> <role>` | application login `<db>_<user>` |
 | `user_password.sh` | rotate password |
 | `schema_create.sh <db> <schema>` | PostgreSQL schema with the privileges of the three roles |
-| `copy_db.sh [source target]` | MariaDB: copy tables (default `fivem` to `fivem_dev`) |
 | `list_user_roles.sh` | read only |
 | `db_delete.sh`, `user_delete.sh`, `cleanup_db_user.sh` | **delete for good, `--dry-run` first**; refuse system DBs and MariaDB `root` |
 
@@ -130,6 +129,9 @@ Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/
 | `backup_user_create.sh [user] [reset]` | read-only backup login (`backup`, host `%`): `SELECT`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `LOCK TABLES`; password to Vault `databases/mariadb/backup` |
 | `superuser_create.sh [--dry-run] <user> [reset]` | personal login (host `100.64.0.0/255.192.0.0`, NetBird `100.64.0.0/10` only) with `ALL PRIVILEGES ON *.* WITH GRANT OPTION`; password typed at the prompt, **not** stored in Vault |
 
+- Role model: MariaDB has no owners of tables. `db_create.sh` grants the privileges of `<db>_role_ro`, `_rw` and `_owner` on `` `<db>`.* ``, so they cover every table, also those a login creates later; nothing to hand over as in [PostgreSQL](#role-model-postgresql)
+- Views, routines, triggers and events run with the privileges of their `DEFINER`, the login that created them (`SQL SECURITY DEFINER`). In that context MariaDB does not enable the default role of the login (tested with 11.4): views and events of a login whose privileges come from `<db>_role_owner` fail ("definer/invoker of view lack rights", event "Access denied"), even for the login itself; procedures and triggers worked. Create views with `DEFINER = CURRENT_ROLE` (or `SQL SECURITY INVOKER`) and events with `DEFINER = CURRENT_ROLE`; the `DEFINER` is then `<db>_role_owner`, not the login
+- `user_delete.sh` refuses to drop a login that is the `DEFINER` of objects and `user_create.sh` refuses to take the role owner away from it, both list the objects: recreate them with another `DEFINER` or drop them first. Objects of `audit_setup.sh`/`audit_enable.sh` belong to `root@localhost`
 - Audit log lives in the database (`db_delete.sh` takes it along), holds personal data in clear text; roles of `db_create.sh` can change it
 - Costs one extra INSERT (all columns as JSON) per audited write: enable only where history is needed
 - Partition `p_future` catches rows without a monthly partition; a stopped event scheduler only leaves partitions unmaintained
