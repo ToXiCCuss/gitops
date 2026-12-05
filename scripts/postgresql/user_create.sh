@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Ensures a login <database_name>_<username> that is a member of exactly one role of the database
 # (<db>_role_ro or _rw, created by db_create.sh). The only login with owner access is <db>_owner of db_create.sh
-# (applications that roll out DDL, e.g. Liquibase, use it). A login that still has the role owner from before loses
-# it and works as itself again; objects it owns are handed to <db>_role_owner.
+# (applications that roll out DDL, e.g. Liquibase, use it).
 #
 # Idempotent: an existing user keeps its password and only gets the role membership and privileges
 # it is missing. The password of a newly created user goes to Vault
@@ -18,8 +17,6 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
-# shellcheck source=../lib/postgresql-owner-role.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-owner-role.sh"
 
 # PostgreSQL identifiers have 63 bytes, "<db>_<username>" and "<db>_role_owner" have to fit
 readonly MAX_NAME_LENGTH=52
@@ -111,7 +108,7 @@ ensure_role_membership() {
     FROM pg_auth_members m
     JOIN pg_roles r ON r.oid = m.member
     JOIN pg_roles b ON b.oid = m.roleid
-    WHERE r.rolname = :'full_user' AND b.rolname IN (:'role_ro', :'role_rw', :'role_owner')")
+    WHERE r.rolname = :'full_user' AND b.rolname IN (:'role_ro', :'role_rw')")
 
   if [[ $current == "$TARGET_ROLE" ]]; then
     log "unchanged: $FULL_USER is member of $TARGET_ROLE"
@@ -121,7 +118,7 @@ SELECT format('REVOKE %I FROM %I', b.rolname, :'full_user')
 FROM pg_auth_members m
 JOIN pg_roles r ON r.oid = m.member
 JOIN pg_roles b ON b.oid = m.roleid
-WHERE r.rolname = :'full_user' AND b.rolname IN (:'role_ro', :'role_rw', :'role_owner')
+WHERE r.rolname = :'full_user' AND b.rolname IN (:'role_ro', :'role_rw')
   AND b.rolname <> :'target_role'
 \gexec
 GRANT :"target_role" TO :"full_user";
@@ -152,11 +149,7 @@ main() {
   require_database_and_role
 
   ensure_user
-  # Before the membership goes: a login that still works as <db>_role_owner could not connect without it
-  ensure_session_role "$DB_NAME" "$FULL_USER" none
   ensure_role_membership
-  ensure_objects_owned_by_role "$DB_NAME" "$FULL_USER"
-  ensure_no_login_default_privileges "$DB_NAME" "$FULL_USER"
   apply_role_privileges
   log "Done: $FULL_USER"
 }

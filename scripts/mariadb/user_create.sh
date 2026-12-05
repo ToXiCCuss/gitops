@@ -2,10 +2,6 @@
 # Ensures a login <database_name>_<username> that has exactly one role of the database
 # (<db>_role_ro or _rw, created by db_create.sh). The only login with owner access is <db>_owner of db_create.sh.
 #
-# A login that still has the role owner from before loses it. It must not be the DEFINER of views, routines,
-# triggers or events: they run with its privileges and would lose them, so the change is refused until they have
-# another DEFINER.
-#
 # Idempotent: an existing user keeps its password and only gets the role it is missing. The password
 # of a newly created user goes to Vault (databases/mariadb/<db>_<username>) and is never printed
 # (user_password.sh sets a new one).
@@ -20,8 +16,6 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
-# shellcheck source=../lib/mariadb-definer.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../lib/mariadb-definer.sh"
 
 # "<db>_<username>" and "<db>_role_owner" have to fit into the 80 characters of a MariaDB user name
 readonly MAX_NAME_LENGTH=52
@@ -32,7 +26,6 @@ FULL_USER=""
 TARGET_ROLE=""
 ROLE_RO=""
 ROLE_RW=""
-ROLE_OWNER=""
 
 usage() {
   log "Usage: $0 [--dry-run] <database_name> <username> <role_type: ro|rw> | <username>"
@@ -52,7 +45,6 @@ parse_arguments() {
   FULL_USER="${DB_NAME}_${POSITIONAL[1]}"
   ROLE_RO="${DB_NAME}_role_ro"
   ROLE_RW="${DB_NAME}_role_rw"
-  ROLE_OWNER="${DB_NAME}_role_owner"
 
   case ${POSITIONAL[2]} in
   ro) TARGET_ROLE=$ROLE_RO ;;
@@ -96,20 +88,17 @@ ensure_user() {
   fi
 }
 
-# The user has exactly one of the three roles of the database, so it loses the others
+# The user has exactly one of the roles ro and rw of the database, so it loses the other
 ensure_role_assignment() {
   local current_roles=() current role statements=""
   current=$(mariadb_admin -e "SELECT GROUP_CONCAT(Role ORDER BY Role SEPARATOR ' ') FROM mysql.roles_mapping
-    WHERE User = '$FULL_USER' AND Host = '$USER_HOST' AND Role IN ('$ROLE_RO', '$ROLE_RW', '$ROLE_OWNER')")
+    WHERE User = '$FULL_USER' AND Host = '$USER_HOST' AND Role IN ('$ROLE_RO', '$ROLE_RW')")
   [[ $current != NULL ]] || current=""
   read -ra current_roles <<<"$current"
 
   if [[ $current == "$TARGET_ROLE" ]]; then
     log "unchanged: $FULL_USER has role $TARGET_ROLE"
   else
-    if [[ " $current " == *" $ROLE_OWNER "* ]]; then
-      require_no_definer_objects "$FULL_USER" "$USER_HOST" "taking the role $ROLE_OWNER away"
-    fi
     for role in "${current_roles[@]}"; do
       [[ $role == "$TARGET_ROLE" ]] || statements+="REVOKE '$role' FROM '$FULL_USER'@'$USER_HOST';"$'\n'
     done

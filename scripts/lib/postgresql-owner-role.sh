@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sourced by db_create.sh and user_create.sh: the objects of a database belong to <db>_role_owner, never to a login.
-# A login with the role owner (<db>_owner, or an application login of user_create.sh) works in its database as
+# Sourced by db_create.sh: the objects of a database belong to <db>_role_owner, never to a login.
+# The login <db>_owner, the only login with the role owner, works in its database as
 # <db>_role_owner (ALTER ROLE ... IN DATABASE ... SET role), so everything it creates belongs to the role, and the
 # default privileges FOR ROLE <db>_role_owner of db_create.sh give ro and rw their privileges on it.
 #
@@ -41,13 +41,10 @@ owner_role_database_exists() {
   [[ -n "$(owner_role_query postgres "$1" "" "SELECT 1 FROM pg_database WHERE datname = :'target_database'")" ]]
 }
 
-# ensure_session_role <database> <login> <owner|none>: with owner the login works as <db>_role_owner in the
-# database, with none as itself. The setting is stored per login and database (pg_db_role_setting).
+# ensure_session_role <database> <login>: the login works as <db>_role_owner in the database. The setting is stored
+# per login and database (pg_db_role_setting).
 ensure_session_role() {
-  local database=$1 login=$2 wanted="" current
-  if [[ $3 == owner ]]; then
-    wanted="${database}_role_owner"
-  fi
+  local database=$1 login=$2 wanted="${1}_role_owner" current
   current=$(owner_role_query postgres "$database" "$login" "
     SELECT substring(c FROM length('role=') + 1)
     FROM pg_db_role_setting s
@@ -57,13 +54,10 @@ ensure_session_role() {
     WHERE r.rolname = :'login' AND d.datname = :'target_database' AND c LIKE 'role=%'")
 
   if [[ $current == "$wanted" ]]; then
-    log "unchanged: $login works in $database as ${wanted:-itself}"
-  elif [[ -n $wanted ]]; then
+    log "unchanged: $login works in $database as $wanted"
+  else
     owner_role_apply postgres "$database" "$login" updated "$login works in $database as $wanted (was: ${current:-itself})" \
       <<<"ALTER ROLE :\"login\" IN DATABASE :\"target_database\" SET role = :'owner_role';"
-  else
-    owner_role_apply postgres "$database" "$login" updated "$login works in $database as itself (was: $current)" \
-      <<<"ALTER ROLE :\"login\" IN DATABASE :\"target_database\" RESET role;"
   fi
 }
 
@@ -139,7 +133,7 @@ SQL
 
 # ensure_login_works_as_owner_role <database> <login>: the complete model for a login with the role owner
 ensure_login_works_as_owner_role() {
-  ensure_session_role "$1" "$2" owner
+  ensure_session_role "$1" "$2"
   ensure_objects_owned_by_role "$1" "$2"
   ensure_no_login_default_privileges "$1" "$2"
 }
