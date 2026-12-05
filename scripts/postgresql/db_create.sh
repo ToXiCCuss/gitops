@@ -21,6 +21,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-owner-role.sh"
 # "<name>_role_owner" has to fit into the 63 bytes of a PostgreSQL identifier
 readonly MAX_NAME_LENGTH=52
 readonly BACKUP_ROLE="backup"
+# The role comment that marks personal logins, person_grant.sh and person_revoke.sh use the same text
+readonly PERSON_MARKER="gitops: person login"
 
 DB_NAME=""
 DB_USER=""
@@ -50,7 +52,7 @@ psql_admin() {
   sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
     -v db_name="$DB_NAME" -v db_user="$DB_USER" \
     -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" \
-    -v backup_role="$BACKUP_ROLE" "$@"
+    -v backup_role="$BACKUP_ROLE" -v person_marker="$PERSON_MARKER" "$@"
 }
 
 # query_exists <sql>: true if the query returns a row
@@ -124,10 +126,26 @@ GRANT CONNECT ON DATABASE :"db_name" TO :"role_ro", :"role_rw", :"role_owner";
 SQL
 }
 
-# The user is created in one transaction with its membership, so a failed run leaves no half-configured user
+# Checked before anything is created: a personal login of person_grant.sh with the name <db>_owner would get the
+# owner access of the database
+require_owner_name_not_taken_by_person() {
+  if query_exists "SELECT 1 FROM pg_roles WHERE rolname = :'db_user' AND shobj_description(oid, 'pg_authid') = :'person_marker'"; then
+    die "$DB_USER is a personal login of person_grant.sh, it cannot become the owner login of $DB_NAME"
+  fi
+}
+
+# The user is created in one transaction with its membership, so a failed run leaves no half-configured user.
+# An existing user (created by hand or before the scripts) gets the membership it is missing: without it the
+# SET role of ensure_login_works_as_owner_role fails and the login has no privileges.
 ensure_owner_user() {
   if role_exists db_user; then
     log "unchanged: user $DB_USER (password kept, user_password.sh sets a new one)"
+    if query_exists "SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member JOIN pg_roles b ON b.oid = m.roleid
+      WHERE r.rolname = :'db_user' AND b.rolname = :'role_owner'"; then
+      log "unchanged: $DB_USER is member of $ROLE_OWNER"
+    else
+      apply_sql postgres updated "membership of $DB_USER in $ROLE_OWNER" <<<'GRANT :"role_owner" TO :"db_user";'
+    fi
   else
     local password
     password=$(generate_password)
@@ -157,6 +175,7 @@ main() {
   parse_arguments "$@"
   require_commands sudo psql openssl
   require_vault_access
+  require_owner_name_not_taken_by_person
 
   ensure_database
   ensure_role role_ro "$ROLE_RO"

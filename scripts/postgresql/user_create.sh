@@ -20,6 +20,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 
 # PostgreSQL identifiers have 63 bytes, "<db>_<username>" and "<db>_role_owner" have to fit
 readonly MAX_NAME_LENGTH=52
+# The role comment that marks personal logins, person_grant.sh and person_revoke.sh use the same text
+readonly PERSON_MARKER="gitops: person login"
 
 DB_NAME=""
 FULL_USER=""
@@ -59,7 +61,7 @@ parse_arguments() {
 psql_admin() {
   sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
     -v db_name="$DB_NAME" -v full_user="$FULL_USER" -v target_role="$TARGET_ROLE" \
-    -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" "$@"
+    -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" -v person_marker="$PERSON_MARKER" "$@"
 }
 
 # query_value <sql>: the first column of the result, empty if there is no row
@@ -83,6 +85,8 @@ require_database_and_role() {
     die "database $DB_NAME does not exist (db_create.sh creates it)"
   [[ -n "$(query_value "SELECT 1 FROM pg_roles WHERE rolname = :'target_role'")" ]] ||
     die "role $TARGET_ROLE does not exist (db_create.sh creates it)"
+  [[ -z "$(query_value "SELECT 1 FROM pg_roles WHERE rolname = :'full_user' AND shobj_description(oid, 'pg_authid') = :'person_marker'")" ]] ||
+    die "$FULL_USER is a personal login of person_grant.sh, it cannot become an application login"
 }
 
 ensure_user() {

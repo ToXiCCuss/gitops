@@ -122,11 +122,20 @@ SQL
     <<<"GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'$USER_HOST';"
 }
 
+# Checked before anything is created: a personal login of person_grant.sh (marked by its role
+# <username>_role_person) with the name <db>_owner would get the owner access of the database
+require_owner_name_not_taken_by_person() {
+  if query_exists "SELECT 1 FROM mysql.user WHERE User = '${DB_USER}_role_person' AND is_role = 'Y'"; then
+    die "$DB_USER is a personal login of person_grant.sh, it cannot become the owner login of $DB_NAME"
+  fi
+}
+
 main() {
   handle_help_request "$@"
   parse_arguments "$@"
   require_commands sudo mariadb openssl
   require_vault_access
+  require_owner_name_not_taken_by_person
 
   ensure_database
   ensure_role "$ROLE_RO"

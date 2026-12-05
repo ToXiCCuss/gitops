@@ -74,6 +74,8 @@ require_database_and_role() {
     die "database $DB_NAME does not exist (db_create.sh creates it)"
   [[ -n "$(mariadb_admin -e "SELECT 1 FROM mysql.user WHERE User = '$TARGET_ROLE' AND is_role = 'Y'")" ]] ||
     die "role $TARGET_ROLE does not exist (db_create.sh creates it)"
+  [[ -z "$(mariadb_admin -e "SELECT 1 FROM mysql.user WHERE User = '${FULL_USER}_role_person' AND is_role = 'Y'")" ]] ||
+    die "$FULL_USER is a personal login of person_grant.sh, it cannot become an application login"
 }
 
 ensure_user() {
