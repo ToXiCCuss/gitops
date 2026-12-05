@@ -117,7 +117,7 @@ ensure_login_absent() {
   ensure_vault_entry_absent "postgresql/$LOGIN"
 
   if login_exists; then
-    apply_sql terminated "sessions of $LOGIN" <<'SQL'
+    apply_sql terminated "sessions of $LOGIN" >/dev/null <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = :'login' AND pid <> pg_backend_pid();
 SQL
     apply_sql dropped "login $LOGIN" <<<'DROP ROLE :"login";'

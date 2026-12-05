@@ -6,6 +6,9 @@
 # deleted first, whether the login still exists or not, so a repeated run also cleans up an old leftover.
 # The delete needs the current policy of kubernetes/infra/kubectl/kube-vault-config.yaml (databases-write).
 #
+# Refused for <db>_owner (it belongs to the database, db_delete.sh removes it with it) and for personal logins of
+# person_grant.sh (person_revoke.sh removes them).
+#
 # Usage: user_delete.sh [--dry-run] <database_name> <username>
 #        --dry-run  only report what would be changed
 set -euo pipefail
@@ -15,6 +18,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 
 # PostgreSQL identifiers have 63 bytes, "<db>_<username>" and "<db>_role_owner" have to fit
 readonly MAX_NAME_LENGTH=52
+# The role comment that marks personal logins, person_grant.sh and person_revoke.sh use the same text
+readonly PERSON_MARKER="gitops: person login"
 
 DB_NAME=""
 FULL_USER=""
@@ -34,12 +39,14 @@ parse_arguments() {
   validate_name "username" "${POSITIONAL[1]}" "$MAX_NAME_LENGTH"
   FULL_USER="${DB_NAME}_${POSITIONAL[1]}"
   ROLE_OWNER="${DB_NAME}_role_owner"
+  [[ ${POSITIONAL[1]} != owner ]] ||
+    die "$FULL_USER belongs to the database $DB_NAME and is removed with it (db_delete.sh)"
 }
 
 # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
 psql_admin() {
   sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
-    -v db_name="$DB_NAME" -v full_user="$FULL_USER" -v role_owner="$ROLE_OWNER" "$@"
+    -v db_name="$DB_NAME" -v full_user="$FULL_USER" -v role_owner="$ROLE_OWNER" -v person_marker="$PERSON_MARKER" "$@"
 }
 
 # query_exists <sql>: true if the query returns a row
@@ -69,9 +76,17 @@ SQL
   fi
 }
 
+# Checked before the Vault entry is deleted, so a refused run changes nothing
+require_not_person_login() {
+  if query_exists "SELECT 1 FROM pg_roles WHERE rolname = :'full_user'
+    AND shobj_description(oid, 'pg_authid') = :'person_marker'"; then
+    die "$FULL_USER is a personal login of person_grant.sh, person_revoke.sh removes it"
+  fi
+}
+
 ensure_user_absent() {
   if query_exists "SELECT 1 FROM pg_roles WHERE rolname = :'full_user'"; then
-    apply_sql postgres terminated "sessions of $FULL_USER" <<'SQL'
+    apply_sql postgres terminated "sessions of $FULL_USER" >/dev/null <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = :'full_user' AND pid <> pg_backend_pid();
 SQL
     release_objects_of_user
@@ -86,6 +101,7 @@ main() {
   parse_arguments "$@"
   require_commands sudo psql
   require_vault_access
+  require_not_person_login
 
   ensure_vault_entry_absent "postgresql/$FULL_USER"
   ensure_user_absent

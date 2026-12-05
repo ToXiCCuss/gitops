@@ -39,7 +39,7 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 
 - `db_delete.sh` finds logins by membership in the database's three roles, not by name (`shop` does not take `shop_dev`'s logins); personal logins stay, they only lose the access to the deleted database (they may have others)
 - Vault entry is deleted (all versions) **before** the login is dropped; if Vault refuses, the script stops with the login intact and can be repeated
-- `user_delete.sh` also cleans up when the login is already gone
+- `user_delete.sh` also cleans up when the login is already gone; it refuses `<db>_owner` (goes with `db_delete.sh`) and personal logins (`person_revoke.sh`)
 
 ### Role model (PostgreSQL)
 
