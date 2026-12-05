@@ -163,8 +163,8 @@ register_login() {
   validate_name "login name" "$2" "$MAX_NAME_LENGTH"
   require_declared_database "the login $2" "$1"
   case $3 in
-  ro | rw | owner) ;;
-  *) die "invalid role '$3' of the login $2 in $1, use ro, rw or owner" ;;
+  ro | rw) ;;
+  *) die "invalid role '$3' of the login $2 in $1, use ro or rw (owner access is the login ${1}_owner)" ;;
   esac
   DECLARED_LOGINS+=("$1 $2 $3")
   DECLARED_LOGIN_ROLE["$1_$2"]=$3

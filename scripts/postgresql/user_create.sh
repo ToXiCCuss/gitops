@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Ensures a login <database_name>_<username> that is a member of exactly one role of the database
-# (<db>_role_ro, _rw or _owner, created by db_create.sh).
-# A login with the role owner works in the database as <db>_role_owner (SET role), like <db>_owner, so the objects
-# it creates (Liquibase) belong to the role; a login that moves to ro or rw works as itself again. Objects the login
-# owns are handed to <db>_role_owner either way.
+# (<db>_role_ro or _rw, created by db_create.sh). The only login with owner access is <db>_owner of db_create.sh
+# (applications that roll out DDL, e.g. Liquibase, use it). A login that still has the role owner from before loses
+# it and works as itself again; objects it owns are handed to <db>_role_owner.
 #
 # Idempotent: an existing user keeps its password and only gets the role membership and privileges
 # it is missing. The password of a newly created user goes to Vault
@@ -12,7 +11,7 @@
 # With only a <username> the database is left out: that is a personal login without access, which
 # person_grant.sh creates, so the call is forwarded there (person_grant.sh adds the databases later).
 #
-# Usage: user_create.sh [--dry-run] <database_name> <username> <role_type: ro|rw|owner>
+# Usage: user_create.sh [--dry-run] <database_name> <username> <role_type: ro|rw>
 #        user_create.sh [--dry-run] <username>
 #        --dry-run  only report what would be changed
 set -euo pipefail
@@ -33,7 +32,7 @@ ROLE_RW=""
 ROLE_OWNER=""
 
 usage() {
-  log "Usage: $0 [--dry-run] <database_name> <username> <role_type: ro|rw|owner> | <username>"
+  log "Usage: $0 [--dry-run] <database_name> <username> <role_type: ro|rw> | <username>"
   exit "$EXIT_USAGE"
 }
 
@@ -55,8 +54,7 @@ parse_arguments() {
   case ${POSITIONAL[2]} in
   ro) TARGET_ROLE=$ROLE_RO ;;
   rw) TARGET_ROLE=$ROLE_RW ;;
-  owner) TARGET_ROLE=$ROLE_OWNER ;;
-  *) die "invalid role type '${POSITIONAL[2]}', use 'ro', 'rw' or 'owner'" ;;
+  *) die "invalid role type '${POSITIONAL[2]}', use 'ro' or 'rw' (owner access is the login ${DB_NAME}_owner of db_create.sh)" ;;
   esac
 }
 
@@ -154,14 +152,9 @@ main() {
   require_database_and_role
 
   ensure_user
-  # The setting follows the membership: without it the login could not connect while it is set (SET role needs it)
-  if [[ $TARGET_ROLE == "$ROLE_OWNER" ]]; then
-    ensure_role_membership
-    ensure_session_role "$DB_NAME" "$FULL_USER" owner
-  else
-    ensure_session_role "$DB_NAME" "$FULL_USER" none
-    ensure_role_membership
-  fi
+  # Before the membership goes: a login that still works as <db>_role_owner could not connect without it
+  ensure_session_role "$DB_NAME" "$FULL_USER" none
+  ensure_role_membership
   ensure_objects_owned_by_role "$DB_NAME" "$FULL_USER"
   ensure_no_login_default_privileges "$DB_NAME" "$FULL_USER"
   apply_role_privileges
