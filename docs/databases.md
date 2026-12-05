@@ -53,7 +53,7 @@ Privileges belong to the three roles of a database, never to a login; a login on
 
 - `<db>_owner` works in its database **as** `<db>_role_owner` (`ALTER ROLE <login> IN DATABASE <db> SET role`, `session_user` is the login, `current_user` the role). Everything it creates belongs to the role, and the default privileges `FOR ROLE <db>_role_owner` give `rw` and `ro` their privileges on it
 - `db_create.sh` keeps it that way on every run: objects a login still owns go to `<db>_role_owner` (`REASSIGN OWNED`, `lock_timeout` 5 s: a lock of the running app fails the run, the next one tries again), and default privileges `FOR ROLE <login>` from before are removed. `user_create.sh` makes `ro`/`rw` logins only
-- People get `ro` or `rw` only. DDL by hand (exception): a personal superuser (`superuser_create.sh`) with `SET ROLE <db>_role_owner;` first, otherwise the objects belong to the superuser
+- People get `ro` or `rw` only. DDL by hand (exception): on `docker01` as `postgres` (`sudo -u postgres psql`) with `SET ROLE <db>_role_owner;` first, otherwise the objects belong to `postgres`; there are no personal superusers
 - Dumps for a restore by the owner login leave owners and privileges out (`pg_dump --no-owner --no-privileges`): the restore runs as `<db>_role_owner`, so the model recreates them. A dump restored by `postgres` may keep them (restic-backup)
 
 ### Personal logins
@@ -127,7 +127,6 @@ Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers; logged rows stay until retention drops them |
 | `audit_list.sh <db>` | audited tables, retention, partitions with row counts |
 | `backup_user_create.sh [user] [reset]` | read-only backup login (`backup`, host `%`): `SELECT`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `LOCK TABLES`; password to Vault `databases/mariadb/backup` |
-| `superuser_create.sh [--dry-run] <user> [reset]` | personal login (host `100.64.0.0/255.192.0.0`, NetBird `100.64.0.0/10` only) with `ALL PRIVILEGES ON *.* WITH GRANT OPTION`; password typed at the prompt, **not** stored in Vault |
 
 - Role model: MariaDB has no owners of tables. `db_create.sh` grants the privileges of `<db>_role_ro`, `_rw` and `_owner` on `` `<db>`.* ``, so they cover every table, also those a login creates later; nothing to hand over as in [PostgreSQL](#role-model-postgresql)
 - `<db>_role_ro` has `SELECT` and `SHOW VIEW` only: `TRIGGER` would let a reader drop the triggers of the application (also the audit triggers) and `LOCK TABLES` block every write. `db_create.sh` revokes both from roles that still have them. Readers dump with `mariadb-dump --single-transaction` (without it the dump needs `LOCK TABLES`), the dump has no triggers; the `backup` login dumps everything
@@ -151,7 +150,6 @@ Audit log as for MariaDB. Role `postgresql` preloads `pg_cron` (`shared_preload_
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers |
 | `audit_list.sh <db>` | audited tables, retention, `pg_cron` job, partitions with size and rows |
 | `backup_user_create.sh [user] [reset]` | login `backup` with `pg_read_all_data` + `CONNECT` on all databases; password to Vault `databases/postgresql/backup` |
-| `superuser_create.sh [--dry-run] <user> [reset]` | personal login with `SUPERUSER` (full rights on everything); password typed at the psql prompt, **not** stored in Vault; not part of `databases/postgresql.yaml`, `apply_declared.sh` does not touch it |
 
 - Application roles of `db_create.sh` cannot read or change `audit.audit_log`; the trigger function runs as its owner. `postgres` and the backup role can read it
 - The `pg_cron` job lives in the `pg_cron` database (`cron.database_name`, default `postgres`). After a restore from dump run `audit_setup.sh` again; `db_delete.sh` removes the job. Without `pg_cron` the default partition keeps logging, only maintenance stops
