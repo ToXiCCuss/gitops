@@ -145,6 +145,9 @@ data:
         find /data -mindepth 1 -delete
         restic restore "$SNAPSHOT" --host forgejo --target / --include /data --include "$DUMP_DIR"             --retry-lock "$RETRY_LOCK"
         log "== load the database dump"
+        # The dump replays the default privileges that db_create.sh set, also those of the role postgres, which this
+        # login may not change. They belong to the database and survive the restore, so the lines are left out.
+        sed -i -E '/^ALTER DEFAULT PRIVILEGES FOR ROLE .* (GRANT|REVOKE) .*;$/d' "$DUMP_FILE"
         psql --set ON_ERROR_STOP=on --single-transaction --file "$DUMP_FILE"
         rm -f "$DUMP_FILE"
 
