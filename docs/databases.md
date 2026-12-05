@@ -59,7 +59,7 @@ Privileges belong to the three roles of a database, never to a login; a login on
 
 ### Personal logins
 
-`person_grant.sh <username> <database> <ro|rw>` / `person_revoke.sh <username> [<database>]` (PostgreSQL and MariaDB, same arguments, `--dry-run`).
+`person_grant.sh <username> <database> <ro|rw>` / `person_revoke.sh <username> [<database>]` (PostgreSQL and MariaDB, same arguments, `--dry-run`). PostgreSQL: declare people in `databases/postgresql.yaml` (`people:`) instead, the timer runs these scripts and drops logins made by hand.
 
 - One login per person for all databases (no db prefix); run once per database (`ro` in `shop`, `rw` in `billing`)
 - Without database: creates the login without access; a later run with a database adds it
@@ -88,7 +88,7 @@ people:                # personal logins, ro or rw per database
 |---|---|
 | First time | `sudo scripts/postgresql/export_declared.sh > databases/postgresql.yaml` prints the real state (read only); databases without the `db_create.sh` roles get a comment, check before applying; commit the file |
 | Apply | the timer applies it after a merge to `master` ([Automatic apply](#automatic-apply)); by hand `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without; each part reported as created/updated/unchanged |
-| Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay |
+| Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay. `databases/postgresql.yaml` has the key: personal logins are made through the file only, one made by hand with `person_grant.sh` is dropped by the next run |
 | `ownerPrivileges` | `create` (schemas) and/or `temporary` on the database; unlisted privileges are revoked. With `create`, default privileges give `ro`/`rw` `USAGE` on schemas the owner creates later (existing schemas stay closed) |
 | Deleting | only what the key `removed:` lists (below); undeclared databases/logins are only reported. `--prune` deletes undeclared databases (`db_delete.sh`), asks for each name and needs a terminal |
 | `removed:` | `databases: [shop]` and `logins: {forgejo: [app]}` (`<database>: [<name>]`) are deleted for good by the timer: databases with all data, roles and logins (`db_delete.sh`), logins with their password in Vault (`user_delete.sh`, objects go to `<db>_role_owner`). A name that is declared **and** removed stops the run before anything changes; `<db>_owner` is removed only with its database; `postgres` and the templates are refused. The entries are idempotent and can be deleted once the timer ran |
