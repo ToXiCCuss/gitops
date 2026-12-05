@@ -81,10 +81,22 @@ ensure_role() {
 # Grants can be repeated without effect, so they are applied on every run
 apply_role_privileges() {
   apply_sql applied "privileges of the roles on $DB_NAME" <<SQL
-GRANT SELECT, LOCK TABLES, SHOW VIEW, TRIGGER ON \`$DB_NAME\`.* TO '$ROLE_RO';
+GRANT SELECT, SHOW VIEW ON \`$DB_NAME\`.* TO '$ROLE_RO';
 GRANT SELECT, INSERT, UPDATE, DELETE ON \`$DB_NAME\`.* TO '$ROLE_RW';
 GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$ROLE_OWNER';
 SQL
+}
+
+# ro only reads: TRIGGER would let it drop the triggers of the application (also those of audit_enable.sh) and
+# create its own, LOCK TABLES would let it block every write. Roles from before kept both, a GRANT only adds.
+ensure_ro_only_reads() {
+  if query_exists "SELECT 1 FROM mysql.db WHERE User = '$ROLE_RO' AND Host = '' AND Db = '$DB_NAME'
+    AND (Trigger_priv = 'Y' OR Lock_tables_priv = 'Y')"; then
+    apply_sql updated "TRIGGER and LOCK TABLES of $ROLE_RO on $DB_NAME revoked" \
+      <<<"REVOKE TRIGGER, LOCK TABLES ON \`$DB_NAME\`.* FROM '$ROLE_RO';"
+  else
+    log "unchanged: $ROLE_RO has no TRIGGER and LOCK TABLES on $DB_NAME"
+  fi
 }
 
 # The role assignment below can be repeated, so a failed run is finished by running the script again
@@ -116,6 +128,7 @@ main() {
   ensure_role "$ROLE_RW"
   ensure_role "$ROLE_OWNER"
   apply_role_privileges
+  ensure_ro_only_reads
   ensure_owner_user
   log "Done: $DB_NAME"
 }
