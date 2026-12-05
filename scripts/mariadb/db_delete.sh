@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Ensures the MariaDB database <database_name> and everything db_create.sh made for it does not exist: the
-# database, the logins that have one of its three roles and the roles (<db>_role_ro, _rw, _owner).
+# database, the logins that have one of its three roles, the roles (<db>_role_ro, _rw, _owner) and the grants other
+# logins still have on it (the backup login).
 #
 # Idempotent: parts that are already gone are reported as unchanged, so an aborted run can be repeated.
 # The data is deleted for good; use --dry-run first. The password of every login is deleted from Vault
@@ -101,6 +102,21 @@ ensure_role_absent() {
   fi
 }
 
+# DROP DATABASE keeps the grants on it. Left are those of logins that stay, like the backup login of
+# backup_user_create.sh; a database created later with the same name would get them back. QUOTE() makes the statement
+# safe for any user and host name found in the system table.
+ensure_no_grants_left() {
+  local statements
+  statements=$(mariadb_admin -e "
+    SELECT CONCAT('REVOKE ALL PRIVILEGES ON \`$DB_NAME\`.* FROM ', QUOTE(User), '@', QUOTE(Host), ';')
+    FROM mysql.db WHERE Db = '$DB_NAME' ORDER BY User, Host")
+  if [[ -z $statements ]]; then
+    log "unchanged: no grants on $DB_NAME left"
+  else
+    apply_sql revoked "grants on $DB_NAME of $(wc -l <<<"$statements") logins" <<<"$statements"
+  fi
+}
+
 main() {
   handle_help_request "$@"
   parse_arguments "$@"
@@ -112,6 +128,7 @@ main() {
   ensure_role_absent "$ROLE_RO"
   ensure_role_absent "$ROLE_RW"
   ensure_role_absent "$ROLE_OWNER"
+  ensure_no_grants_left
   log "Done: $DB_NAME"
 }
 

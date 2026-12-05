@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Ensures the login restic-backup uses for the logical backups.
 #
-# The user may read everything a dump needs and write nothing: SELECT (also the routines),
-# SHOW VIEW, TRIGGER, EVENT and LOCK TABLES on all databases, also on the ones created later.
+# The user may read everything a dump needs and write nothing: SELECT, SHOW VIEW, TRIGGER, EVENT and LOCK TABLES
+# on every database except the system databases, and SELECT on mysql.proc for the routines. MariaDB cannot take a
+# database out of a grant on *.*, so the grants are per database: this script gives them on the existing ones,
+# db_create.sh on new ones, db_delete.sh takes them away. The system database mysql stays closed, so the login
+# cannot read the password hashes of the other logins. A grant on *.* from before is revoked.
 # Do not give it to the application users of user_create.sh, they would be able to read
 # every database.
 #
@@ -25,7 +28,9 @@ readonly DEFAULT_USER_NAME="backup"
 # the 80 characters of a MariaDB user name
 readonly MAX_NAME_LENGTH=80
 readonly USER_HOST="%"
+# db_create.sh grants the same privileges on a new database
 readonly BACKUP_PRIVILEGES="SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES"
+readonly SYSTEM_DATABASES="'information_schema', 'mysql', 'performance_schema', 'sys'"
 
 RESET=false
 USER_NAME="$DEFAULT_USER_NAME"
@@ -50,6 +55,17 @@ parse_arguments() {
 # The name is validated against NAME_PATTERN, so it can be put into the SQL directly
 mariadb_admin() {
   sudo mariadb --batch --skip-column-names "$@"
+}
+
+# apply_sql <outcome> <resource>: runs the SQL from stdin, or only reports it with --dry-run
+apply_sql() {
+  local outcome=$1 resource=$2
+  if [[ $DRY_RUN == true ]]; then
+    log "[dry-run] $outcome: $resource (not executed)"
+  else
+    mariadb_admin
+    log "$outcome: $resource"
+  fi
 }
 
 user_exists() {
@@ -79,14 +95,25 @@ ensure_backup_user() {
   fi
 }
 
+# The grant on *.* of earlier versions also opened the database mysql (the password hashes)
+ensure_no_global_privileges() {
+  if [[ -n "$(mariadb_admin -e "SELECT 1 FROM mysql.user WHERE User = '$USER_NAME' AND Host = '$USER_HOST'
+    AND 'Y' IN (Select_priv, Show_view_priv, Trigger_priv, Event_priv, Lock_tables_priv)")" ]]; then
+    apply_sql updated "$BACKUP_PRIVILEGES on *.* of $USER_NAME revoked" \
+      <<<"REVOKE $BACKUP_PRIVILEGES ON *.* FROM '$USER_NAME'@'$USER_HOST';"
+  else
+    log "unchanged: $USER_NAME has no privileges on *.*"
+  fi
+}
+
 # Grants can be repeated without effect, so they are applied on every run
 apply_backup_privileges() {
-  if [[ $DRY_RUN == true ]]; then
-    log "[dry-run] applied: $BACKUP_PRIVILEGES on *.* for $USER_NAME (not executed)"
-  else
-    mariadb_admin <<<"GRANT $BACKUP_PRIVILEGES ON *.* TO '$USER_NAME'@'$USER_HOST';"
-    log "applied: $BACKUP_PRIVILEGES on *.* for $USER_NAME"
-  fi
+  local statements
+  statements=$(mariadb_admin -e "
+    SELECT CONCAT('GRANT $BACKUP_PRIVILEGES ON \`', SCHEMA_NAME, '\`.* TO ''$USER_NAME''@''$USER_HOST'';')
+    FROM information_schema.SCHEMATA WHERE SCHEMA_NAME NOT IN ($SYSTEM_DATABASES) ORDER BY SCHEMA_NAME")
+  statements+=$'\n'"GRANT SELECT ON mysql.proc TO '$USER_NAME'@'$USER_HOST';"
+  apply_sql applied "$BACKUP_PRIVILEGES on every database and SELECT on mysql.proc for $USER_NAME" <<<"$statements"
 }
 
 main() {
@@ -96,6 +123,7 @@ main() {
   require_vault_access
 
   ensure_backup_user
+  ensure_no_global_privileges
   apply_backup_privileges
   log "Put the password into the Vault secret docker/restic-backup as MARIADB_PASSWORD, see docs/backup-services.md (restic-backup)."
 }

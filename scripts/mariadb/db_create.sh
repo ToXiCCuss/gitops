@@ -19,6 +19,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 # "<name>_role_owner" has to fit into the 80 characters of a MariaDB user name
 readonly MAX_NAME_LENGTH=52
 readonly USER_HOST="%"
+# The login of backup_user_create.sh gets its privileges per database (no grant on *.*, that would open mysql)
+readonly BACKUP_USER="backup"
+readonly BACKUP_PRIVILEGES="SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES"
 
 DB_NAME=""
 DB_USER=""
@@ -130,6 +133,16 @@ require_owner_name_not_taken_by_person() {
   fi
 }
 
+# The backup login (backup_user_create.sh) may read the new database, if the login exists. Repeatable
+ensure_backup_user_can_read() {
+  if query_exists "SELECT 1 FROM mysql.user WHERE User = '$BACKUP_USER' AND Host = '$USER_HOST' AND is_role = 'N'"; then
+    apply_sql applied "$BACKUP_PRIVILEGES on $DB_NAME for $BACKUP_USER" \
+      <<<"GRANT $BACKUP_PRIVILEGES ON \`$DB_NAME\`.* TO '$BACKUP_USER'@'$USER_HOST';"
+  else
+    log "unchanged: no backup login $BACKUP_USER (backup_user_create.sh creates it)"
+  fi
+}
+
 main() {
   handle_help_request "$@"
   parse_arguments "$@"
@@ -144,6 +157,7 @@ main() {
   apply_role_privileges
   ensure_ro_only_reads
   ensure_owner_user
+  ensure_backup_user_can_read
   log "Done: $DB_NAME"
 }
 
