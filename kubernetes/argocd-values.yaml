@@ -265,11 +265,14 @@ extraObjects:
                 - sh
                 - "-c"
                 - "find . -name '*.yaml' ! -name '*values.yaml' | xargs -I {} grep \"<path\\|avp\\.kubernetes\\.io\" {} | grep ."
+          # set -e: one file that fails (Vault still sealed after a reboot) must fail the whole render. With a partial
+          # result Argo CD takes the missing resources as removed from Git and prunes them. Without
+          # --verbose-sensitive-output: it writes credentials to the log.
           generate:
             command:
               - sh
               - "-c"
-              - "for file in $(find . -type f -name '*.yaml' ! -name 'values.yaml' ! -path '*/statics/*'); do argocd-vault-plugin generate --verbose-sensitive-output \"$file\"; done"
+              - "set -e; for file in $(find . -type f -name '*.yaml' ! -name 'values.yaml' ! -path '*/statics/*'); do argocd-vault-plugin generate \"$file\"; done"
           lockRepo: false
       avp-helm.yaml: |
         apiVersion: argoproj.io/v1alpha1
@@ -289,6 +292,8 @@ extraObjects:
               - bash
               - "-c"
               - |
+                # A failed helm template must fail the render, a partial result would be pruned against
+                set -eo pipefail
                 HELM_OUTPUT=$(helm template $ARGOCD_APP_NAME -n $ARGOCD_APP_NAMESPACE --include-crds -f <(echo "$ARGOCD_ENV_HELM_VALUES") .)
                 SKIP_VAULT=$(echo "$ARGOCD_ENV_HELM_VALUES" | grep -i "skipVaultPlugin" | grep -i "true" || true)
                 if [[ -z "$SKIP_VAULT" ]]; then
