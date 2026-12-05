@@ -7,7 +7,7 @@
 #   databases and their login <db>_owner     db_create.sh
 #   CREATE/TEMPORARY of <db>_role_owner      ownerPrivileges of a database (an app that makes its own schemas, e.g.
 #                                            Backstage; granted and, when no longer declared, revoked). With create
-#                                            the new schemas of the owner login get USAGE for the ro and rw roles.
+#                                            the new schemas of <db>_role_owner get USAGE for the ro and rw roles.
 #   application logins <db>_<name>           user_create.sh
 #   personal logins and their access         person_grant.sh
 #   access that is no longer declared        person_revoke.sh (only if the file has the key "people": a personal
@@ -288,7 +288,7 @@ ensure_owner_privilege() {
   fi
 }
 
-# A schema made by the owner login gets USAGE for the ro and rw roles, like the tables in it get their privileges from
+# A schema made by the owner login (it works as <db>_role_owner) gets USAGE for the ro and rw roles, like the tables in it get their privileges from
 # db_create.sh. Default privileges belong to one database, only reach schemas made afterwards and can be repeated,
 # so they are applied in the database on every run.
 ensure_schema_usage() {
@@ -297,8 +297,8 @@ ensure_schema_usage() {
     if [[ $DRY_RUN == true ]]; then
       log "[dry-run] applied: USAGE on new schemas of $1 for ${1}_role_ro and ${1}_role_rw (not executed)"
     else
-      psql_admin -d "$1" -v owner_login="${1}_owner" -v role_ro="${1}_role_ro" -v role_rw="${1}_role_rw" \
-        <<<'ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_login" GRANT USAGE ON SCHEMAS TO :"role_ro", :"role_rw"'
+      psql_admin -d "$1" -v owner_role="${1}_role_owner" -v role_ro="${1}_role_ro" -v role_rw="${1}_role_rw" \
+        <<<'ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_role" GRANT USAGE ON SCHEMAS TO :"role_ro", :"role_rw"'
       log "applied: USAGE on new schemas of $1 for ${1}_role_ro and ${1}_role_rw"
     fi
   fi

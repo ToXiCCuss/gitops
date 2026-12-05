@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Ensures a login <database_name>_<username> that is a member of exactly one role of the database
 # (<db>_role_ro, _rw or _owner, created by db_create.sh).
+# A login with the role owner works in the database as <db>_role_owner (SET role), like <db>_owner, so the objects
+# it creates (Liquibase) belong to the role; a login that moves to ro or rw works as itself again. Objects the login
+# owns are handed to <db>_role_owner either way.
 #
 # Idempotent: an existing user keeps its password and only gets the role membership and privileges
 # it is missing. The password of a newly created user goes to Vault
@@ -16,6 +19,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-owner-role.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-owner-role.sh"
 
 # PostgreSQL identifiers have 63 bytes, "<db>_<username>" and "<db>_role_owner" have to fit
 readonly MAX_NAME_LENGTH=52
@@ -126,9 +131,10 @@ SQL
   fi
 }
 
-# Grants and default privileges can be repeated without effect, so they are applied on every run
+# Grants can be repeated without effect, so they are applied on every run. New objects get their privileges from
+# the default privileges FOR ROLE <db>_role_owner (db_create.sh)
 apply_role_privileges() {
-  apply_sql "$DB_NAME" applied "privileges of the roles and objects created by $FULL_USER" <<'SQL'
+  apply_sql "$DB_NAME" applied "privileges of the roles on the existing objects in $DB_NAME" <<'SQL'
 -- Roles have access to the existing objects in the public schema
 GRANT USAGE ON SCHEMA public TO :"role_ro", :"role_rw", :"role_owner";
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO :"role_ro";
@@ -137,16 +143,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"role_rw
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"role_rw";
 GRANT ALL ON ALL TABLES IN SCHEMA public TO :"role_owner";
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO :"role_owner";
-
--- If this user creates tables in the future, the roles get access to them
-ALTER DEFAULT PRIVILEGES FOR ROLE :"full_user" GRANT SELECT ON TABLES TO :"role_ro";
-ALTER DEFAULT PRIVILEGES FOR ROLE :"full_user" GRANT SELECT ON SEQUENCES TO :"role_ro";
-
-ALTER DEFAULT PRIVILEGES FOR ROLE :"full_user" GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"role_rw";
-ALTER DEFAULT PRIVILEGES FOR ROLE :"full_user" GRANT USAGE, SELECT ON SEQUENCES TO :"role_rw";
-
-ALTER DEFAULT PRIVILEGES FOR ROLE :"full_user" GRANT ALL ON TABLES TO :"role_owner";
-ALTER DEFAULT PRIVILEGES FOR ROLE :"full_user" GRANT ALL ON SEQUENCES TO :"role_owner";
 SQL
 }
 
@@ -158,7 +154,16 @@ main() {
   require_database_and_role
 
   ensure_user
-  ensure_role_membership
+  # The setting follows the membership: without it the login could not connect while it is set (SET role needs it)
+  if [[ $TARGET_ROLE == "$ROLE_OWNER" ]]; then
+    ensure_role_membership
+    ensure_session_role "$DB_NAME" "$FULL_USER" owner
+  else
+    ensure_session_role "$DB_NAME" "$FULL_USER" none
+    ensure_role_membership
+  fi
+  ensure_objects_owned_by_role "$DB_NAME" "$FULL_USER"
+  ensure_no_login_default_privileges "$DB_NAME" "$FULL_USER"
   apply_role_privileges
   log "Done: $FULL_USER"
 }

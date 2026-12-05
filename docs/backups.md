@@ -248,10 +248,12 @@ On a new server:
 3. Load the dump (restore into a scratch database first; extensions `pg_cron`/`pg_partman` must exist; the shell reads the file because user `postgres` cannot enter `/root`):
 
 ```bash
-sudo -u postgres psql --set ON_ERROR_STOP=on --dbname <database> < <folder>/dump/postgresql/<database>.sql
+sudo -u postgres psql --set ON_ERROR_STOP=on --single-transaction --dbname <database> < <folder>/dump/postgresql/<database>.sql
 mariadb <database> < <folder>/dump/mariadb/<database>.sql
 ```
 
+- `--single-transaction`: a failing statement leaves the database as it was, not half loaded
+- Then run `db_create.sh <database>` again (or wait for the timer): a dump from before the [role model](databases.md#role-model-postgresql) (2026-12) brings back objects of `<db>_owner` and its default privileges, the run hands them to `<db>_role_owner`
 - Without the Docker host: same with `--from pcloud`, or `restic -r rclone:pCloud:/Backups/s3/databases/restic restore latest --tag postgresql --target <folder>` with the `databases` password
 
 ### Vault

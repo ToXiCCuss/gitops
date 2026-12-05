@@ -54,7 +54,7 @@ In **Administration → Clean Up → Garbage Collection**, enable **Allow garbag
 
 ### Backup and restore
 
-CronJob `forgejo-backup` (`cicd/kubectl/forgejo-backup.yaml`, [Forgejo guide](https://forgejo.org/docs/latest/admin/setup/backup/)), nightly 02:00 UTC: scale Forgejo to 0, `pg_dump --clean`, dump + data volume in **one** restic snapshot (repository `forgejo/restic`, host `forgejo`), start Forgejo (1-2 min without registry), then forget (14d/8w/6m) and prune. `restic-backup` checks the repository at 03:00, offsite sync copies it at 05:00.
+CronJob `forgejo-backup` (`cicd/kubectl/forgejo-backup.yaml`, [Forgejo guide](https://forgejo.org/docs/latest/admin/setup/backup/)), nightly 02:00 UTC: scale Forgejo to 0, `pg_dump --clean --no-owner --no-privileges` (objects and data; owner and privileges come from the [role model](databases.md#role-model-postgresql), the restore runs as `forgejo_role_owner`), dump + data volume in **one** restic snapshot (repository `forgejo/restic`, host `forgejo`), start Forgejo (1-2 min without registry), then forget (14d/8w/6m) and prune. `restic-backup` checks the repository at 03:00, offsite sync copies it at 05:00.
 
 - `app.ini` not in the backup (the chart rebuilds it; `SECRET_KEY` is in Vault, covered by `vault-backup`). The SQL dump of `restic-backup` covers the database a second time
 - Application ignores `spec.replicas` of the Deployment (`ignoreDifferences` + `RespectIgnoreDifferences`), so Argo CD does not start it during the backup; the script's trap restarts it on failure. If it stays at 0 (pod killed) no alert fires, scale it up by hand: `kubectl -n forgejo scale deployment forgejo --replicas=1`
@@ -65,6 +65,8 @@ CronJob `forgejo-backup` (`cicd/kubectl/forgejo-backup.yaml`, [Forgejo guide](ht
 - Test: `kubectl -n forgejo create job forgejo-backup-test --from=cronjob/forgejo-backup`, `kubectl -n forgejo logs -f job/forgejo-backup-test`
 
 Restore (replaces data volume and database; on a failing step Forgejo stays stopped on purpose, fix and re-run):
+
+Snapshots from before 2026-12 still hold owners (`forgejo_owner`) and default privileges of other roles; `restore.sh` leaves those lines out (filter to drop once they expired, 6 months).
 
 1. Pick the snapshot on `docker01`: `sudo scripts/docker/restore.sh snapshots forgejo` (S3 gone: `--from pcloud`; the cluster job itself needs the S3)
 2. Newest snapshot via the suspended CronJob:

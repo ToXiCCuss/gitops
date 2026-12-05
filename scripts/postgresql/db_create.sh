@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Ensures a PostgreSQL database with its three roles (<db>_role_ro, _rw, _owner) and the login <db>_owner.
+# The objects belong to <db>_role_owner: the login works in the database as this role (SET role), so whatever the
+# application creates belongs to the role, and ro and rw get their privileges through the default privileges FOR ROLE
+# <db>_role_owner. Objects the login still owns are handed to the role, its old default privileges are removed.
 #
 # Idempotent: a missing part is created, an existing part is left as it is, so a run that was aborted
 # can simply be started again. The password of a newly created <db>_owner goes to Vault
@@ -12,6 +15,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-owner-role.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-owner-role.sh"
 
 # "<name>_role_owner" has to fit into the 63 bytes of a PostgreSQL identifier
 readonly MAX_NAME_LENGTH=52
@@ -107,7 +112,7 @@ ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT ON SEQUENCES TO :"role_rw";
 ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO :"role_owner";
 ALTER DEFAULT PRIVILEGES GRANT ALL ON SEQUENCES TO :"role_owner";
 
--- Default privileges for objects created by the owner role
+-- Default privileges for objects created by the owner role (the login <db>_owner works as this role)
 ALTER DEFAULT PRIVILEGES FOR ROLE :"role_owner" GRANT SELECT ON TABLES TO :"role_ro";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"role_owner" GRANT SELECT ON SEQUENCES TO :"role_ro";
 
@@ -119,7 +124,7 @@ GRANT CONNECT ON DATABASE :"db_name" TO :"role_ro", :"role_rw", :"role_owner";
 SQL
 }
 
-# The user is created in one transaction with its default privileges, so a failed run leaves no half-configured user
+# The user is created in one transaction with its membership, so a failed run leaves no half-configured user
 ensure_owner_user() {
   if role_exists db_user; then
     log "unchanged: user $DB_USER (password kept, user_password.sh sets a new one)"
@@ -133,12 +138,6 @@ ensure_owner_user() {
 BEGIN;
 CREATE USER :"db_user" WITH PASSWORD :'user_password';
 GRANT :"role_owner" TO :"db_user";
-
-ALTER DEFAULT PRIVILEGES FOR ROLE :"db_user" GRANT SELECT ON TABLES TO :"role_ro";
-ALTER DEFAULT PRIVILEGES FOR ROLE :"db_user" GRANT SELECT ON SEQUENCES TO :"role_ro";
-
-ALTER DEFAULT PRIVILEGES FOR ROLE :"db_user" GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"role_rw";
-ALTER DEFAULT PRIVILEGES FOR ROLE :"db_user" GRANT USAGE, SELECT ON SEQUENCES TO :"role_rw";
 COMMIT;
 SQL
   fi
@@ -165,6 +164,7 @@ main() {
   ensure_role role_owner "$ROLE_OWNER"
   apply_role_privileges
   ensure_owner_user
+  ensure_login_works_as_owner_role "$DB_NAME" "$DB_USER"
   ensure_backup_role_can_connect
   log "Done: $DB_NAME"
 }

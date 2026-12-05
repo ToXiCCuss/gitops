@@ -42,6 +42,21 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 - Vault entry is deleted (all versions) **before** the login is dropped; if Vault refuses, the script stops with the login intact and can be repeated
 - `user_delete.sh` also cleans up when the login is already gone
 
+### Role model (PostgreSQL)
+
+Privileges belong to the three roles of a database, never to a login; a login only gets one role.
+
+| Role | Privileges | Who gets it |
+|---|---|---|
+| `<db>_role_owner` | owns schema `public` and every object in it: all privileges incl. DDL. `CREATE`/`TEMPORARY` on the database only via `ownerPrivileges`; the database itself stays with `postgres` | `<db>_owner` and application logins that roll out DDL (Liquibase, apps that migrate at start) |
+| `<db>_role_rw` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, `USAGE`, `SELECT` on sequences | applications without own DDL, people |
+| `<db>_role_ro` | `SELECT` on tables and sequences | readers, people |
+
+- A login with the role owner works in its database **as** `<db>_role_owner` (`ALTER ROLE <login> IN DATABASE <db> SET role`, `session_user` is the login, `current_user` the role). Everything it creates belongs to the role, and the default privileges `FOR ROLE <db>_role_owner` give `rw` and `ro` their privileges on it
+- `db_create.sh` and `user_create.sh` keep it that way on every run: objects a login still owns go to `<db>_role_owner` (`REASSIGN OWNED`, `lock_timeout` 5 s: a lock of the running app fails the run, the next one tries again), and default privileges `FOR ROLE <login>` from before are removed. A login that moves from `owner` to `rw`/`ro` works as itself again
+- People get `ro` or `rw` only. DDL by hand (exception): a personal superuser (`superuser_create.sh`) with `SET ROLE <db>_role_owner;` first, otherwise the objects belong to the superuser
+- Dumps for a restore by the owner login leave owners and privileges out (`pg_dump --no-owner --no-privileges`): the restore runs as `<db>_role_owner`, so the model recreates them. A dump restored by `postgres` may keep them (restic-backup)
+
 ### Personal logins
 
 `person_grant.sh <username> <database> <ro|rw>` / `person_revoke.sh <username> [<database>]` (PostgreSQL and MariaDB, same arguments, `--dry-run`).

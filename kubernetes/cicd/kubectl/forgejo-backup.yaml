@@ -111,8 +111,9 @@ data:
         stop_forgejo
 
         log "== dump the database"
-        # --clean: the restore loads the dump into the existing database
-        pg_dump --clean --if-exists --file "$DUMP_FILE"
+        # --clean: the restore loads the dump into the existing database. Objects and data only: the owner and the
+        # privileges come from the role model of db_create.sh (the login works as forgejo_role_owner)
+        pg_dump --clean --if-exists --no-owner --no-privileges --file "$DUMP_FILE"
         log "== back up the database dump and the data volume"
         restic backup /data "$DUMP_DIR" --host forgejo --tag forgejo --retry-lock "$RETRY_LOCK"
         rm -f "$DUMP_FILE"
@@ -145,9 +146,11 @@ data:
         find /data -mindepth 1 -delete
         restic restore "$SNAPSHOT" --host forgejo --target / --include /data --include "$DUMP_DIR"             --retry-lock "$RETRY_LOCK"
         log "== load the database dump"
-        # The dump replays the default privileges that db_create.sh set, also those of the role postgres, which this
-        # login may not change. They belong to the database and survive the restore, so the lines are left out.
-        sed -i -E '/^ALTER DEFAULT PRIVILEGES FOR ROLE .* (GRANT|REVOKE) .*;$/d' "$DUMP_FILE"
+        # The login works as forgejo_role_owner, so the restored objects belong to the role and get the privileges of
+        # ro and rw from its default privileges. Snapshots made before the dump left out owners and privileges
+        # (2026-12) still hold them: owners of forgejo_owner and default privileges of other roles, which this
+        # session may not set. The lines are left out; remove the filter once those snapshots expired (6 months).
+        sed -i -E -e '/^ALTER DEFAULT PRIVILEGES FOR ROLE .* (GRANT|REVOKE) .*;$/d'             -e '/^ALTER [A-Z ]+ .* OWNER TO .*;$/d' "$DUMP_FILE"
         psql --set ON_ERROR_STOP=on --single-transaction --file "$DUMP_FILE"
         rm -f "$DUMP_FILE"
 
