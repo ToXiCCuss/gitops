@@ -8,7 +8,8 @@
 # login still exists. It needs the current policy of kubernetes/infra/kubectl/kube-vault-config.yaml (databases-write).
 #
 # A login belongs to the database if it is a member of <db>_role_ro, _rw or _owner (not by its name, so
-# the logins of a database called <db>_dev are not touched).
+# the logins of a database called <db>_dev are not touched). Personal logins of person_grant.sh are left alone: one
+# serves many databases, and dropping the roles takes away its access to this one.
 #
 # Usage: db_delete.sh [--dry-run] <database_name>
 #        --dry-run  only report what would be changed
@@ -20,6 +21,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 # "<name>_role_owner" has to fit into the 63 bytes of a PostgreSQL identifier
 readonly MAX_NAME_LENGTH=52
 readonly PROTECTED_DATABASES=(postgres template0 template1)
+# The role comment that marks personal logins, person_grant.sh and person_revoke.sh use the same text
+readonly PERSON_MARKER="gitops: person login"
 
 DB_NAME=""
 ROLE_RO=""
@@ -49,7 +52,8 @@ parse_arguments() {
 # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
 psql_admin() {
   sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
-    -v db_name="$DB_NAME" -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" "$@"
+    -v db_name="$DB_NAME" -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" \
+    -v person_marker="$PERSON_MARKER" "$@"
 }
 
 # query_value <sql> [psql arguments]: the result of the query, empty if there is no row
@@ -93,7 +97,7 @@ ensure_database_absent() {
   fi
 }
 
-# The logins that are members of one of the three roles of the database
+# The logins that are members of one of the three roles of the database, without the personal logins
 ensure_logins_absent() {
   local logins login
   logins=$(query_value "
@@ -102,6 +106,7 @@ ensure_logins_absent() {
     JOIN pg_roles r ON r.oid = m.member
     JOIN pg_roles b ON b.oid = m.roleid
     WHERE r.rolcanlogin AND NOT r.rolsuper AND b.rolname IN (:'role_ro', :'role_rw', :'role_owner')
+      AND shobj_description(r.oid, 'pg_authid') IS DISTINCT FROM :'person_marker'
     ORDER BY r.rolname")
   if [[ -z $logins ]]; then
     log "unchanged: no logins of $DB_NAME"
