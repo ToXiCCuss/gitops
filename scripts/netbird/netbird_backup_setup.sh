@@ -8,6 +8,7 @@
 #   - installs the backup/restore/upgrade/rollback scripts to /usr/local/bin
 #     and removes the cron job of earlier versions (backups run by hand and
 #     before every upgrade)
+#   - removes the logrotate file of earlier versions
 #
 # Usage (run from the scripts/netbird directory):
 #   sudo ./netbird_backup_setup.sh [--dir /opt/netbird]
@@ -47,6 +48,7 @@ check_root() {
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="/etc/netbird-backup.cred"
 CRON_FILE="/etc/cron.d/netbird-backup"
+LOGROTATE_FILE="/etc/logrotate.d/netbird-backup"
 LOG_FILE="/var/log/netbird-backup.log"
 INSTALL_DIR="/usr/local/bin"
 
@@ -221,7 +223,7 @@ EOF
     chmod 600 "$CONFIG_FILE"
 }
 
-# ── 6. Scripts, cron cleanup, log rotation ────────────────────────────────────
+# ── 6. Scripts, cleanup of earlier versions ───────────────────────────────────
 install_scripts() {
     step "Installing scripts to $INSTALL_DIR"
 
@@ -245,17 +247,15 @@ remove_cron() {
     fi
 }
 
-setup_log_rotation() {
-    cat > /etc/logrotate.d/netbird-backup <<EOF
-$LOG_FILE {
-    weekly
-    rotate 8
-    compress
-    missingok
-    notifempty
-}
-EOF
-    success "Log rotation for $LOG_FILE"
+# Earlier versions rotated $LOG_FILE. NetBird takes any logrotate line containing "netbird" for a
+# rotation of its own logs and then stops rotating them. The backup log stays small without rotation.
+remove_log_rotation() {
+    if [[ -f "$LOGROTATE_FILE" ]]; then
+        rm -f "$LOGROTATE_FILE"
+        success "Removed $LOGROTATE_FILE (restart NetBird to resume its log rotation: systemctl restart netbird)"
+    else
+        info "Log rotation file: unchanged (not present)"
+    fi
 }
 
 # ── Main ──────────────────────────────────────────────────────────────────────
@@ -272,7 +272,7 @@ main() {
     write_config
     install_scripts
     remove_cron
-    setup_log_rotation
+    remove_log_rotation
 
     if $RUN_NOW; then
         step "Running first backup (NetBird will be stopped briefly)"

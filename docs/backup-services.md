@@ -141,7 +141,7 @@ The NetBird server (`docker01`, `/root/netbird`, `NETBIRD_DIR` in `/etc/netbird-
 | `netbird_restore.sh` | restore ([backups.md](backups.md#netbird)) |
 | `netbird_upgrade.sh` | pre-upgrade backup + local rollback point; takes **all** versions (also CrowdSec, Traefik, replaced one at a time with `--no-deps`) from `docker/netbird/docker-compose.yml` in `/root/gitops` (`GITOPS_DIR`); shows the diff and copies the file to `/root/netbird` only after the backup |
 | `netbird_rollback.sh` | back to the rollback point |
-| `netbird_backup_setup.sh` | installs the scripts to `/usr/local/bin`, writes `/etc/netbird-backup.cred`, removes the old cron job |
+| `netbird_backup_setup.sh` | installs the scripts to `/usr/local/bin`, writes `/etc/netbird-backup.cred`, removes the old cron job and logrotate file (it made NetBird stop rotating its own logs) |
 
 - A PostgreSQL/MySQL store would need a separate backup
 
