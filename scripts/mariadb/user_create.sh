@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Ensures a login <database_name>_<username> that has exactly one role of the database
-# (<db>_role_ro, _rw or _owner, created by db_create.sh).
+# (<db>_role_ro or _rw, created by db_create.sh). The only login with owner access is <db>_owner of db_create.sh.
 #
-# A login that loses the role owner must not be the DEFINER of views, routines, triggers or events: they run with
-# its privileges and would lose them, so the role change is refused until they have another DEFINER.
+# A login that still has the role owner from before loses it. It must not be the DEFINER of views, routines,
+# triggers or events: they run with its privileges and would lose them, so the change is refused until they have
+# another DEFINER.
 #
 # Idempotent: an existing user keeps its password and only gets the role it is missing. The password
 # of a newly created user goes to Vault (databases/mariadb/<db>_<username>) and is never printed
@@ -12,7 +13,7 @@
 # With only a <username> the database is left out: that is a personal login without access, which
 # person_grant.sh creates, so the call is forwarded there (person_grant.sh adds the databases later).
 #
-# Usage: user_create.sh [--dry-run] <database_name> <username> <role_type: ro|rw|owner>
+# Usage: user_create.sh [--dry-run] <database_name> <username> <role_type: ro|rw>
 #        user_create.sh [--dry-run] <username>
 #        --dry-run  only report what would be changed
 set -euo pipefail
@@ -34,7 +35,7 @@ ROLE_RW=""
 ROLE_OWNER=""
 
 usage() {
-  log "Usage: $0 [--dry-run] <database_name> <username> <role_type: ro|rw|owner> | <username>"
+  log "Usage: $0 [--dry-run] <database_name> <username> <role_type: ro|rw> | <username>"
   exit "$EXIT_USAGE"
 }
 
@@ -56,8 +57,7 @@ parse_arguments() {
   case ${POSITIONAL[2]} in
   ro) TARGET_ROLE=$ROLE_RO ;;
   rw) TARGET_ROLE=$ROLE_RW ;;
-  owner) TARGET_ROLE=$ROLE_OWNER ;;
-  *) die "invalid role type '${POSITIONAL[2]}', use 'ro', 'rw' or 'owner'" ;;
+  *) die "invalid role type '${POSITIONAL[2]}', use 'ro' or 'rw' (owner access is the login ${DB_NAME}_owner of db_create.sh)" ;;
   esac
 }
 
@@ -107,7 +107,7 @@ ensure_role_assignment() {
   if [[ $current == "$TARGET_ROLE" ]]; then
     log "unchanged: $FULL_USER has role $TARGET_ROLE"
   else
-    if [[ " $current " == *" $ROLE_OWNER "* && $TARGET_ROLE != "$ROLE_OWNER" ]]; then
+    if [[ " $current " == *" $ROLE_OWNER "* ]]; then
       require_no_definer_objects "$FULL_USER" "$USER_HOST" "taking the role $ROLE_OWNER away"
     fi
     for role in "${current_roles[@]}"; do

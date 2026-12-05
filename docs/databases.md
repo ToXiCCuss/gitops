@@ -31,7 +31,7 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 | Script | Purpose |
 |---|---|
 | `db_create.sh <name>` | database with roles `owner`/`rw`/`ro`, owner login |
-| `user_create.sh <db> <user> <role>` | application login `<db>_<user>` |
+| `user_create.sh <db> <user> <role>` | application login `<db>_<user>`; MariaDB: `ro`/`rw` only, owner access is `<db>_owner` |
 | `user_password.sh` | rotate password |
 | `schema_create.sh <db> <schema>` | PostgreSQL schema with the privileges of the three roles |
 | `list_user_roles.sh` | read only |
@@ -131,8 +131,8 @@ Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/
 
 - Role model: MariaDB has no owners of tables. `db_create.sh` grants the privileges of `<db>_role_ro`, `_rw` and `_owner` on `` `<db>`.* ``, so they cover every table, also those a login creates later; nothing to hand over as in [PostgreSQL](#role-model-postgresql)
 - `<db>_role_ro` has `SELECT` and `SHOW VIEW` only: `TRIGGER` would let a reader drop the triggers of the application (also the audit triggers) and `LOCK TABLES` block every write. `db_create.sh` revokes both from roles that still have them. Readers dump with `mariadb-dump --single-transaction` (without it the dump needs `LOCK TABLES`), the dump has no triggers; the `backup` login dumps everything
-- Views, routines, triggers and events run with the privileges of their `DEFINER`, the login that created them (`SQL SECURITY DEFINER`). In that context MariaDB does not enable the default role of the login (tested with 11.4): views and events of a login whose privileges come from `<db>_role_owner` fail ("definer/invoker of view lack rights", event "Access denied"), even for the login itself; procedures and triggers worked. Create views with `DEFINER = CURRENT_ROLE` (or `SQL SECURITY INVOKER`) and events with `DEFINER = CURRENT_ROLE`; the `DEFINER` is then `<db>_role_owner`, not the login
-- `user_delete.sh` refuses to drop a login that is the `DEFINER` of objects and `user_create.sh` refuses to take the role owner away from it, both list the objects: recreate them with another `DEFINER` or drop them first. Objects of `audit_setup.sh`/`audit_enable.sh` belong to `root@localhost`
+- Views, routines, triggers and events run with the privileges of their `DEFINER`, the login that created them (`SQL SECURITY DEFINER`). In that context MariaDB does not enable the default role of the login (tested with 11.4): views and events of a login whose privileges come from `<db>_role_owner` fail ("definer/invoker of view lack rights", event "Access denied"), even for the login itself; procedures and triggers worked. So `db_create.sh` grants `<db>_owner` the privileges of `<db>_role_owner` also directly (`ALL PRIVILEGES ON <db>.*`): its views and events work without `DEFINER = CURRENT_ROLE`, the application need not know it. It is the only login with owner access, `user_create.sh` makes `ro`/`rw` logins only (a login that still has the role owner loses it)
+- `user_delete.sh` refuses to drop a login that is the `DEFINER` of objects and `user_create.sh` refuses to take the role owner of an older application login away from it, both list the objects: recreate them with `DEFINER = CURRENT_ROLE` or another `DEFINER`, or drop them first. Objects of `audit_setup.sh`/`audit_enable.sh` belong to `root@localhost`
 - Audit log lives in the database (`db_delete.sh` takes it along), holds personal data in clear text; roles of `db_create.sh` can change it
 - Costs one extra INSERT (all columns as JSON) per audited write: enable only where history is needed
 - Partition `p_future` catches rows without a monthly partition; a stopped event scheduler only leaves partitions unmaintained

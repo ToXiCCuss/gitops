@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Ensures a MariaDB database (schema) with its three roles (<db>_role_ro, _rw, _owner) and the login <db>_owner.
+# <db>_owner has the privileges of <db>_role_owner also directly: views and events run with the privileges of their
+# DEFINER, and MariaDB does not enable the default role of the DEFINER there. So the views and events the login
+# creates work without DEFINER = CURRENT_ROLE (the application need not know it).
 #
 # Idempotent: a missing part is created, an existing part is left as it is, so a run that was aborted
 # can simply be started again. The password of a newly created <db>_owner goes to Vault
@@ -99,7 +102,7 @@ ensure_ro_only_reads() {
   fi
 }
 
-# The role assignment below can be repeated, so a failed run is finished by running the script again
+# The role assignment and the grant below can be repeated, so a failed run is finished by running the script again
 ensure_owner_user() {
   if query_exists "SELECT 1 FROM mysql.user WHERE User = '$DB_USER' AND Host = '$USER_HOST'"; then
     log "unchanged: user $DB_USER (password kept, user_password.sh sets a new one)"
@@ -115,6 +118,8 @@ ensure_owner_user() {
 GRANT '$ROLE_OWNER' TO '$DB_USER'@'$USER_HOST';
 SET DEFAULT ROLE '$ROLE_OWNER' FOR '$DB_USER'@'$USER_HOST';
 SQL
+  apply_sql applied "privileges of $DB_USER on $DB_NAME (also directly, for its views and events)" \
+    <<<"GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'$USER_HOST';"
 }
 
 main() {
