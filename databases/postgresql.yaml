@@ -15,8 +15,9 @@
 #                    deleted. A name must not be declared and removed at once. Entries may be deleted once they ran.
 #
 # The state of docker01 as exported on 2026-11-01, plus the database of the Developer Portal.
+removed:
+  databases: [edgerunner]
 databases:
-  edgerunner: {}
   er_launcher: {}
   er_launcher_dev: {}
   developer_portal:
