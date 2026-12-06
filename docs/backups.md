@@ -233,7 +233,7 @@ A server that was lost with the host (game files gone): deploy it with `deploy.s
 
 ### PostgreSQL and MariaDB
 
-Dumps are plain SQL, one file per database, repository `databases`: `postgresql/<database>.sql` and `postgresql/globals.sql` (roles without passwords, tablespaces), tag `postgresql`; `mariadb/<database>.sql`, tag `mariadb`. Passwords are in Vault, not in the dumps.
+Dumps are plain SQL, one file per database, repository `databases`: `postgresql/<database>.sql` and `postgresql/globals.sql` (roles without passwords, tablespaces; only a record, see below), tag `postgresql`; `mariadb/<database>.sql`, tag `mariadb`. Passwords are in Vault, not in the dumps.
 
 ```bash
 sudo scripts/docker/restore.sh --tag postgresql snapshots databases
@@ -241,10 +241,13 @@ sudo scripts/docker/restore.sh --tag postgresql restore databases
 sudo scripts/docker/restore.sh --tag postgresql restore databases <snapshot> --include /dump/postgresql/<database>.sql
 ```
 
-On a new server:
+On a new server the databases and logins come from Git, not from the backup:
 
-1. Ansible role `postgresql` (PostgreSQL 18 with `pg_cron`, `pg_partman`)
-2. Restore `globals.sql` for the roles (set passwords with `user_password.sh`, they live in Vault only), create the database with `db_create.sh <name>`, backup role with `backup_user_create.sh`
+1. Ansible ([ansible.md](ansible.md)): roles `postgresql` (PostgreSQL 18 with `pg_cron`, `pg_partman`), `postgres_exporter` (its login `prometheus`), `postgresql_apply`, `mariadb`
+2. Databases and logins:
+   - PostgreSQL: `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without (or wait for the timer `postgresql-apply`). It creates every database of `databases/postgresql.yaml` with its roles, logins and people. The passwords are new and go to Vault: deploy the Docker apps again (`deploy.sh`) and refresh the Argo CD apps that read them, so they get the new ones
+   - MariaDB: `db_create.sh <name>` per database, `user_create.sh` for the application logins
+   - Backup logins: `backup_user_create.sh` (both), password into `docker/restic-backup` ([backup-services.md](backup-services.md#setup))
 3. Load the dump (restore into a scratch database first; extensions `pg_cron`/`pg_partman` must exist; the shell reads the file because user `postgres` cannot enter `/root`):
 
 ```bash
@@ -253,7 +256,8 @@ mariadb <database> < <folder>/dump/mariadb/<database>.sql
 ```
 
 - `--single-transaction`: a failing statement leaves the database as it was, not half loaded
-- Then run `db_create.sh <database>` again (or wait for the timer): a dump from before the [role model](databases.md#role-model-postgresql) (2026-12) brings back objects of `<db>_owner` and its default privileges, the run hands them to `<db>_role_owner`
+- Then run `apply_declared.sh` again (or wait for the timer): a dump from before the [role model](databases.md#role-model-postgresql) (2026-12) brings back objects of `<db>_owner` and its default privileges, the run hands them to `<db>_role_owner`
+- `globals.sql` is not restored (the roles come from `databases/postgresql.yaml`, Ansible and `backup_user_create.sh`). It only records which roles existed at the backup: if a dump fails with `role ... does not exist`, look the role up there and declare it
 - Without the Docker host: same with `--from pcloud`, or `restic -r rclone:pCloud:/Backups/s3/databases/restic restore latest --tag postgresql --target <folder>` with the `databases` password
 
 ### Vault
