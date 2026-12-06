@@ -9,6 +9,9 @@
 #   CREATE/TEMPORARY of <db>_role_owner      ownerPrivileges of a database (an app that makes its own schemas, e.g.
 #                                            Backstage; granted and, when no longer declared, revoked). With create
 #                                            the new schemas of <db>_role_owner get USAGE for the ro and rw roles.
+#   schemas of a database                    schema_create (schemas: [<name>]; owned by <db>_role_owner, the three
+#                                            roles get their privileges on it. A schema that is no longer listed is
+#                                            kept with its data, there is no delete)
 #   application logins <db>_<name>           user_create
 #   personal logins and their access         person_grant
 #   access that is no longer declared        person_revoke (only if the file has the key "people": a personal
@@ -54,6 +57,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/user_delete.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/person_grant.sh"
 # shellcheck source=lib/person_revoke.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/person_revoke.sh"
+# shellcheck source=lib/schema_create.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/schema_create.sh"
 
 # --pull tries the git pull this often, with this pause in between (the unit allows 15 minutes)
 readonly PULL_ATTEMPTS=4
@@ -66,6 +71,8 @@ readonly RECORDS_FILTER='
   (.databases | to_entries[] | "database\t\(.key)\t-\t-"),
   (.databases | to_entries[] | .key as $database | (.value.ownerPrivileges // [])[]
     | "privilege\t\($database)\t\(. | ascii_upcase)\t-"),
+  (.databases | to_entries[] | .key as $database | ((.value // {}).schemas // [])[]
+    | "schema\t\($database)\t\(.)\t-"),
   (.databases | to_entries[] | .key as $database | (.value.logins // {}) | to_entries[]
     | "login\t\($database)\t\(.key)\t\(.value)"),
   ((.people // {}) | to_entries[] | .key as $person | (.value // {}) as $access
@@ -89,6 +96,7 @@ RESTART_ARGUMENTS=()
 METRICS_FILE=""
 HAS_PEOPLE_SECTION=false
 DECLARED_DATABASES=()
+DECLARED_SCHEMAS=()
 DECLARED_LOGINS=()
 DECLARED_PEOPLE=()
 REMOVED_DATABASES=()
@@ -180,6 +188,18 @@ register_privilege() {
   DECLARED_OWNER_PRIVILEGE_SET["$key"]=1
 }
 
+# register_schema <database> <schema>: checked here, so a wrong name stops the run before anything is changed. The
+# schema public is set up by db_create with the database
+register_schema() {
+  require_declared_database "the schema $2" "$1"
+  validate_name "schema name of $1" "$2" "$MAX_SCHEMA_NAME_LENGTH"
+  [[ $2 != pg_* && $2 != information_schema ]] || die "the schema $2 of $1 is reserved for PostgreSQL"
+  # audit_setup.sh makes them, closed for the roles of the database: schema_create would open them
+  [[ $2 != audit && $2 != partman ]] || die "the schema $2 of $1 belongs to audit_setup.sh, leave it out of 'schemas:'"
+  [[ $2 != public ]] || die "the schema public of $1 is set up with the database, leave it out of 'schemas:'"
+  DECLARED_SCHEMAS+=("$1 $2")
+}
+
 # register_login <database> <name> <role>
 register_login() {
   validate_name "login name" "$2" "$MAX_NAME_LENGTH"
@@ -241,11 +261,15 @@ load_declared_state() {
     and ((.logins // {}) | to_entries | all(.value == null or (.value | type == "array")))' <<<"$json" >/dev/null ||
     die "'removed:' in $DECLARED_FILE needs 'databases:' as a list and 'logins:' as a map of <database>: [<name>, ...]"
 
+  jq -e '.databases | to_entries | all(((.value // {}).schemas // []) | type == "array")' <<<"$json" >/dev/null ||
+    die "'schemas:' of a database in $DECLARED_FILE has to be a list of schema names"
+
   records=$(jq -r "$RECORDS_FILTER" <<<"$json")
   while IFS=$'\t' read -r kind first second third; do
     case $kind in
     database) register_database "$first" ;;
     privilege) register_privilege "$first" "$second" ;;
+    schema) register_schema "$first" "$second" ;;
     login) register_login "$first" "$second" "$third" ;;
     person) register_person "$first" "$second" "$third" ;;
     removed-login) register_removed_login "$first" "$second" ;;
@@ -334,6 +358,16 @@ ensure_owner_privileges() {
         ensure_owner_privilege "$database" "$privilege"
       done
       ensure_schema_usage "$database"
+    fi
+  done
+}
+
+ensure_schemas() {
+  local entry database schema
+  for entry in "${DECLARED_SCHEMAS[@]}"; do
+    read -r database schema <<<"$entry"
+    if database_ready "$database" "schema $schema of $database"; then
+      run_step schema_create "$database" "$schema"
     fi
   done
 }
@@ -530,6 +564,7 @@ main() {
 
   ensure_databases
   ensure_owner_privileges
+  ensure_schemas
   ensure_logins
   ensure_people
   if [[ $HAS_PEOPLE_SECTION == true ]]; then

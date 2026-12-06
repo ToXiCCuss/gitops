@@ -28,14 +28,14 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 
 ### Script overview
 
-PostgreSQL: databases, application logins and people are declared in `databases/postgresql.yaml` ([Declared access](#declared-access)). `db_create`, `user_create`, `person_grant`, `person_revoke`, `db_delete` and `user_delete` are a library in `scripts/postgresql/lib/` that only `apply_declared.sh` runs (sourced functions, no scripts of their own); the table below names them by their file. MariaDB has no declared file, there these are scripts in `scripts/mariadb/`.
+PostgreSQL: databases, application logins and people are declared in `databases/postgresql.yaml` ([Declared access](#declared-access)). `db_create`, `user_create`, `person_grant`, `person_revoke`, `db_delete`, `user_delete` and `schema_create` are a library in `scripts/postgresql/lib/` that only `apply_declared.sh` runs (sourced functions, no scripts of their own); the table below names them by their file. MariaDB has no declared file, there these are scripts in `scripts/mariadb/`.
 
 | Script | Purpose |
 |---|---|
 | `db_create.sh <name>` | database with roles `owner`/`rw`/`ro`, owner login |
 | `user_create.sh <db> <user> <role>` | application login `<db>_<user>`; MariaDB: `ro`/`rw` only, owner access is `<db>_owner` |
 | `user_password.sh` | rotate password |
-| `schema_create.sh <db> <schema>` | PostgreSQL schema with the privileges of the three roles |
+| `schema_create.sh <db> <schema>` | PostgreSQL: `schemas:` of the file (`lib/schema_create.sh`), a schema with the privileges of the three roles |
 | `list_user_roles.sh` | read only |
 | `db_delete.sh`, `user_delete.sh`, `cleanup_db_user.sh` | **delete for good, `--dry-run` first**; refuse system DBs and MariaDB `root`. PostgreSQL: through `removed:` of the file |
 
@@ -79,6 +79,7 @@ databases:
   forgejo: {}
   developer_portal:
     ownerPrivileges: [create, temporary]   # database privileges of <db>_role_owner beyond db_create.sh
+    schemas: [billing] # further schemas besides public, owned by <db>_role_owner
     logins:            # application logins <db>_<name>, role ro or rw (owner access: <db>_owner)
       reader: ro
 people:                # personal logins, ro or rw per database
@@ -92,6 +93,7 @@ people:                # personal logins, ro or rw per database
 | Apply | the timer applies it after a merge to `master` ([Automatic apply](#automatic-apply)); by hand `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without; each part reported as created/updated/unchanged |
 | Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay. `databases/postgresql.yaml` has the key: personal logins are made through the file only, one made by hand is dropped by the next run |
 | `ownerPrivileges` | `create` (schemas) and/or `temporary` on the database; unlisted privileges are revoked. With `create`, default privileges give `ro`/`rw` `USAGE` on schemas the owner creates later (existing schemas stay closed) |
+| `schemas` | further schemas besides `public` (refused: `public`, `pg_*`, `information_schema`, and `audit`/`partman` of `audit_setup.sh`, which stay closed for the roles): created owned by `<db>_role_owner`, the grants and default privileges of `ro`, `rw` and owner are applied on every run, also to an existing schema. One taken out of the list is kept with its data (there is no delete); drop it by hand as `postgres` if needed |
 | Deleting | only what the key `removed:` lists (below); undeclared databases/logins are only reported. `--prune` deletes undeclared databases (`db_delete.sh`), asks for each name and needs a terminal |
 | `removed:` | `databases: [shop]` and `logins: {forgejo: [app]}` (`<database>: [<name>]`) are deleted for good by the timer: databases with all data, roles and logins (`db_delete.sh`), logins with their password in Vault (`user_delete.sh`, objects go to `<db>_role_owner`). A name that is declared **and** removed stops the run before anything changes; `<db>_owner` is removed only with its database; `postgres` and the templates are refused. The entries are idempotent and can be deleted once the timer ran |
 | Backstage | reads the file to show databases and never writes to `master`; the templates "Request database access" and "Remove database access" open a pull request for an application login (`logins:`), a new database or a deletion (`removed:`), never for `people:`. Merge = live, as for every change of this file |
@@ -117,7 +119,7 @@ sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root
 | Alerts | `kubernetes/monitoring/kubectl/alert-rules.yaml` (`postgresql-apply`): `DatabasesApplyFailed` after 30 min, `DatabasesApplyStale`, `DatabasesApplyNeverReported` after 2 h, via Alertmanager to Discord |
 | First rollout | merge to `master`, `git pull` on the host, run the Ansible command; `--dry-run` of `apply_declared.sh` first must report only `unchanged` |
 | Manual run | still allowed (`apply_declared.sh --dry-run`, then without); without `--metrics-file` it does not touch the metrics |
-| Not covered | MariaDB (scripts only), schemas (`schema_create.sh`), audit setup, the `backup` login |
+| Not covered | MariaDB (scripts only), audit setup, the `backup` login |
 
 ## MariaDB
 
