@@ -579,7 +579,7 @@ Zum Vergleich: dieselben drei Pulse gemietet kosten 53,37 € je 30 Tage, in 5 J
 
 Zeichnung: `docs/diagrams/zielbild-vps.drawio`.
 
-Zeichnung mit `mgmt01`, ohne `db-prod` (Prod-Cluster aus drei Nodes, Infrastruktur auf `mgmt01`, `k8sdev01` nur noch Dev): `docs/diagrams/zielbild-vps-mgmt01.drawio`. Vorgabe: Prod-Nodes und `mgmt01` haben je mindestens 8 Kerne und 32 GB RAM, also Plan Forge (`mgmt01` auch wegen der Jenkins-Builds). Zusätzlich zum Bestand ≈ 1.320 € einmalig (4 × Forge, geschätzt je ≈ 330 €), +5,00 € je 30 Tage (ZapX Pass Pro, sechs Lifetime-VPS), 5 Jahre ≈ 1.625 €. Zum Vergleich die kleinere Auslegung (3 × Pulse, `mgmt01` als Core): ≈ 686 € einmalig, 5 Jahre ≈ 990 €. Gemessen sind auf `k8sdev01` 3,4 Kerne und 6,9 GiB zur Spitze für alles zusammen, die Vorgabe lässt also reichlich Reserve.
+Zeichnung mit `mgmt01`, ohne `db-prod` (Prod-Cluster aus drei Nodes, Infrastruktur auf `mgmt01`, `k8sdev01` nur noch Dev): `docs/diagrams/zielbild-vps-mgmt01.drawio`. Vorgabe: Alle vier neuen VPS (drei Prod-Nodes und `mgmt01`) haben mindestens die Ausstattung von `k8sdev01`, also Plan Colossus (16 vCPU, 64 GB, 640 GB NVMe). `mgmt01` trägt auch die Jenkins-Builds. Der Colossus-Preis ist im Shop bestätigt: 558,69 € einmalig inklusive 19 % MwSt. (netto 469,49 €), das sind 11 × 50,79 €. Zusätzlich zum Bestand 2.234,76 € einmalig (4 × 558,69 €), +5,00 € je 30 Tage (ZapX Pass Pro, sechs Lifetime-VPS), 5 Jahre ≈ 2.539 €. Zum Vergleich die kleinere Auslegung (3 × Pulse, `mgmt01` als Core, Preise geschätzt): ≈ 686 € einmalig, 5 Jahre ≈ 990 €. Gemessen sind auf `k8sdev01` 3,4 Kerne und 6,9 GiB zur Spitze für alles zusammen, die Nodes sind also reichlich bemessen, und Lifetime-VPS lassen sich nicht verkleinern. Im Warenkorb wird der ZapX Pass Plus mitbestellt (1. Monat gratis, danach 4,99 € je 30 Tage). Mit sechs Lifetime-VPS wird Pro nötig, vor der Bestellung klären, wie der Pass dann zu wechseln ist, damit er nicht doppelt läuft.
 
 ### 7.2 Dedicated-Variante
 
@@ -728,7 +728,7 @@ Editierbar mit draw.io, in `docs/diagrams/`. Sie werden von Hand gepflegt und fo
 | `kubernetes-cluster-network.drawio` | Cluster-Netz: Node-, Pod- und Service-Netz, Flannel, Ports, heute und Prod |
 | `kubernetes-egress.drawio` | Egress über Internet und NetBird |
 | `zielbild-vps.drawio` | Zielbild als VPS-Variante mit Kosten |
-| `zielbild-vps-mgmt01.drawio` | VPS-Variante mit `mgmt01` für die Infrastruktur, `k8sdev01` nur Dev, vier neue Forge (8 Kerne, 32 GB) |
+| `zielbild-vps-mgmt01.drawio` | VPS-Variante mit `mgmt01` für die Infrastruktur, `k8sdev01` nur Dev, vier neue Colossus (16 Kerne, 64 GB) |
 | `zielbild-dedicated.drawio` | Zielbild als Dedicated-Variante mit Kosten |
 | `zielbild-variante-c.drawio` | Variante C: ein Cluster aus drei Colossus plus virtualisierter Dedicated 9950X (Proxmox, VMs `db01` und `gs01`) mit Kosten |
 

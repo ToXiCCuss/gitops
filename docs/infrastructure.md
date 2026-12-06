@@ -268,11 +268,11 @@ Three variants, all draw.io, all with the existing Lifetime VPS `k8sdev01` (Colo
 
 | Variant | File | One-time | Ongoing (additional, per 30 days) |
 |---|---|---|---|
-| VPS | [zielbild-vps.drawio](diagrams/zielbild-vps.drawio): 3 Prod nodes (Pulse), optional `mgmt01` and `db-prod`; [zielbild-vps-mgmt01.drawio](diagrams/zielbild-vps-mgmt01.drawio): with `mgmt01` for the platform apps and `k8sdev01` as dev only; 4 new Forge (8 vCPU, 32 GB each), about 1,320 EUR (about 1,625 EUR over 5 years, estimated) | about 587 EUR, with options about 1,016 EUR (estimated) | +5.00 EUR (ZapX Pass Pro instead of Plus) |
+| VPS | [zielbild-vps.drawio](diagrams/zielbild-vps.drawio): 3 Prod nodes (Pulse), optional `mgmt01` and `db-prod`; [zielbild-vps-mgmt01.drawio](diagrams/zielbild-vps-mgmt01.drawio): with `mgmt01` for the platform apps and `k8sdev01` as dev only; 4 new Colossus (16 vCPU, 64 GB each), 2,234.76 EUR one-time (Colossus 558.69 EUR confirmed in the shop, incl. 19 % VAT), about 2,539 EUR over 5 years | about 587 EUR, with options about 1,016 EUR (estimated) | +5.00 EUR (ZapX Pass Pro instead of Plus) |
 | Dedicated | [zielbild-dedicated.drawio](diagrams/zielbild-dedicated.drawio): one Ryzen 9 9950X with Proxmox, VyOS, 3 Prod node VMs | from 3,227.88 EUR | +9.90 EUR (Dedicated slot) |
 | C | [zielbild-variante-c.drawio](diagrams/zielbild-variante-c.drawio): 2 new Colossus joined with `k8sdev01` into one 3-node k3s cluster, plus one Ryzen 9 9950X with Proxmox for databases (VM `db01`) and game servers (VM `gs01`); `docker01` stays | about 4,345 EUR (estimated) | +14.90 EUR (Dedicated slot, ZapX Pass Pro) |
 
 - Variant C is about 30 times oversized for the measured load, keeps `local-path` volumes (stateful apps stay on `k8sdev01`), shares dev and prod in one cluster, and needs the node address of `k8sdev01` changed and the databases moved off `docker01`. Proxmox on the Dedicated is new to operate (VM backups, NAT of the game ports with one public IP); whether ZAP supports a Proxmox install and extra IPs is not confirmed.
-- The Lifetime prices of the larger VPS plans are estimated as 11 times the monthly rent (only Spark is confirmed: 63.69 EUR). Check the shop.
+- Confirmed in the shop (incl. 19 % VAT): Spark 63.69 EUR, Colossus 558.69 EUR, both exactly 11 times the monthly rent. The other plans (Pulse, Core, Reactor, Forge) are estimated with the same factor. Check the shop.
 - Five years, additional to what exists: VPS about 892 EUR (1,321 EUR with options), Dedicated about 3,832 EUR, variant C about 5,254 EUR, Dedicated rented about 11,772 EUR.
 - [proxmox-zielbild.html](diagrams/proxmox-zielbild.html) is the older draft and differs.
