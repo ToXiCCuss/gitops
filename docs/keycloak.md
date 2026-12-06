@@ -12,7 +12,7 @@ Login for all apps. Runs on the **Docker host, not in the cluster**, on purpose:
 
 ## Setup
 
-1. On the Docker host: `scripts/postgresql/db_create.sh keycloak` (password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`)
+1. Database `keycloak` in `databases/postgresql.yaml` (declared already); the timer `postgresql-apply` creates it after the merge, the password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`
 2. Vault secret `docker/keycloak` (`vault kv put docker/keycloak ...`, names in `docker/keycloak/vault.env.example`): DB user and password (`vault kv get -field=password databases/postgresql/keycloak_owner`), password of the first admin (`openssl rand -base64 24`, keep in the password manager)
 3. `sudo scripts/docker/deploy.sh keycloak`
 4. NetBird dashboard: reverse proxy service `auth.proxy.rjst.de` to port `8180` of the Docker host, restricted to your peers (this keeps Keycloak internal; the published port `8180` itself is open like the other Docker ports)

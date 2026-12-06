@@ -4,7 +4,7 @@ Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak l
 
 | Step | Where |
 |---|---|
-| Database | declare in `databases/postgresql.yaml` (`apply_declared.sh`) or `db_create.sh <name>` on `docker01`; owner password lands in Vault `databases/...` |
+| Database | declare in `databases/postgresql.yaml`, the timer `postgresql-apply` creates it after the merge ([databases.md](databases.md#declared-access)); owner password lands in Vault `databases/...` |
 | Generated secrets | `scripts/vault/Generate-Secrets.ps1` and DB-copy block in [vault.md](vault.md#secrets) |
 | Keycloak client | `docker/keycloak-config/realms/rjst.yaml`, secret into Vault `docker/keycloak-config` **before the merge**, then `deploy.sh keycloak-config` ([keycloak.md](keycloak.md#realm-as-code)) |
 | NetBird | CNAME `<app>` in the zone ([netbird.md](netbird.md#configuration-for-kubernetes)) |
@@ -101,7 +101,7 @@ Backstage as our own build (repository `developer-portal` in RJST-DEVELOP), depl
 
 Before the first deploy:
 
-- **Database:** `developer_portal` is declared in `databases/postgresql.yaml` (`apply_declared.sh`, or `db_create.sh developer_portal`; underscores only), then `Generate-Secrets.ps1 -Mount argocd` creates `argocd/data/developer-portal` (`oidc.client_secret`, `backend.secret`), last block copies DB user and password. Backstage creates a database per plugin unless `backend.database.pluginDivisionMode` is `schema`: set it, else the login needs the right to create databases. The chart's PostgreSQL subchart stays off
+- **Database:** `developer_portal` is declared in `databases/postgresql.yaml` (created by the timer `postgresql-apply`; underscores only), then `Generate-Secrets.ps1 -Mount argocd` creates `argocd/data/developer-portal` (`oidc.client_secret`, `backend.secret`), last block copies DB user and password. Backstage creates a database per plugin unless `backend.database.pluginDivisionMode` is `schema`: set it, else the login needs the right to create databases. The chart's PostgreSQL subchart stays off
 - **Keycloak:** client `developer-portal` with roles `admin` and `user`; a user without one is refused: assign in the UI (**Users > Role mapping**) before the first login. Secret `DEVELOPER_PORTAL_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/developer-portal`) before the merge
 - **NetBird:** CNAME `developer-portal`
 - **Order:** Gateway and VirtualService exist after the merge; the app answers once Jenkins deployed the release.

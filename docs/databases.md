@@ -28,6 +28,8 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 
 ### Script overview
 
+PostgreSQL: databases, application logins and people are declared in `databases/postgresql.yaml`; the timer runs `db_create.sh`, `user_create.sh` and `person_grant.sh` from it ([Declared access](#declared-access)), do not run them directly. MariaDB has no declared file, there these scripts are the way.
+
 | Script | Purpose |
 |---|---|
 | `db_create.sh <name>` | database with roles `owner`/`rw`/`ro`, owner login |
