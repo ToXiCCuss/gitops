@@ -14,34 +14,32 @@
 # new role goes to Vault (databases/postgresql/<username>) and is never printed; "reset" sets a new one.
 # Vault is written first, so an unreachable Vault stops the script before anything is changed.
 #
-# Usage: backup_user_create.sh [--dry-run] [username] [reset]     (default username: backup)
+# The name is always backup: db_create.sh grants CONNECT on new databases to it, and the script must not give
+# pg_read_all_data to another role (an application login would read every database).
+#
+# Usage: backup_user_create.sh [--dry-run] [reset]
 #        --dry-run  only report what would be changed
 set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 
-readonly DEFAULT_USER_NAME="backup"
-readonly MAX_NAME_LENGTH=63
+readonly USER_NAME="backup"
 
 RESET=false
-USER_NAME="$DEFAULT_USER_NAME"
 
 usage() {
-  log "Usage: $0 [--dry-run] [username] [reset]"
+  log "Usage: $0 [--dry-run] [reset]"
   exit "$EXIT_USAGE"
 }
 
 parse_arguments() {
   parse_options "$@"
-  ((${#POSITIONAL[@]} <= 2)) || usage
-
-  USER_NAME=${POSITIONAL[0]:-$DEFAULT_USER_NAME}
-  if ((${#POSITIONAL[@]} == 2)); then
-    [[ ${POSITIONAL[1]} == reset ]] || usage
+  ((${#POSITIONAL[@]} <= 1)) || usage
+  if ((${#POSITIONAL[@]} == 1)); then
+    [[ ${POSITIONAL[0]} == reset ]] || usage
     RESET=true
   fi
-  validate_name "username" "$USER_NAME" "$MAX_NAME_LENGTH"
 }
 
 # The name reaches the SQL as a psql variable (:"x" is an identifier, :'x' a literal), never by string concatenation

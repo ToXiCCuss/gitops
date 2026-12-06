@@ -82,8 +82,9 @@ db_delete() (
 
   ensure_database_absent() {
     if [[ -n $(query_value "SELECT 1 FROM pg_database WHERE datname = :'db_name'") ]]; then
-      apply_sql postgres terminated "sessions on $DB_NAME" <<<"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'db_name' AND pid <> pg_backend_pid();" >/dev/null
-      apply_sql postgres dropped "database $DB_NAME" <<<'DROP DATABASE :"db_name";'
+      # FORCE ends the sessions in the same statement: a pool that connects again between a separate
+      # pg_terminate_backend and the drop would make it fail with "is being accessed by other users"
+      apply_sql postgres dropped "database $DB_NAME (its sessions ended)" <<<'DROP DATABASE :"db_name" WITH (FORCE);'
     else
       log "unchanged: database $DB_NAME does not exist"
     fi

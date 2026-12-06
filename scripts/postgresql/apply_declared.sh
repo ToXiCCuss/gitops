@@ -83,6 +83,7 @@ readonly RECORDS_FILTER='
   ((.removed.databases // [])[] | "removed-database\t\(.)\t-\t-")
 '
 readonly OWNER_LOGIN_NAME="owner"
+readonly SYSTEM_DATABASE_PATTERN='^(postgres|template0|template1)$'
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly SCRIPT_DIR
@@ -106,6 +107,8 @@ declare -A DECLARED_OWNER_PRIVILEGE_SET=()
 declare -A DECLARED_LOGIN_ROLE=()
 declare -A DECLARED_PERSON_SET=()
 declare -A DECLARED_PERSON_ACCESS=()
+# The role names the file leads to, with what each one is; the roles that exist without the file are taken from the start
+declare -A CLAIMED_NAMES=([postgres]="the superuser postgres" [backup]="the backup login of backup_user_create.sh")
 
 usage() {
   log "Usage: $0 [--dry-run] [--prune] [--file <path>] [--pull] [--metrics-file <path>]"
@@ -167,8 +170,29 @@ run_step() {
   "$step" "$@" </dev/null
 }
 
+# claim_name <role name> <what it is>: every role the file leads to (the roles and the owner login of each database,
+# the application logins, the people and the removed logins) needs a name of its own. Two databases can lead to the
+# same one (the login b_c of a and the login c of a_b are both a_b_c, the owner login of x_role is the role
+# x_role_owner of x), and the scripts would give that one role the access of both
+claim_name() {
+  [[ -z ${CLAIMED_NAMES[$1]+claimed} ]] ||
+    die "the name $1 would be $2 and ${CLAIMED_NAMES[$1]}, keep only one of them or choose other names"
+  CLAIMED_NAMES["$1"]=$2
+}
+
+# require_unreserved_name <description> <name>: PostgreSQL refuses role names that start with pg_
+require_unreserved_name() {
+  [[ $2 != pg_* ]] || die "the $1 $2 starts with pg_, PostgreSQL keeps these names for its own roles"
+}
+
 register_database() {
   validate_name "database name" "$1" "$MAX_NAME_LENGTH"
+  [[ ! $1 =~ $SYSTEM_DATABASE_PATTERN ]] || die "$1 is a system database of PostgreSQL, it cannot be declared"
+  require_unreserved_name "database name" "$1"
+  claim_name "${1}_role_ro" "the role ro of the database $1"
+  claim_name "${1}_role_rw" "the role rw of the database $1"
+  claim_name "${1}_role_owner" "the role owner of the database $1"
+  claim_name "${1}_owner" "the owner login of the database $1"
   DECLARED_DATABASES+=("$1")
   DECLARED_DATABASE_SET["$1"]=1
 }
@@ -206,23 +230,13 @@ require_login_name_length() {
     die "the login name $1 has ${#1} characters, PostgreSQL allows $MAX_LOGIN_NAME_LENGTH: shorten the database or login name"
 }
 
-# require_distinct_people: a person must not have the name of an application login (declared or removed),
-# person_grant and user_create would otherwise work on the same role
-require_distinct_people() {
-  local entry database name
-  for entry in "${DECLARED_LOGINS[@]}" "${REMOVED_LOGINS[@]}"; do
-    read -r database name _ <<<"$entry"
-    [[ -z ${DECLARED_PERSON_SET[${database}_$name]+declared} ]] ||
-      die "${database}_$name is declared as a person under 'people:' and as the login $name of $database (logins: or removed:), keep only one of them"
-  done
-}
-
 # register_login <database> <name> <role>
 register_login() {
   validate_name "login name" "$2" "$MAX_NAME_LENGTH"
   require_login_name_length "${1}_$2"
   require_free_login_name "${1}_$2"
   require_declared_database "the login $2" "$1"
+  claim_name "${1}_$2" "the login $2 of the database $1"
   case $3 in
   ro | rw) ;;
   *) die "invalid role '$3' of the login $2 in $1, use ro or rw (owner access is the login ${1}_owner)" ;;
@@ -234,7 +248,12 @@ register_login() {
 # register_person <person> <database or -> <role or ->
 register_person() {
   validate_name "person name" "$1" "$MAX_NAME_LENGTH"
+  require_unreserved_name "person name" "$1"
   require_free_login_name "$1"
+  # One record per database of the person, the name is claimed once
+  if [[ -z ${DECLARED_PERSON_SET[$1]+declared} ]]; then
+    claim_name "$1" "the person $1"
+  fi
   DECLARED_PERSON_SET["$1"]=1
   DECLARED_PEOPLE+=("$1 $2 $3")
   if [[ $2 != - ]]; then
@@ -250,6 +269,7 @@ register_person() {
 # register_removed_database <database>: a database cannot be declared and removed at the same time
 register_removed_database() {
   validate_name "removed database name" "$1" "$MAX_NAME_LENGTH"
+  [[ ! $1 =~ $SYSTEM_DATABASE_PATTERN ]] || die "$1 is a system database of PostgreSQL, it cannot be removed"
   [[ -z ${DECLARED_DATABASE_SET[$1]+declared} ]] ||
     die "the database $1 is declared under 'databases:' and listed under 'removed:', keep only one of them"
   REMOVED_DATABASES+=("$1")
@@ -263,6 +283,7 @@ register_removed_login() {
     die "the login ${1}_$OWNER_LOGIN_NAME belongs to the database $1 and is removed with it (removed: databases)"
   [[ -z ${DECLARED_LOGIN_ROLE[${1}_$2]+declared} ]] ||
     die "the login ${1}_$2 is declared under 'logins:' and listed under 'removed:', keep only one of them"
+  claim_name "${1}_$2" "the removed login $2 of the database $1"
   REMOVED_LOGINS+=("$1 $2")
 }
 
@@ -296,7 +317,6 @@ load_declared_state() {
     removed-database) register_removed_database "$first" ;;
     esac
   done <<<"$records"
-  require_distinct_people
 }
 
 # In a dry run a database that does not exist yet cannot be inspected, so what depends on it is only announced

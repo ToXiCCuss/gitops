@@ -44,7 +44,9 @@ PostgreSQL: databases, application logins and people are declared in `databases/
 - `user_delete.sh` also cleans up when the login is already gone; it refuses `<db>_owner` (goes with `db_delete.sh`) and personal logins (`person_revoke.sh`)
 - `db_create.sh` and `user_create.sh` refuse a name that belongs to a personal login, so a person never gets owner or application access. `db_create.sh` (PostgreSQL) gives an existing `<db>_owner` the membership in `<db>_role_owner` it is missing
 - A login name (application login `<db>_<user>` or person) must not end with `_owner`, `_role_ro`, `_role_rw`, `_role_owner` or `_role_person`: it would be taken for the owner login of a database or one of its roles (`user_create.sh`, `person_grant.sh`, `apply_declared.sh` refuse it before any change). `user_delete.sh` refuses the backup login `backup`
-- The full login name `<db>_<user>` has at most 63 characters in PostgreSQL (longer role names would be cut without an error) and 80 in MariaDB; `apply_declared.sh` and `user_create.sh` refuse a longer one before any change. A person under `people:` must not have the full name of an application login (declared or under `removed:`), `apply_declared.sh` stops before any change
+- The full login name `<db>_<user>` has at most 63 characters in PostgreSQL (longer role names would be cut without an error) and 80 in MariaDB; `apply_declared.sh` and `user_create.sh` refuse a longer one before any change
+- PostgreSQL: every role the file leads to needs a name of its own: the roles and the owner login of each database, the application logins, the people, the removed logins, and `postgres` and `backup`. Two databases can lead to the same name (login `b_c` of `a` and login `c` of `a_b` are both `a_b_c`; the owner login of a database `x_role` is the role `x_role_owner` of `x`), `apply_declared.sh` stops before any change. It also refuses the databases `postgres`, `template0`, `template1` and database or person names starting with `pg_`
+- Deleting does not race with a pool that connects again: `db_delete` uses `DROP DATABASE … WITH (FORCE)`, `user_delete` and `person_revoke` set the login `NOLOGIN` before they terminate its sessions; `user_delete` hands over the objects with a `lock_timeout` of 5 s (a lock of the running app fails the run, the next one tries again)
 
 ### Role model (PostgreSQL)
 
@@ -156,7 +158,7 @@ Audit log as for MariaDB. Role `postgresql` preloads `pg_cron` (`shared_preload_
 | `audit_enable.sh [--dry-run] <db> <table> ...` | triggers write old/new row as JSON. Tables: `name` (schema `public`) or `schema.name`. Re-run after a primary key change |
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers |
 | `audit_list.sh <db>` | audited tables, retention, `pg_cron` job, partitions with size and rows |
-| `backup_user_create.sh [user] [reset]` | login `backup` with `pg_read_all_data` + `CONNECT` on all databases; password to Vault `databases/postgresql/backup` |
+| `backup_user_create.sh [reset]` | login `backup` (fixed name, `db_create.sh` grants it `CONNECT` on new databases) with `pg_read_all_data` + `CONNECT` on all databases; password to Vault `databases/postgresql/backup` |
 
 - Application roles of `db_create.sh` cannot read or change `audit.audit_log`; the trigger function runs as its owner. `postgres` and the backup role can read it
 - The `pg_cron` job lives in the `pg_cron` database (`cron.database_name`, default `postgres`). After a restore from dump run `audit_setup.sh` again; `db_delete.sh` removes the job. Without `pg_cron` the default partition keeps logging, only maintenance stops

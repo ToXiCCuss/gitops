@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ensures the login <database_name>_<username> does not exist: its sessions are terminated, its objects
+# Ensures the login <database_name>_<username> does not exist: it can no longer log in, its sessions are terminated, its objects
 # in the database go to <db>_role_owner, its privileges are removed and the login is dropped.
 #
 # Idempotent: a missing login is reported as unchanged. The password in Vault (databases/postgresql/<login>) is
@@ -37,7 +37,8 @@ user_delete() (
   # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
   psql_admin() {
     sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
-      -v db_name="$DB_NAME" -v full_user="$FULL_USER" -v role_owner="$ROLE_OWNER" -v person_marker="$PERSON_MARKER" "$@"
+      -v db_name="$DB_NAME" -v full_user="$FULL_USER" -v role_owner="$ROLE_OWNER" -v person_marker="$PERSON_MARKER" \
+      -v lock_timeout="$OWNER_ROLE_LOCK_TIMEOUT" "$@"
   }
 
   # query_exists <sql>: true if the query returns a row
@@ -58,11 +59,16 @@ user_delete() (
 
   # The default privileges that user_create.sh sets FOR ROLE the login are objects that depend on it, so they
   # have to go before DROP ROLE. Its tables are handed to the owner role first, nothing is dropped with them.
+  # A lock of a running application fails the run after the lock_timeout of postgresql-owner-role.sh instead of
+  # holding it until the unit stops it; the next run tries again.
   release_objects_of_user() {
     if query_exists "SELECT 1 FROM pg_database WHERE datname = :'db_name'"; then
       apply_sql "$DB_NAME" updated "objects and privileges of $FULL_USER in $DB_NAME" <<'SQL'
+BEGIN;
+SET LOCAL lock_timeout = :'lock_timeout';
 REASSIGN OWNED BY :"full_user" TO :"role_owner";
 DROP OWNED BY :"full_user";
+COMMIT;
 SQL
     fi
   }
@@ -77,6 +83,8 @@ SQL
 
   ensure_user_absent() {
     if query_exists "SELECT 1 FROM pg_roles WHERE rolname = :'full_user'"; then
+      # NOLOGIN first, so a pool of the application cannot connect again after its sessions were terminated
+      apply_sql postgres updated "$FULL_USER can no longer log in" <<<'ALTER ROLE :"full_user" NOLOGIN;'
       apply_sql postgres terminated "sessions of $FULL_USER" >/dev/null <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = :'full_user' AND pid <> pg_backend_pid();
 SQL

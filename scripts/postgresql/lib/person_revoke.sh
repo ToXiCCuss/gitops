@@ -2,7 +2,8 @@
 # Takes access away from a personal login created by person_grant.sh.
 #
 # With a database the login leaves <db>_role_ro, _rw and _owner and keeps its access to all other databases.
-# Without a database the login does not exist afterwards: its sessions are terminated and it is dropped.
+# Without a database the login does not exist afterwards: it can no longer log in, its sessions are terminated and
+# it is dropped.
 # A login owns nothing (it is only a member of the roles), so nothing has to be handed over before the drop.
 #
 # Idempotent: a missing login or missing access is reported as unchanged. The password in Vault
@@ -108,6 +109,8 @@ SQL
     ensure_vault_entry_absent "postgresql/$LOGIN"
 
     if login_exists; then
+      # NOLOGIN first, so no new session starts after the old ones were terminated
+      apply_sql updated "$LOGIN can no longer log in" <<<'ALTER ROLE :"login" NOLOGIN;'
       apply_sql terminated "sessions of $LOGIN" >/dev/null <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = :'login' AND pid <> pg_backend_pid();
 SQL
