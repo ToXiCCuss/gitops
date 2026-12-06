@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# Makes the MariaDB of this host match databases/mariadb.yaml: git pull --ff-only, then apply_declared.sh
+# (never --prune: it asks at a terminal; the timer only deletes what removed: lists). A failed run shows up in the metrics (gitops_databases_*)
+# and in the alerts.
+[Unit]
+Description=Apply the declared MariaDB access from the gitops repository
+Wants=network-online.target
+After=network-online.target mariadb.service gitops-deploy.service
+# Without the AppRole of Vault no new password can be stored, so nothing is created (docs/databases.md: Passwords in Vault)
+ConditionPathExists=/etc/gitops/databases_role_id
+ConditionPathExists=/etc/gitops/databases_secret_id
+
+[Service]
+Type=oneshot
+ExecStart={{ mariadb_apply_repository_dir }}/scripts/mariadb/apply_declared.sh --pull --metrics-file {{ mariadb_apply_metrics_dir }}/mariadb-apply.prom
+TimeoutStartSec=15min

@@ -18,7 +18,7 @@ Deployment-Wege:
 | Kubernetes (`kubernetes/`) | Merge auf `master`, Argo CD synct sofort (`automated`, `prune`, `selfHeal`) | `git revert` |
 | Docker (`docker/`) | `gitops-deploy.timer` 08/11/14/17/20:00 (NetBird-Projekt und `pokelit-bot` von Hand) | `git revert` |
 | Hosts (`ansible/`) | von Hand: `--check --diff`, dann Apply | `git revert` + erneut ausführen |
-| PostgreSQL-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30 (ohne `--prune`, inkl. `removed:`) | `git revert` |
+| Datenbank-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30, `mariadb-apply.timer` 08/11/14/17/20:45 (ohne `--prune`, inkl. `removed:`) | `git revert` |
 | Eigene Spring-Apps, Developer Portal | Jenkins, `helm upgrade` (nicht aus diesem Repo) | Jenkins |
 | Versionen | Renovate-PRs, einige Docker-Digests automerge | `git revert` |
 
@@ -131,7 +131,7 @@ Inventory: nur `localhost` (Playbook läuft lokal auf dem jeweiligen Host); welc
 | `node_exporter` | ✓ | ✓ (+ PVC-Usage) |
 | `docker`, `gitops_deploy` | ✓ | |
 | `gameserver_access` (SFTP), `gameserver_backup` (02:30 UTC) | ✓ | |
-| `mariadb`, `mariadb_exporter` | ✓ | |
+| `mariadb`, `mariadb_apply`, `mariadb_exporter` | ✓ | |
 | `postgresql` (18), `postgresql_apply`, `postgres_exporter` | ✓ | |
 | `k3s` | | ✓ |
 
@@ -142,7 +142,7 @@ Der NetBird-Join (Setup-Key) ist ein manueller Schritt; Ansible enthält keine S
 PostgreSQL 18, deklariert in `databases/postgresql.yaml` (Export vom 2026-11-01 + Developer Portal):
 `er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `fw_chaos`, `fw_chaos_dev`, `harbor`, `keycloak`. Personen-Logins: noch keine (`people:` nicht gesetzt).
 
-MariaDB läuft ebenfalls auf `docker01` (Event-Scheduler an, Audit-Log per Skript); Zugriffe werden von Hand über `scripts/mariadb/` verwaltet.
+MariaDB läuft ebenfalls auf `docker01` (Event-Scheduler an, Audit-Log per Skript), deklariert in `databases/mariadb.yaml`. Noch nicht vom Server exportiert: die Datei deklariert keine Datenbank und hat kein `people:`, der Timer meldet nur (`sudo scripts/mariadb/export_declared.sh` erzeugt sie).
 
 ## Backups
 

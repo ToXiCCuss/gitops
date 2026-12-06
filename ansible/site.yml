@@ -26,6 +26,7 @@
         - gameserver_backup
         - mariadb
         - mariadb_exporter
+        - mariadb_apply
         - postgresql
         - postgresql_apply
         - postgres_exporter
@@ -95,6 +96,14 @@
   become: true
   roles:
     - mariadb_exporter
+
+# After MariaDB and the node_exporter: it needs the database server and the textfile collector directory
+- name: Apply the declared MariaDB access regularly
+  hosts: has_mariadb_apply
+  become: true
+  roles:
+    - role: mariadb_apply
+      tags: mariadb_apply
 
 - name: Install PostgreSQL
   hosts: has_postgresql

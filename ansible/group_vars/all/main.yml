@@ -9,6 +9,11 @@ mariadb_hosts:
 mariadb_exporter_hosts:
    - docker01
 
+# Applies databases/mariadb.yaml regularly (systemd timer). Needs MariaDB on the same host and the AppRole of the
+# database scripts in Vault, so only hosts from mariadb_hosts
+mariadb_apply_hosts:
+   - docker01
+
 postgresql_hosts:
    - docker01
 

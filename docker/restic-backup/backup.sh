@@ -24,7 +24,7 @@ RETRY_LOCK=15m
 
 # Scratch folder of the dumps (a bind mount of the compose file), emptied after every backup
 DUMP_DIR=/dump
-# Databases that are no data of the application: MariaDB internals (users are created by scripts/mariadb)
+# Databases that are no data of the application: MariaDB internals (users come from databases/mariadb.yaml)
 MARIADB_SKIPPED_DATABASES="information_schema performance_schema mysql sys"
 
 # Mount of the textfile collector directory of the node_exporter, see docker-compose.yml

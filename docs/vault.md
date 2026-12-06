@@ -173,7 +173,7 @@ read -rsp 'Hetzner Cloud API token (DNS read/write): ' token; echo; kv_set -moun
 read -rsp 'NetBird Management API token: ' token; echo; kv_set -mount=argocd netbird api_key="$token"
 ```
 
-Database logins come from `databases/postgresql.yaml` (the timer `postgresql-apply` runs `db_create.sh`, which stores the owner's password in `databases/...`; MariaDB: the scripts in `scripts/mariadb/`), so the database must be created first:
+Database logins come from `databases/postgresql.yaml` and `databases/mariadb.yaml` (the timers `postgresql-apply` and `mariadb-apply` run `db_create`, which stores the owner's password in `databases/...`), so the database must be created first:
 
 ```bash
 kv_set -mount=argocd forgejo database.username=forgejo_owner "database.password=$(vault kv get -mount=databases -field=password postgresql/forgejo_owner)"

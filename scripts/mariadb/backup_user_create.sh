@@ -4,10 +4,10 @@
 # The user may read everything a dump needs and write nothing: SELECT, SHOW VIEW, TRIGGER, EVENT and LOCK TABLES
 # on every database except the system databases, and SELECT on mysql.proc for the routines. MariaDB cannot take a
 # database out of a grant on *.*, so the grants are per database: this script gives them on the existing ones,
-# db_create.sh on new ones, db_delete.sh takes them away. The system database mysql stays closed, so the login
+# db_create (apply_declared.sh) on new ones, db_delete takes them away. The system database mysql stays closed, so the login
 # cannot read the password hashes of the other logins. A grant on *.* from before is revoked.
-# Do not give it to the application users of user_create.sh, they would be able to read
-# every database.
+# The name is always backup: db_create grants the new databases to it, and the script must not give the grants to
+# another login (an application login would read every database, an existing admin login would lose its grants on *.*).
 #
 # The login is allowed from any host ('%'). Who can reach the database port is decided by the
 # firewall (the rule for port 3306 only lets the Docker networks in, like the one for PostgreSQL),
@@ -17,42 +17,36 @@
 # new user goes to Vault (databases/mariadb/<username>) and is never printed; "reset" sets a new one.
 # Vault is written first, so an unreachable Vault stops the script before anything is changed.
 #
-# Usage: backup_user_create.sh [--dry-run] [username] [reset]     (default username: backup)
+# Usage: backup_user_create.sh [--dry-run] [reset]
 #        --dry-run  only report what would be changed
 set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 
-readonly DEFAULT_USER_NAME="backup"
-# the 80 characters of a MariaDB user name
-readonly MAX_NAME_LENGTH=80
+readonly USER_NAME="backup"
 readonly USER_HOST="%"
 # db_create.sh grants the same privileges on a new database
 readonly BACKUP_PRIVILEGES="SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES"
 readonly SYSTEM_DATABASES="'information_schema', 'mysql', 'performance_schema', 'sys'"
 
 RESET=false
-USER_NAME="$DEFAULT_USER_NAME"
 
 usage() {
-  log "Usage: $0 [--dry-run] [username] [reset]"
+  log "Usage: $0 [--dry-run] [reset]"
   exit "$EXIT_USAGE"
 }
 
 parse_arguments() {
   parse_options "$@"
-  ((${#POSITIONAL[@]} <= 2)) || usage
-
-  USER_NAME=${POSITIONAL[0]:-$DEFAULT_USER_NAME}
-  if ((${#POSITIONAL[@]} == 2)); then
-    [[ ${POSITIONAL[1]} == reset ]] || usage
+  ((${#POSITIONAL[@]} <= 1)) || usage
+  if ((${#POSITIONAL[@]} == 1)); then
+    [[ ${POSITIONAL[0]} == reset ]] || usage
     RESET=true
   fi
-  validate_name "username" "$USER_NAME" "$MAX_NAME_LENGTH"
 }
 
-# The name is validated against NAME_PATTERN, so it can be put into the SQL directly
+# The name is the constant backup, so it can be put into the SQL directly
 mariadb_admin() {
   sudo mariadb --batch --skip-column-names "$@"
 }

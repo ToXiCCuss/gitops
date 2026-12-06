@@ -1,0 +1,13 @@
+---
+# Checkout of this repository on the host. The timer runs apply_declared.sh from here, after a git pull.
+mariadb_apply_repository_dir: /root/gitops
+
+# When the runs start (systemd calendar event, local time of the host): every 3 hours from 08:45 to 20:45, a quarter
+# of an hour after postgresql-apply.timer (and 45 minutes after gitops-deploy.timer), so that they never pull the same
+# checkout at the same moment. There is no run at night. The DatabasesApplyStale alert
+# (kubernetes/monitoring/kubectl/alert-rules.yaml) knows this window, change both together.
+mariadb_apply_calendar: "*-*-* 08,11,14,17,20:45:00"
+
+# Textfile collector directory of the node_exporter (the same as node_exporter_textfile_dir in the
+# node_exporter role). apply_declared.sh leaves the result of every run there, Prometheus alerts on it.
+mariadb_apply_metrics_dir: /var/lib/prometheus/node-exporter

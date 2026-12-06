@@ -41,6 +41,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/declared-apply.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/declared-apply.sh"
 # shellcheck source=../lib/postgresql-owner-role.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-owner-role.sh"
 # shellcheck source=lib/common.sh
@@ -60,9 +62,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/person_revoke.sh"
 # shellcheck source=lib/schema_create.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/schema_create.sh"
 
-# --pull tries the git pull this often, with this pause in between (the unit allows 15 minutes)
-readonly PULL_ATTEMPTS=4
-readonly PULL_RETRY_SECONDS=30
 readonly ACCESS_ROLE_PATTERN='^(.+)_role_(ro|rw)$'
 readonly LOGIN_ROLE_PATTERN='^(.+)_role_(ro|rw|owner)$'
 # One line per declared item: kind, then up to three fields, "-" for an empty one
@@ -85,16 +84,12 @@ readonly RECORDS_FILTER='
 readonly OWNER_LOGIN_NAME="owner"
 readonly SYSTEM_DATABASE_PATTERN='^(postgres|template0|template1)$'
 
+readonly DBMS="postgresql"
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly SCRIPT_DIR
 readonly REPOSITORY_DIR="$SCRIPT_DIR/../.."
 
 DECLARED_FILE="$REPOSITORY_DIR/databases/postgresql.yaml"
-PRUNE=false
-PULL=false
-# The arguments without --pull, for the new start after the pull
-RESTART_ARGUMENTS=()
-METRICS_FILE=""
 HAS_PEOPLE_SECTION=false
 DECLARED_DATABASES=()
 DECLARED_SCHEMAS=()
@@ -108,43 +103,12 @@ declare -A DECLARED_LOGIN_ROLE=()
 declare -A DECLARED_PERSON_SET=()
 declare -A DECLARED_PERSON_ACCESS=()
 # The role names the file leads to, with what each one is; the roles that exist without the file are taken from the start
-declare -A CLAIMED_NAMES=([postgres]="the superuser postgres" [backup]="the backup login of backup_user_create.sh")
+declare -A CLAIMED_NAMES=([postgres]="the superuser postgres" [backup]="the backup login of backup_user_create.sh"
+  [prometheus]="the login of postgres_exporter")
 
 usage() {
   log "Usage: $0 [--dry-run] [--prune] [--file <path>] [--pull] [--metrics-file <path>]"
   exit "$EXIT_USAGE"
-}
-
-parse_arguments() {
-  local remaining=()
-  while (($# > 0)); do
-    case $1 in
-    --prune) PRUNE=true ;;
-    --pull) PULL=true ;;
-    --file)
-      (($# >= 2)) || usage
-      DECLARED_FILE=$2
-      RESTART_ARGUMENTS+=("$1" "$2")
-      shift
-      ;;
-    --metrics-file)
-      (($# >= 2)) || usage
-      METRICS_FILE=$2
-      RESTART_ARGUMENTS+=("$1" "$2")
-      shift
-      ;;
-    *) remaining+=("$1") ;;
-    esac
-    if [[ $1 == --prune ]]; then
-      RESTART_ARGUMENTS+=("$1")
-    fi
-    shift
-  done
-  parse_options "${remaining[@]}"
-  ((${#POSITIONAL[@]} == 0)) || usage
-  if [[ $DRY_RUN == true ]]; then
-    RESTART_ARGUMENTS+=(--dry-run)
-  fi
 }
 
 # The values reach the SQL as psql variables (:'x' is a literal), never by string concatenation
@@ -159,15 +123,6 @@ query_lines() {
 
 database_exists() {
   [[ -n "$(psql_admin --no-align --tuples-only -v database="$1" <<<"SELECT 1 FROM pg_database WHERE datname = :'database'")" ]]
-}
-
-# run_step <function of lib/> <argument>...: the function sees DRY_RUN of this run. Its stdin is closed because the
-# callers read their lists from stdin, a step that read it would eat the rest of the list. Call it as a plain command,
-# never in if, while, && or ||: there bash ignores set -e also inside the function, and a failed step would go on.
-run_step() {
-  local step=$1
-  shift
-  "$step" "$@" </dev/null
 }
 
 # claim_name <role name> <what it is>: every role the file leads to (the roles and the owner login of each database,
@@ -508,17 +463,6 @@ report_undeclared_logins() {
   done <<<"$logins"
 }
 
-# A deletion needs a person at a terminal, so no timer or pipe can ever prune a database. The answer is read from
-# /dev/tty because stdin of the loop that calls this holds the list of databases.
-confirm_deletion() {
-  local answer=""
-  if [[ $DRY_RUN == false ]]; then
-    read -r -p "Delete the database $1 and all its data for good? Type its name to confirm: " answer </dev/tty ||
-      die "--prune asks for a confirmation and needs a terminal"
-    [[ $answer == "$1" ]] || die "not confirmed, the database $1 is kept"
-  fi
-}
-
 handle_undeclared_database() {
   if [[ $PRUNE == true ]]; then
     confirm_deletion "$1"
@@ -538,68 +482,11 @@ report_undeclared_databases() {
   done <<<"$databases"
 }
 
-# The checkout of the host is brought up to date before the file is read, so a merge to master reaches the server.
-# A short outage of DNS or GitHub is repeated, so it does not end in a failed run (and an alert) until the next hour.
-pull_repository() {
-  local attempt=1 is_pulled=false
-  while [[ $is_pulled == false && $attempt -le $PULL_ATTEMPTS ]]; do
-    if git -C "$REPOSITORY_DIR" pull --ff-only >&2; then
-      is_pulled=true
-    else
-      log "git pull failed (attempt $attempt of $PULL_ATTEMPTS)"
-      if ((attempt < PULL_ATTEMPTS)); then
-        sleep "$PULL_RETRY_SECONDS"
-      fi
-      attempt=$((attempt + 1))
-    fi
-  done
-  [[ $is_pulled == true ]] ||
-    die "git pull failed $PULL_ATTEMPTS times (network, local changes or a diverged branch?), nothing is applied"
-}
-
-# The time of the last successful run from the previous metrics file, 0 if there is none
-previous_success_time() {
-  local previous
-  previous=$(sed -n 's/^gitops_databases_last_success_timestamp_seconds //p' "$METRICS_FILE" 2>/dev/null | head -n 1) || true
-  echo "${previous:-0}"
-}
-
-# render_metrics <exit status of the run>: the result in the format of the textfile collector. A failed run keeps the
-# time of the last success, Prometheus alerts when it gets too old
-render_metrics() {
-  local now last_success apply_success=0 revision
-  now=$(date +%s)
-  last_success=$(previous_success_time)
-  if (($1 == 0)); then
-    apply_success=1
-    last_success=$now
-  fi
-  revision=$(git -C "$REPOSITORY_DIR" rev-parse --short HEAD 2>/dev/null) || revision="unknown"
-  printf 'gitops_databases_apply_success %s\ngitops_databases_last_run_timestamp_seconds %s\n' "$apply_success" "$now"
-  printf 'gitops_databases_last_success_timestamp_seconds %s\ngitops_databases_revision_info{revision="%s"} 1\n' "$last_success" "$revision"
-}
-
-# Runs when the script ends, whatever the reason. Written to a temporary file and moved, so the node_exporter never
-# reads a half written file.
-write_metrics() {
-  local exit_status=$?
-  if ! render_metrics "$exit_status" >"$METRICS_FILE.tmp" || ! mv "$METRICS_FILE.tmp" "$METRICS_FILE"; then
-    log "Writing the metrics to $METRICS_FILE failed"
-  fi
-}
-
 main() {
-  handle_help_request "$@"
-  parse_arguments "$@"
-  if [[ -n $METRICS_FILE && $DRY_RUN == false ]]; then
-    trap write_metrics EXIT
-  fi
+  start_apply "$@"
   require_commands sudo psql yq jq
   if [[ $PULL == true ]]; then
-    pull_repository
-    # The functions of lib/ were sourced before the pull: start again, so the pulled file meets the pulled code
-    log "pulled, starting again with the pulled version"
-    exec "$SCRIPT_DIR/apply_declared.sh" "${RESTART_ARGUMENTS[@]}"
+    pull_and_start_again
   fi
   load_declared_state
 

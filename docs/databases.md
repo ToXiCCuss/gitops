@@ -4,7 +4,7 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 
 ## Script rules
 
-- Databases and logins are only created through GitOps (PostgreSQL: `databases/postgresql.yaml`, MariaDB: these scripts), never by hand with `CREATE DATABASE` or `CREATE USER`: only then do the roles, the passwords in Vault and the access of the backup login get set up
+- Databases and logins are only created through GitOps (`databases/postgresql.yaml`, `databases/mariadb.yaml`), never by hand with `CREATE DATABASE` or `CREATE USER`: only then do the roles, the passwords in Vault and the access of the backup login get set up
 - Idempotent: second run reports `unchanged`; aborted runs are finished by running again
 - Everything that changes something has `--dry-run` (read-only `list_user_roles.sh`, `audit_list.sh` have none)
 - Errors stop the script; no password is ever printed
@@ -28,7 +28,7 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 
 ### Script overview
 
-PostgreSQL: databases, application logins and people are declared in `databases/postgresql.yaml` ([Declared access](#declared-access)). `db_create`, `user_create`, `person_grant`, `person_revoke`, `db_delete`, `user_delete` and `schema_create` are a library in `scripts/postgresql/lib/` that only `apply_declared.sh` runs (sourced functions, no scripts of their own); the table below names them by their file. MariaDB has no declared file, there these are scripts in `scripts/mariadb/`.
+Databases, application logins and people are declared in `databases/postgresql.yaml` and `databases/mariadb.yaml` ([Declared access](#declared-access)). `db_create`, `user_create`, `person_grant`, `person_revoke`, `db_delete`, `user_delete` (and for PostgreSQL `schema_create`) are a library in `scripts/<dbms>/lib/` that only `apply_declared.sh` runs (sourced functions, no scripts of their own); the table below names them by their file. Both `apply_declared.sh` share `scripts/lib/declared-apply.sh` (options, pull, metrics).
 
 | Script | Purpose |
 |---|---|
@@ -37,16 +37,16 @@ PostgreSQL: databases, application logins and people are declared in `databases/
 | `user_password.sh` | rotate password |
 | `schema_create.sh <db> <schema>` | PostgreSQL: `schemas:` of the file (`lib/schema_create.sh`), a schema with the privileges of the three roles |
 | `list_user_roles.sh` | read only |
-| `db_delete.sh`, `user_delete.sh`, `cleanup_db_user.sh` | **delete for good, `--dry-run` first**; refuse system DBs and MariaDB `root`. PostgreSQL: through `removed:` of the file |
+| `db_delete.sh`, `user_delete.sh` | **delete for good**, only through `removed:` of the file (refuses system databases) |
 
 - `db_delete.sh` finds logins by membership in the database's three roles, not by name (`shop` does not take `shop_dev`'s logins); personal logins stay, they only lose the access to the deleted database (they may have others)
 - Vault entry is deleted (all versions) **before** the login is dropped; if Vault refuses, the script stops with the login intact and can be repeated
 - `user_delete.sh` also cleans up when the login is already gone; it refuses `<db>_owner` (goes with `db_delete.sh`) and personal logins (`person_revoke.sh`)
 - `db_create.sh` and `user_create.sh` refuse a name that belongs to a personal login, so a person never gets owner or application access. `db_create.sh` (PostgreSQL) gives an existing `<db>_owner` the membership in `<db>_role_owner` it is missing
-- A login name (application login `<db>_<user>` or person) must not end with `_owner`, `_role_ro`, `_role_rw`, `_role_owner` or `_role_person`: it would be taken for the owner login of a database or one of its roles (`user_create.sh`, `person_grant.sh`, `apply_declared.sh` refuse it before any change). `user_delete.sh` refuses the backup login `backup`
+- A login name (application login `<db>_<user>` or person) must not end with `_owner`, `_role_ro`, `_role_rw`, `_role_owner` or `_role_person`: it would be taken for the owner login of a database or one of its roles (`user_create.sh`, `person_grant.sh`, `apply_declared.sh` refuse it before any change)
 - The full login name `<db>_<user>` has at most 63 characters in PostgreSQL (longer role names would be cut without an error) and 80 in MariaDB; `apply_declared.sh` and `user_create.sh` refuse a longer one before any change
-- PostgreSQL: every role the file leads to needs a name of its own: the roles and the owner login of each database, the application logins, the people, the removed logins, and `postgres` and `backup`. Two databases can lead to the same name (login `b_c` of `a` and login `c` of `a_b` are both `a_b_c`; the owner login of a database `x_role` is the role `x_role_owner` of `x`), `apply_declared.sh` stops before any change. It also refuses the databases `postgres`, `template0`, `template1` and database or person names starting with `pg_`
-- Deleting does not race with a pool that connects again: `db_delete` uses `DROP DATABASE … WITH (FORCE)`, `user_delete` and `person_revoke` set the login `NOLOGIN` before they terminate its sessions; `user_delete` hands over the objects with a `lock_timeout` of 5 s (a lock of the running app fails the run, the next one tries again)
+- Every role and login the file leads to needs a name of its own: the roles and the owner login of each database, the application logins, the people (MariaDB: with their role `<name>_role_person`), the removed logins, and the logins that exist without the file (PostgreSQL `postgres`, `backup`, `prometheus`; MariaDB `root`, `mysql`, `backup`, `prometheus`). Two databases can lead to the same name (login `b_c` of `a` and login `c` of `a_b` are both `a_b_c`; the owner login of a database `x_role` is the role `x_role_owner` of `x`), `apply_declared.sh` stops before any change. It also refuses the system databases (PostgreSQL `postgres`, `template0`, `template1` and names starting with `pg_`, also for people; MariaDB `mysql`, `sys`, `information_schema`, `performance_schema`)
+- Deleting does not race with a pool that connects again: `db_delete` uses `DROP DATABASE … WITH (FORCE)`, `user_delete` and `person_revoke` set the login `NOLOGIN` before they terminate its sessions; `user_delete` hands over the objects with a `lock_timeout` of 5 s (a lock of the running app fails the run, the next one tries again). MariaDB: `user_delete`, `person_revoke` and `db_delete` lock the logins (`ACCOUNT LOCK`) and kill their sessions before the drop (`DROP USER` alone leaves them open with all their privileges, a pool keeps them for hours); `db_delete` also kills every session in the database and waits at most 5 s for a lock (`lock_wait_timeout`)
 
 ### Role model (PostgreSQL)
 
@@ -65,18 +65,20 @@ Privileges belong to the three roles of a database, never to a login; a login on
 
 ### Personal logins
 
-PostgreSQL: people are declared in `databases/postgresql.yaml` (`people:`); `apply_declared.sh` runs `person_grant`/`person_revoke` of `scripts/postgresql/lib/` and drops logins made by hand. MariaDB: `person_grant.sh <username> <database> <ro|rw>` / `person_revoke.sh <username> [<database>]` (`--dry-run`). The behavior is the same:
+People are declared under `people:` of `databases/<dbms>.yaml`; `apply_declared.sh` runs `person_grant`/`person_revoke` of `scripts/<dbms>/lib/` and drops logins made by hand. The behavior is the same in both:
 
-- One login per person for all databases (no db prefix); run once per database (`ro` in `shop`, `rw` in `billing`)
-- Without database: creates the login without access; a later run with a database adds it
+- One login per person for all databases (no db prefix), `ro` or `rw` per database (`ro` in `shop`, `rw` in `billing`)
+- Without database (`anna: {}`): the login without access
 - Changing the role type moves the login; `owner` is not possible (that is `<db>_owner`)
 - Password goes to Vault (`databases/<dbms>/<username>`)
 - Only touches logins it created (marker: role comment; MariaDB: role `<username>_role_person` as default role, since MariaDB enables one default role per connection)
-- `person_revoke.sh <username>`: terminate sessions, delete Vault entry, drop login. Open MariaDB connections stay until they end
+- A person taken out of `people:`: the login can no longer log in (PostgreSQL `NOLOGIN`, MariaDB `ACCOUNT LOCK`), its sessions end, the Vault entry is deleted and the login dropped
 
 ## Declared access
 
 `databases/postgresql.yaml` declares databases, application logins and personal logins of `docker01`. `scripts/postgresql/apply_declared.sh` makes the server match it (via the scripts above). Needs `yq` and `jq` (installed by role `base`).
+
+`databases/mariadb.yaml` does the same for MariaDB with `scripts/mariadb/apply_declared.sh`: the same keys (`databases:` with `logins:`, `people:`, `removed:`) without `ownerPrivileges` and `schemas` (a MariaDB database is its own schema). `databases: {}` is allowed, then the run only reports. The first file comes from `sudo scripts/mariadb/export_declared.sh` on `docker01` (comments for databases without the roles of `db_create` and for logins not named `<db>_<name>`); until it is committed the file declares nothing and has no `people:`.
 
 ```yaml
 databases:
@@ -93,8 +95,8 @@ people:                # personal logins, ro or rw per database
 
 | Topic | Behavior |
 |---|---|
-| First time | `sudo scripts/postgresql/export_declared.sh > databases/postgresql.yaml` prints the real state (read only); databases without the `db_create.sh` roles get a comment, check before applying; `schemas:` lists only schemas of `schema_create` (default privileges `IN SCHEMA`), a schema the application made (`ownerPrivileges: [create]`) or one of another owner only gets a comment; commit the file. Also a check: the export of a server that matches the file has the same content |
-| Apply | the timer applies it after a merge to `master` ([Automatic apply](#automatic-apply)); by hand `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without; each part reported as created/updated/unchanged |
+| First time | `sudo scripts/<dbms>/export_declared.sh > databases/<dbms>.yaml` prints the real state (read only); databases without the `db_create.sh` roles get a comment, check before applying; `schemas:` lists only schemas of `schema_create` (default privileges `IN SCHEMA`), a schema the application made (`ownerPrivileges: [create]`) or one of another owner only gets a comment; commit the file. Also a check: the export of a server that matches the file has the same content |
+| Apply | the timer applies it after a merge to `master` ([Automatic apply](#automatic-apply)); by hand `sudo scripts/<dbms>/apply_declared.sh --dry-run`, then without; each part reported as created/updated/unchanged |
 | Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay. `databases/postgresql.yaml` has the key: personal logins are made through the file only, one made by hand is dropped by the next run |
 | `ownerPrivileges` | `create` (schemas) and/or `temporary` on the database; unlisted privileges are revoked. With `create`, default privileges give `ro`/`rw` `USAGE` on schemas the owner creates later (existing schemas stay closed) |
 | `schemas` | further schemas besides `public` (refused: `public`, `pg_*`, `information_schema`, and `audit`/`partman` of `audit_setup.sh`, which stay closed for the roles): created owned by `<db>_role_owner`, the grants and default privileges of `ro`, `rw` and owner are applied on every run, also to an existing schema. One taken out of the list is kept with its data (there is no delete); drop it by hand as `postgres` if needed |
@@ -104,7 +106,7 @@ people:                # personal logins, ro or rw per database
 
 ### Automatic apply
 
-Timer `postgresql-apply.timer` (role `postgresql_apply`, `docker01`) runs `apply_declared.sh --pull --metrics-file ...` in `/root/gitops` every 3 hours 08:30-20:30 (`postgresql_apply_calendar`), half an hour after `gitops-deploy.timer`. A merge to `master` that changes `databases/postgresql.yaml` is live on the server within 3 hours, **including every revoke** (`ownerPrivileges`, `people:`) **and every deletion** that `removed:` lists. **Rollback = `git revert` on `master`** (deleted data is only in the backup). A failed `git pull` (e.g. DNS) is tried 4 times, 30 seconds apart, before the run counts as failed. After the pull the script starts again, so the pulled file is applied with the pulled `apply_declared.sh` and `lib/`.
+Timer `postgresql-apply.timer` (role `postgresql_apply`, `docker01`) runs `apply_declared.sh --pull --metrics-file ...` in `/root/gitops` every 3 hours 08:30-20:30 (`postgresql_apply_calendar`), half an hour after `gitops-deploy.timer`; `mariadb-apply.timer` (role `mariadb_apply`) does the same for `databases/mariadb.yaml` at 08:45-20:45 (`mariadb_apply_calendar`), so the two never pull the checkout at the same moment. A merge to `master` that changes `databases/<dbms>.yaml` is live on the server within 3 hours, **including every revoke** (`ownerPrivileges`, `people:`) **and every deletion** that `removed:` lists. **Rollback = `git revert` on `master`** (deleted data is only in the backup). A failed `git pull` (e.g. DNS) is tried 4 times, 30 seconds apart, before the run counts as failed. After the pull the script starts again, so the pulled file is applied with the pulled `apply_declared.sh` and `lib/`.
 
 ```bash
 sudo ansible-playbook -i inventory.ini site.yml --tags postgresql_apply --check --diff   # in /root/gitops/ansible
@@ -112,6 +114,7 @@ sudo ansible-playbook -i inventory.ini site.yml --tags postgresql_apply
 systemctl list-timers postgresql-apply.timer
 journalctl -u postgresql-apply -n 100
 sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root/gitops by hand
+# MariaDB the same with --tags mariadb_apply, mariadb-apply.timer, journalctl -u mariadb-apply
 ```
 
 | Topic | Detail |
@@ -119,11 +122,11 @@ sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root
 | Never automatic | `--prune`: undeclared databases are only deleted by hand at a terminal. Undeclared databases and logins are only reported in the journal; only `removed:` deletes |
 | Preconditions | AppRole files `/etc/gitops/databases_role_id`, `databases_secret_id`; without them the run is skipped |
 | Pull fails | local changes or a commit not on `master` stop the run |
-| Metrics | `/var/lib/prometheus/node-exporter/postgresql-apply.prom`: `gitops_databases_apply_success`, `gitops_databases_last_run_timestamp_seconds`, `gitops_databases_last_success_timestamp_seconds`, `gitops_databases_revision_info{revision}` |
-| Alerts | `kubernetes/monitoring/kubectl/alert-rules.yaml` (`postgresql-apply`): `DatabasesApplyFailed` after 30 min, `DatabasesApplyStale`, `DatabasesApplyNeverReported` after 2 h, via Alertmanager to Discord |
-| First rollout | merge to `master`, `git pull` on the host, run the Ansible command; `--dry-run` of `apply_declared.sh` first must report only `unchanged` |
+| Metrics | `/var/lib/prometheus/node-exporter/postgresql-apply.prom` and `mariadb-apply.prom`: `gitops_databases_apply_success`, `gitops_databases_last_run_timestamp_seconds`, `gitops_databases_last_success_timestamp_seconds`, `gitops_databases_revision_info{revision}`, each with the label `dbms` (`postgresql`, `mariadb`; the same metric from two files without it is an error of the collector) |
+| Alerts | `kubernetes/monitoring/kubectl/alert-rules.yaml` (`databases-apply`, per `dbms`): `DatabasesApplyFailed` after 30 min, `DatabasesApplyStale`, `DatabasesApplyNeverReported` after 2 h, via Alertmanager to Discord |
+| First rollout | merge to `master`, `git pull` on the host, run the Ansible command; `--dry-run` of `apply_declared.sh` first must report only `unchanged`. MariaDB: after the merge `sudo scripts/mariadb/export_declared.sh` on the host, commit its output as `databases/mariadb.yaml` (check the comments), then `--tags mariadb_apply`; until the Ansible run `DatabasesApplyNeverReported` fires for `mariadb` |
 | Manual run | still allowed (`apply_declared.sh --dry-run`, then without); without `--metrics-file` it does not touch the metrics |
-| Not covered | MariaDB (scripts only), audit setup, the `backup` login |
+| Not covered | audit setup, the `backup` login (`backup_user_create.sh`) |
 
 ## MariaDB
 
@@ -135,7 +138,7 @@ Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/
 | `audit_enable.sh [--dry-run] <db> <table> ...` | triggers log old/new values of INSERT/UPDATE/DELETE; re-run after a column change. Record id = primary key (`-` joined), `NULL` without. No-op UPDATEs not logged |
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers; logged rows stay until retention drops them |
 | `audit_list.sh <db>` | audited tables, retention, partitions with row counts |
-| `backup_user_create.sh [user] [reset]` | read-only backup login (`backup`, host `%`): `SELECT`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `LOCK TABLES` per database (not on `*.*`: that would open `mysql` with the password hashes) and `SELECT` on `mysql.proc` for the routines; `db_create.sh` grants a new database, `db_delete.sh` revokes; a grant on `*.*` from before is revoked; password to Vault `databases/mariadb/backup` |
+| `backup_user_create.sh [reset]` | read-only backup login (always `backup`, host `%`): `SELECT`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `LOCK TABLES` per database (not on `*.*`: that would open `mysql` with the password hashes) and `SELECT` on `mysql.proc` for the routines; `db_create.sh` grants a new database, `db_delete.sh` revokes; a grant on `*.*` from before is revoked; password to Vault `databases/mariadb/backup` |
 
 - Role model: MariaDB has no owners of tables. `db_create.sh` grants the privileges of `<db>_role_ro`, `_rw` and `_owner` on `` `<db>`.* ``, so they cover every table, also those a login creates later; nothing to hand over as in [PostgreSQL](#role-model-postgresql)
 - `<db>_role_ro` has `SELECT` and `SHOW VIEW` only: `TRIGGER` would let a reader drop the triggers of the application (also the audit triggers) and `LOCK TABLES` block every write. `db_create.sh` revokes both from roles that still have them. Readers dump with `mariadb-dump --single-transaction` (without it the dump needs `LOCK TABLES`), the dump has no triggers; the `backup` login dumps everything

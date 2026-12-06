@@ -712,7 +712,7 @@ data:
         {
           "id": 19,
           "type": "stat",
-          "title": "Databases apply: last success (every 3 h 08:30-20:30, alert after 6 h by day)",
+          "title": "Databases apply: last success (every 3 h, PostgreSQL 08:30-20:30, MariaDB 08:45-20:45, alert after 6 h by day)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -730,7 +730,7 @@ data:
                 "uid": "prometheus"
               },
               "expr": "time() - gitops_databases_last_success_timestamp_seconds",
-              "legendFormat": "",
+              "legendFormat": "{{dbms}}",
               "instant": true,
               "range": false,
               "format": "time_series",
@@ -793,7 +793,7 @@ data:
                 "uid": "prometheus"
               },
               "expr": "gitops_databases_revision_info",
-              "legendFormat": "{{revision}}",
+              "legendFormat": "{{dbms}}: {{revision}}",
               "instant": true,
               "range": false,
               "format": "time_series",

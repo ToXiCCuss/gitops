@@ -243,10 +243,10 @@ sudo scripts/docker/restore.sh --tag postgresql restore databases <snapshot> --i
 
 On a new server the databases and logins come from Git, not from the backup:
 
-1. Ansible ([ansible.md](ansible.md)): roles `postgresql` (PostgreSQL 18 with `pg_cron`, `pg_partman`), `postgres_exporter` (its login `prometheus`), `postgresql_apply`, `mariadb`
+1. Ansible ([ansible.md](ansible.md)): roles `postgresql` (PostgreSQL 18 with `pg_cron`, `pg_partman`), `postgres_exporter` (its login `prometheus`), `postgresql_apply`, `mariadb`, `mariadb_apply`
 2. Databases and logins:
    - PostgreSQL: `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without (or wait for the timer `postgresql-apply`). It creates every database of `databases/postgresql.yaml` with its roles, logins and people. The passwords are new and go to Vault: deploy the Docker apps again (`deploy.sh`) and refresh the Argo CD apps that read them, so they get the new ones
-   - MariaDB: `db_create.sh <name>` per database, `user_create.sh` for the application logins
+   - MariaDB: the same with `sudo scripts/mariadb/apply_declared.sh` and `databases/mariadb.yaml` (or the timer `mariadb-apply`)
    - Backup logins: `backup_user_create.sh` (both), password into `docker/restic-backup` ([backup-services.md](backup-services.md#setup))
 3. Load the dump (restore into a scratch database first; extensions `pg_cron`/`pg_partman` must exist; the shell reads the file because user `postgres` cannot enter `/root`):
 

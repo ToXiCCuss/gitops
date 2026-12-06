@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 # Makes the PostgreSQL of this host match databases/postgresql.yaml: git pull --ff-only, then apply_declared.sh
-# (never --prune: databases are only deleted by hand). A failed run shows up in the metrics (gitops_databases_*)
+# (never --prune: it asks at a terminal; the timer only deletes what removed: lists). A failed run shows up in the metrics (gitops_databases_*)
 # and in the alerts.
 [Unit]
 Description=Apply the declared PostgreSQL access from the gitops repository

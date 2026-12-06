@@ -212,47 +212,51 @@ spec:
           annotations:
             summary: "The gitops-deploy timer on docker01 never reported a successful run"
 ---
-# apply_declared.sh --metrics-file (started by the postgresql-apply timer on docker01, Ansible role postgresql_apply)
-# leaves the result of every run in the textfile collector of the node_exporter. databases/postgresql.yaml reaches
-# the server within 3 hours of a merge to master, so a run that stays failed or a timer that does not run means the
-# access on docker01 differs from Git.
+# apply_declared.sh --metrics-file (started by the timers postgresql-apply and mariadb-apply on docker01, Ansible roles
+# postgresql_apply and mariadb_apply) leaves the result of every run in the textfile collector of the node_exporter,
+# with the label dbms (postgresql or mariadb). databases/<dbms>.yaml reaches the server within 3 hours of a merge to
+# master, so a run that stays failed or a timer that does not run means the access on docker01 differs from Git.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: postgresql-apply
+  name: databases-apply
   namespace: prometheus
   annotations:
     argocd.argoproj.io/sync-wave: "4"
 spec:
   groups:
-    - name: postgresql-apply
+    - name: databases-apply
       rules:
-        # also covers a failed git pull and a declared file that cannot be applied (journalctl -u postgresql-apply)
+        # also covers a failed git pull and a declared file that cannot be applied (journalctl -u <dbms>-apply)
         - alert: DatabasesApplyFailed
           expr: gitops_databases_apply_success == 0
           for: 30m
           labels:
             severity: critical
           annotations:
-            summary: "databases/postgresql.yaml cannot be applied on {{ $labels.instance }} (journalctl -u postgresql-apply)"
+            summary: "databases/{{ $labels.dbms }}.yaml cannot be applied on {{ $labels.instance }} (journalctl -u {{ $labels.dbms }}-apply)"
         # also fires when the timer is stopped or the AppRole files of Vault are missing (the unit is then skipped).
-        # The timer runs every 3 hours from 08:30 to 20:30 local time (postgresql_apply_calendar), so the rule only looks
-        # at 08:00-18:00 UTC and allows one missed run.
+        # The timers run every 3 hours from 08:30 (PostgreSQL) and 08:45 (MariaDB) to 20:45 local time
+        # (postgresql_apply_calendar, mariadb_apply_calendar), so the rule only looks at 08:00-18:00 UTC and allows
+        # one missed run.
         - alert: DatabasesApplyStale
           expr: time() - gitops_databases_last_success_timestamp_seconds > 21600 and on() (hour() >= 8 and hour() < 18)
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "The last successful apply of the declared PostgreSQL access on {{ $labels.instance }} is more than six hours ago"
-        # for: 2h so that the alert does not fire between the merge of the rule and the Ansible run on the host
+            summary: "The last successful apply of databases/{{ $labels.dbms }}.yaml on {{ $labels.instance }} is more than six hours ago"
+        # absent() of a series with dbms="..." carries that label. for: 2h so that the alert does not fire between the
+        # merge of the rule and the Ansible run on the host (mariadb-apply) or the first run of the new script
         - alert: DatabasesApplyNeverReported
-          expr: absent(gitops_databases_last_success_timestamp_seconds)
+          expr: >-
+            absent(gitops_databases_last_success_timestamp_seconds{dbms="postgresql"})
+            or absent(gitops_databases_last_success_timestamp_seconds{dbms="mariadb"})
           for: 2h
           labels:
             severity: warning
           annotations:
-            summary: "The postgresql-apply timer on docker01 never reported a successful run"
+            summary: "The {{ $labels.dbms }}-apply timer on docker01 never reported a successful run"
 ---
 # State of the Argo CD Applications (metrics from the PodMonitor in argocd-metrics.yaml, dashboard "Argo CD").
 # Every Application syncs automatically with selfHeal, so one that stays out of sync means its sync fails or it
