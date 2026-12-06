@@ -9,6 +9,9 @@
 # (databases/postgresql/<db>_owner) and is never printed; an existing user keeps its password
 # (user_password.sh sets a new one).
 #
+# Run by apply_declared.sh (timer postgresql-apply) from databases/postgresql.yaml: change the file, do not call
+# this script directly (databases and logins are only made through GitOps).
+#
 # Usage: db_create.sh [--dry-run] <database_name>
 #        --dry-run  only report what would be changed
 set -euo pipefail

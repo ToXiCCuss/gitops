@@ -7,11 +7,10 @@
 # it is missing. The password of a newly created user goes to Vault
 # (databases/postgresql/<db>_<username>) and is never printed (user_password.sh sets a new one).
 #
-# With only a <username> the database is left out: that is a personal login without access, which
-# person_grant.sh creates, so the call is forwarded there (person_grant.sh adds the databases later).
+# Run by apply_declared.sh (timer postgresql-apply) from databases/postgresql.yaml: change the file, do not call
+# this script directly (databases and logins are only made through GitOps).
 #
 # Usage: user_create.sh [--dry-run] <database_name> <username> <role_type: ro|rw>
-#        user_create.sh [--dry-run] <username>
 #        --dry-run  only report what would be changed
 set -euo pipefail
 
@@ -31,15 +30,12 @@ ROLE_RW=""
 ROLE_OWNER=""
 
 usage() {
-  log "Usage: $0 [--dry-run] <database_name> <username> <role_type: ro|rw> | <username>"
+  log "Usage: $0 [--dry-run] <database_name> <username> <role_type: ro|rw>"
   exit "$EXIT_USAGE"
 }
 
 parse_arguments() {
   parse_options "$@"
-  if ((${#POSITIONAL[@]} == 1)); then
-    exec "$(dirname "${BASH_SOURCE[0]}")/person_grant.sh" "$@"
-  fi
   ((${#POSITIONAL[@]} == 3)) || usage
 
   DB_NAME=${POSITIONAL[0]}
@@ -82,9 +78,9 @@ apply_sql() {
 
 require_database_and_role() {
   [[ -n "$(query_value "SELECT 1 FROM pg_database WHERE datname = :'db_name'")" ]] ||
-    die "database $DB_NAME does not exist (db_create.sh creates it)"
+    die "database $DB_NAME does not exist (declare it in databases/postgresql.yaml)"
   [[ -n "$(query_value "SELECT 1 FROM pg_roles WHERE rolname = :'target_role'")" ]] ||
-    die "role $TARGET_ROLE does not exist (db_create.sh creates it)"
+    die "role $TARGET_ROLE does not exist (declare it in databases/postgresql.yaml)"
   [[ -z "$(query_value "SELECT 1 FROM pg_roles WHERE rolname = :'full_user' AND shobj_description(oid, 'pg_authid') = :'person_marker'")" ]] ||
     die "$FULL_USER is a personal login of person_grant.sh, it cannot become an application login"
 }

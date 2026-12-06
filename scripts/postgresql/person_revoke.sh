@@ -11,6 +11,9 @@
 # kubernetes/infra/kubectl/kube-vault-config.yaml (databases-write). The script only touches logins that person_grant.sh created
 # itself, so it cannot drop an application login like shop_owner or a role like postgres.
 #
+# Run by apply_declared.sh (timer postgresql-apply) from databases/postgresql.yaml: change the file, do not call
+# this script directly (databases and logins are only made through GitOps).
+#
 # Usage: person_revoke.sh [--dry-run] <username> [<database_name>]
 #        --dry-run  only report what would be changed
 set -euo pipefail

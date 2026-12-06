@@ -393,7 +393,7 @@ report_login_if_undeclared() {
     database=${BASH_REMATCH[1]}
     role_type=${BASH_REMATCH[2]}
     if [[ -n ${DECLARED_DATABASE_SET[$database]+declared} && $1 != "${database}_owner" && -z ${DECLARED_LOGIN_ROLE[$1]+declared} ]]; then
-      log "undeclared: login $1 (role $role_type of $database) is not touched (declare it, or user_delete.sh removes it)"
+      log "undeclared: login $1 (role $role_type of $database) is not touched (declare it, or list it under removed: logins:)"
     fi
   fi
 }

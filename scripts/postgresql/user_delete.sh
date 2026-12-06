@@ -9,6 +9,9 @@
 # Refused for <db>_owner (it belongs to the database, db_delete.sh removes it with it) and for personal logins of
 # person_grant.sh (person_revoke.sh removes them).
 #
+# Run by apply_declared.sh (timer postgresql-apply) from databases/postgresql.yaml: change the file, do not call
+# this script directly (databases and logins are only made through GitOps).
+#
 # Usage: user_delete.sh [--dry-run] <database_name> <username>
 #        --dry-run  only report what would be changed
 set -euo pipefail
@@ -40,7 +43,7 @@ parse_arguments() {
   FULL_USER="${DB_NAME}_${POSITIONAL[1]}"
   ROLE_OWNER="${DB_NAME}_role_owner"
   [[ ${POSITIONAL[1]} != owner ]] ||
-    die "$FULL_USER belongs to the database $DB_NAME and is removed with it (db_delete.sh)"
+    die "$FULL_USER belongs to the database $DB_NAME and is removed with it (removed: databases: in databases/postgresql.yaml)"
 }
 
 # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
@@ -80,7 +83,7 @@ SQL
 require_not_person_login() {
   if query_exists "SELECT 1 FROM pg_roles WHERE rolname = :'full_user'
     AND shobj_description(oid, 'pg_authid') = :'person_marker'"; then
-    die "$FULL_USER is a personal login of person_grant.sh, person_revoke.sh removes it"
+    die "$FULL_USER is a personal login, take it out of people: in databases/postgresql.yaml"
   fi
 }
 

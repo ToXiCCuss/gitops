@@ -11,6 +11,9 @@
 # the logins of a database called <db>_dev are not touched). Personal logins of person_grant.sh are left alone: one
 # serves many databases, and dropping the roles takes away its access to this one.
 #
+# Run by apply_declared.sh (timer postgresql-apply) from databases/postgresql.yaml: change the file, do not call
+# this script directly (databases and logins are only made through GitOps).
+#
 # Usage: db_delete.sh [--dry-run] <database_name>
 #        --dry-run  only report what would be changed
 set -euo pipefail

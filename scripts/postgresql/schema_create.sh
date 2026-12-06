@@ -70,9 +70,9 @@ apply_sql() {
 
 require_database_and_owner_role() {
   query_exists "SELECT 1 FROM pg_database WHERE datname = :'db_name'" ||
-    die "database $DB_NAME does not exist (db_create.sh creates it)"
+    die "database $DB_NAME does not exist (declare it in databases/postgresql.yaml)"
   query_exists "SELECT 1 FROM pg_roles WHERE rolname = :'role_owner'" ||
-    die "role $ROLE_OWNER does not exist (db_create.sh creates it)"
+    die "role $ROLE_OWNER does not exist (declare it in databases/postgresql.yaml)"
 }
 
 ensure_schema() {

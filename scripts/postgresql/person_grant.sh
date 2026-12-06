@@ -4,12 +4,15 @@
 # One login serves many databases: every run sets the access to a single database, so <username> can be
 # 'ro' in one database and 'rw' in another. The access is the membership in <db>_role_ro or <db>_role_rw
 # (created by db_create.sh), a person is never made owner. Without a database only the login is ensured,
-# it has no access until a later run adds one (user_create.sh <username> forwards here).
+# it has no access until a later run adds one.
 #
 # Idempotent: an existing login keeps its password and only gets the membership it is missing. The password
 # of a newly created login goes to Vault (databases/postgresql/<username>) and is never printed
 # (user_password.sh sets a new one). The script only touches logins it created itself (marked with a role
 # comment), so it cannot change an application login like shop_owner or a role like postgres.
+#
+# Run by apply_declared.sh (timer postgresql-apply) from databases/postgresql.yaml: change the file, do not call
+# this script directly (databases and logins are only made through GitOps).
 #
 # Usage: person_grant.sh [--dry-run] <username> [<database_name> <role_type: ro|rw>]
 #        --dry-run  only report what would be changed
@@ -83,9 +86,9 @@ apply_sql() {
 
 require_database_and_role() {
   [[ -n "$(query_value "SELECT 1 FROM pg_database WHERE datname = :'db_name'")" ]] ||
-    die "database $DB_NAME does not exist (db_create.sh creates it)"
+    die "database $DB_NAME does not exist (declare it in databases/postgresql.yaml)"
   [[ -n "$(query_value "SELECT 1 FROM pg_roles WHERE rolname = :'target_role'")" ]] ||
-    die "role $TARGET_ROLE does not exist (db_create.sh creates it)"
+    die "role $TARGET_ROLE does not exist (declare it in databases/postgresql.yaml)"
 }
 
 login_exists() {
@@ -162,7 +165,7 @@ main() {
     ensure_role_membership
     log "Done: $LOGIN on $DB_NAME as ${TARGET_ROLE##*_}"
   else
-    log "Done: $LOGIN without database access (person_grant.sh $LOGIN <database> <ro|rw> adds it)"
+    log "Done: $LOGIN without database access (add databases under people: in databases/postgresql.yaml)"
   fi
 }
 
