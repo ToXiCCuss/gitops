@@ -7,8 +7,8 @@
 # they would be able to read every database.
 #
 # pg_read_all_data does not include the right to connect. db_create.sh revokes CONNECT from PUBLIC,
-# so the role gets CONNECT on every existing database here (db_create.sh does it for new ones).
-# Run the script again after databases were created in another way.
+# so the role gets CONNECT on every existing database here (db_create.sh does it for new ones; databases are only
+# created through GitOps, i.e. db_create.sh).
 #
 # Idempotent: an existing role keeps its password and only gets the grants it is missing. The password of a
 # new role goes to Vault (databases/postgresql/<username>) and is never printed; "reset" sets a new one.

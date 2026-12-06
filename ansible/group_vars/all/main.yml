@@ -9,11 +9,6 @@ mariadb_hosts:
 mariadb_exporter_hosts:
    - docker01
 
-# Gives the MariaDB backup login its privileges on every database daily (systemd timer). Needs MariaDB on the same
-# host and the backup login of scripts/mariadb/backup_user_create.sh, so only hosts from mariadb_hosts
-mariadb_backup_grants_hosts:
-   - docker01
-
 postgresql_hosts:
    - docker01
 

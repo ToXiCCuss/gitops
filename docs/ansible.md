@@ -10,7 +10,7 @@ Host setup for `docker01` (Docker host) and `k8sdev01` (k3s node). Run everythin
 | Collections | `cd gitops/ansible && ansible-galaxy collection install -r requirements.yml` |
 | Dry run | `ansible-playbook -i inventory.ini site.yml --check --diff` |
 | Apply | `ansible-playbook -i inventory.ini site.yml` |
-| One role | add `--tags <firewall\|k3s\|node_exporter\|gitops_deploy\|postgresql_apply\|mariadb_backup_grants>` |
+| One role | add `--tags <firewall\|k3s\|node_exporter\|gitops_deploy\|postgresql_apply>` |
 
 - Playbook runs **locally on each host** (`/root/gitops/ansible`), the checkout comes via `git pull`
 - Hosts cannot push to Git; edit on the workstation
@@ -33,7 +33,6 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 | `postgresql`, `postgres_exporter` | `docker01` | PostgreSQL 18 (`pg_cron`, `pg_partman`), exporter on 9187 |
 | `postgresql_apply` | `docker01` | timer that runs `apply_declared.sh` |
 | `mariadb`, `mariadb_exporter` | `docker01` | MariaDB, exporter on 9104 |
-| `mariadb_backup_grants` | `docker01` | timer that runs `backup_user_create.sh --grants-only` |
 | `database_tuning` | via `postgresql`, `mariadb` | sysctls, limits, THP |
 | `k3s` | `k8sdev01` | k3s server configuration |
 
@@ -156,7 +155,6 @@ All systemd timers set up by Ansible (no cron):
 |---|---|---|---|
 | `gitops-deploy.timer` | `docker01` | every 3 hours 08:00-20:00 (`gitops_deploy_calendar`) | `deploy.sh --pull --metrics-file ...`, see [docker.md](docker.md#automatic-deploy) |
 | `postgresql-apply.timer` | `docker01` | every 3 hours 08:30-20:30 (`postgresql_apply_calendar`) | `apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
-| `mariadb-backup-grants.timer` | `docker01` | 01:30 UTC (`mariadb_backup_grants_calendar`) | `backup_user_create.sh --grants-only`: privileges of the backup login on databases created without `db_create.sh`, see [databases.md](databases.md#mariadb) |
 | `gameserver-backup-<server>.timer` | `docker01` | 02:30 UTC (`gameserver_backup_calendar`) | `gameserver-backup.sh <server> ...`, see [backup-services.md](backup-services.md#game-servers) |
 | `node-update-status.timer` | `docker01`, `k8sdev01` | 2 min after boot, then hourly | update metrics (above) |
 | `node-pvc-usage.timer` | `k8sdev01` | 3 min after boot, then every 15 minutes | volume usage metrics (above) |

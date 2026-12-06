@@ -254,46 +254,6 @@ spec:
           annotations:
             summary: "The postgresql-apply timer on docker01 never reported a successful run"
 ---
-# The mariadb-backup-grants timer on docker01 (Ansible role mariadb_backup_grants) gives the backup login of
-# restic-backup its privileges on every MariaDB database daily (backup_user_create.sh --grants-only). The backup login
-# only sees the databases it has privileges on, so while this fails a database created without db_create.sh is left
-# out of the dumps without any error of restic-backup.
-apiVersion: monitoring.coreos.com/v1
-kind: PrometheusRule
-metadata:
-  name: mariadb-backup-grants
-  namespace: prometheus
-  annotations:
-    argocd.argoproj.io/sync-wave: "4"
-spec:
-  groups:
-    - name: mariadb-backup-grants
-      rules:
-        # e.g. the backup login is missing or MariaDB is down (journalctl -u mariadb-backup-grants)
-        - alert: MariaDBBackupGrantsFailed
-          expr: gitops_mariadb_backup_grants_success == 0
-          for: 30m
-          labels:
-            severity: warning
-          annotations:
-            summary: "The backup login on {{ $labels.instance }} cannot get its privileges on the MariaDB databases (journalctl -u mariadb-backup-grants)"
-        # The timer runs daily; 26 hours allow a late run
-        - alert: MariaDBBackupGrantsStale
-          expr: time() - gitops_mariadb_backup_grants_last_run_timestamp_seconds > 93600
-          for: 15m
-          labels:
-            severity: warning
-          annotations:
-            summary: "The mariadb-backup-grants timer on {{ $labels.instance }} has not run for more than 26 hours"
-        # for: 2h so that the alert does not fire between the merge of the rule and the Ansible run on the host
-        - alert: MariaDBBackupGrantsNeverReported
-          expr: absent(gitops_mariadb_backup_grants_last_run_timestamp_seconds)
-          for: 2h
-          labels:
-            severity: warning
-          annotations:
-            summary: "The mariadb-backup-grants timer on docker01 never reported a run"
----
 # State of the Argo CD Applications (metrics from the PodMonitor in argocd-metrics.yaml, dashboard "Argo CD").
 # Every Application syncs automatically with selfHeal, so one that stays out of sync means its sync fails or it
 # cannot be rendered, and the cluster differs from Git. argocd_app_info has one series per Application, value 1.
