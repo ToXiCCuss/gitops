@@ -5,6 +5,11 @@
 # A database without the roles of db_create.sh gets a comment: applying it would change its privileges, so check it
 # before it stays in the file. A login that does not follow the name <db>_<name> gets a comment too and is not listed.
 #
+# schemas: lists the schemas that schema_create made: owned by <db>_role_owner and with default privileges IN SCHEMA
+# of postgres. A schema the application made itself (ownerPrivileges create) has none and only gets a comment: listed,
+# it would be created again after the application dropped it. A schema of another owner gets a comment too. public,
+# audit and partman (audit_setup.sh) and the schemas of PostgreSQL are left out.
+#
 # Usage: export_declared.sh > databases/postgresql.yaml
 set -euo pipefail
 
@@ -18,6 +23,7 @@ readonly LOGIN_ROLE_PATTERN='^(.+)_role_(ro|rw|owner)$'
 declare -A OWNER_ROLE_EXISTS=()
 declare -A DATABASE_LOGINS=()
 declare -A DATABASE_PRIVILEGES=()
+declare -A DATABASE_SCHEMAS=()
 declare -A DATABASE_NOTES=()
 declare -A PERSON_ACCESS=()
 PERSONS=()
@@ -88,6 +94,41 @@ collect_state() {
       PERSONS+=("$login")
     fi
   done <<<"$persons"
+
+  for database in "${!OWNER_ROLE_EXISTS[@]}"; do
+    collect_schemas "$database"
+  done
+}
+
+# schema_lines <database>: per schema its name, whether <db>_role_owner owns it and whether postgres set default
+# privileges IN SCHEMA for it (schema_create runs as postgres, an application cannot)
+schema_lines() {
+  psql_admin -d "$1" --no-align --tuples-only --field-separator=$'\t' -v owner_role="${1}_role_owner" <<'SQL'
+SELECT n.nspname, pg_get_userbyid(n.nspowner) = :'owner_role',
+  EXISTS (SELECT FROM pg_default_acl a WHERE a.defaclnamespace = n.oid AND pg_get_userbyid(a.defaclrole) = 'postgres')
+FROM pg_namespace n
+WHERE n.nspname NOT IN ('public', 'audit', 'partman', 'information_schema') AND n.nspname !~ '^pg_'
+ORDER BY 1
+SQL
+}
+
+# collect_schemas <database>: the schemas of a database of db_create, sorted into schemas: or a comment
+collect_schemas() {
+  local schemas schema is_owned has_schema_privileges
+  if [[ -n "$(psql_admin --no-align --tuples-only -v database="$1" <<<"SELECT 1 FROM pg_database WHERE datname = :'database' AND datallowconn")" ]]; then
+    schemas=$(schema_lines "$1")
+    while IFS=$'\t' read -r schema is_owned has_schema_privileges; do
+      if [[ -z $schema ]]; then
+        continue
+      elif [[ $is_owned != t ]]; then
+        DATABASE_NOTES["$1"]+="# the schema $schema is not owned by ${1}_role_owner and is not listed, check it"$'\n'
+      elif [[ $has_schema_privileges == t ]]; then
+        DATABASE_SCHEMAS["$1"]+="$schema "
+      else
+        DATABASE_NOTES["$1"]+="# the schema $schema was made by the application (ownerPrivileges create) and is not listed"$'\n'
+      fi
+    done <<<"$schemas"
+  fi
 }
 
 print_database() {
@@ -100,7 +141,7 @@ print_database() {
       [[ -z $entry ]] || echo "  $entry"
     done <<<"${DATABASE_NOTES[$1]}"
   fi
-  if [[ -z ${DATABASE_LOGINS[$1]+listed} && -z ${DATABASE_PRIVILEGES[$1]+granted} ]]; then
+  if [[ -z ${DATABASE_LOGINS[$1]+listed} && -z ${DATABASE_PRIVILEGES[$1]+granted} && -z ${DATABASE_SCHEMAS[$1]+listed} ]]; then
     echo "  $1: {}"
   else
     echo "  $1:"
@@ -109,10 +150,14 @@ print_database() {
 }
 
 print_database_details() {
-  local entry privileges
+  local entry privileges schemas
   if [[ -n ${DATABASE_PRIVILEGES[$1]+granted} ]]; then
     privileges=${DATABASE_PRIVILEGES[$1]% }
     echo "    ownerPrivileges: [${privileges// /, }]"
+  fi
+  if [[ -n ${DATABASE_SCHEMAS[$1]+listed} ]]; then
+    schemas=${DATABASE_SCHEMAS[$1]% }
+    echo "    schemas: [${schemas// /, }]"
   fi
   if [[ -n ${DATABASE_LOGINS[$1]+listed} ]]; then
     echo "    logins:"
