@@ -172,6 +172,7 @@ SQL
     ensure_role role_owner "$ROLE_OWNER"
     apply_role_privileges
     ensure_owner_user
+    ensure_login_can_log_in "$DB_USER"
     ensure_login_works_as_owner_role "$DB_NAME" "$DB_USER"
     ensure_backup_role_can_connect
     log "Done: $DB_NAME"

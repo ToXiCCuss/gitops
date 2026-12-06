@@ -421,7 +421,8 @@ revoke_access_if_undeclared() {
 
 revoke_undeclared_access() {
   local logins roles login role
-  logins=$(query_lines "SELECT rolname FROM pg_roles WHERE rolcanlogin AND shobj_description(oid, 'pg_authid') = :'person_marker' ORDER BY rolname")
+  # By the marker only, not rolcanlogin: a person whose person_revoke stopped after NOLOGIN is still found
+  logins=$(query_lines "SELECT rolname FROM pg_roles WHERE shobj_description(oid, 'pg_authid') = :'person_marker' ORDER BY rolname")
   while read -r login; do
     if [[ -n $login && -z ${DECLARED_PERSON_SET[$login]+declared} ]]; then
       run_step person_revoke "$login"
@@ -430,7 +431,7 @@ revoke_undeclared_access() {
 
   roles=$(query_lines "SELECT r.rolname, b.rolname FROM pg_roles r
     JOIN pg_auth_members m ON m.member = r.oid JOIN pg_roles b ON b.oid = m.roleid
-    WHERE r.rolcanlogin AND shobj_description(r.oid, 'pg_authid') = :'person_marker' ORDER BY 1, 2")
+    WHERE shobj_description(r.oid, 'pg_authid') = :'person_marker' ORDER BY 1, 2")
   while IFS=$'\t' read -r login role; do
     if [[ -n $login ]]; then
       revoke_access_if_undeclared "$login" "$role"

@@ -14,3 +14,19 @@ readonly MAX_LOGIN_NAME_LENGTH=63
 # The role comment that marks personal logins (person_grant, person_revoke, export_declared.sh use the same text)
 # shellcheck disable=SC2034
 readonly PERSON_MARKER="gitops: person login"
+
+# ensure_login_can_log_in <login>: a declared login keeps LOGIN. user_delete and person_revoke set NOLOGIN before they
+# drop a login; a run that stops in between (e.g. at the lock_timeout of user_delete) and a revert of the file would
+# otherwise leave it without for good. The caller defines psql_admin (psql as postgres with ON_ERROR_STOP) and DRY_RUN.
+ensure_login_can_log_in() {
+  if [[ -n "$(psql_admin --no-align --tuples-only -v login_name="$1" <<<"SELECT 1 FROM pg_roles WHERE rolname = :'login_name' AND NOT rolcanlogin")" ]]; then
+    if [[ $DRY_RUN == true ]]; then
+      log "[dry-run] updated: $1 can log in again (not executed)"
+    else
+      psql_admin -v login_name="$1" <<<'ALTER ROLE :"login_name" LOGIN;'
+      log "updated: $1 can log in again (it was NOLOGIN from a delete that did not finish)"
+    fi
+  else
+    log "unchanged: $1 can log in"
+  fi
+}

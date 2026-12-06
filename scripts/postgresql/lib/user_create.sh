@@ -138,6 +138,7 @@ SQL
     require_database_and_role
 
     ensure_user
+    ensure_login_can_log_in "$FULL_USER"
     ensure_role_membership
     apply_role_privileges
     log "Done: $FULL_USER"

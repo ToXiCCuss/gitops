@@ -157,6 +157,7 @@ SQL
 
     ensure_person_role
     ensure_login
+    ensure_login_unlocked "$LOGIN"
     ensure_person_role_is_default
     if [[ -n $DB_NAME ]]; then
       ensure_role_assignment

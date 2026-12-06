@@ -148,6 +148,7 @@ SQL
     fi
 
     ensure_login
+    ensure_login_can_log_in "$LOGIN"
     if [[ -n $DB_NAME ]]; then
       ensure_role_membership
       log "Done: $LOGIN on $DB_NAME as ${TARGET_ROLE##*_}"

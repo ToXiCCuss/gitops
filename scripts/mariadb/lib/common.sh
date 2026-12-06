@@ -37,3 +37,16 @@ end_login_sessions() {
   kill_sessions "$(mariadb_admin -e "SELECT CONCAT('KILL CONNECTION ', ID, ';') FROM information_schema.PROCESSLIST
     WHERE USER = '$1' AND ID <> CONNECTION_ID()")" "sessions of $1"
 }
+
+# ensure_login_unlocked <login>: a declared login can log in. user_delete, person_revoke and db_delete lock a login
+# before they drop it; a run that stops in between (e.g. DROP DATABASE at its lock_wait_timeout) and a revert of the
+# file would otherwise leave it locked for good. The caller defines mariadb_admin and apply_sql.
+ensure_login_unlocked() {
+  if [[ -n "$(mariadb_admin -e "SELECT 1 FROM mysql.global_priv WHERE User = '$1' AND Host = '$USER_HOST'
+    AND JSON_VALUE(Priv, '\$.account_locked') IN ('1', 'true')")" ]]; then
+    apply_sql updated "$1 can log in again (it was locked by a delete that did not finish)" \
+      <<<"ALTER USER '$1'@'$USER_HOST' ACCOUNT UNLOCK;"
+  else
+    log "unchanged: $1 is not locked"
+  fi
+}

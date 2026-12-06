@@ -149,6 +149,7 @@ SQL
     apply_role_privileges
     ensure_ro_only_reads
     ensure_owner_user
+    ensure_login_unlocked "$DB_USER"
     ensure_backup_user_can_read
     log "Done: $DB_NAME"
   }

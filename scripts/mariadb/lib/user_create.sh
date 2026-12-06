@@ -106,6 +106,7 @@ SQL
     require_database_and_role
 
     ensure_user
+    ensure_login_unlocked "$FULL_USER"
     ensure_role_assignment
     log "Done: $FULL_USER"
   }
