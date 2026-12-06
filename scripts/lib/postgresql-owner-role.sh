@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by db_create.sh: the objects of a database belong to <db>_role_owner, never to a login.
+# Sourced by apply_declared.sh for scripts/postgresql/lib/db_create.sh: the objects of a database belong to <db>_role_owner, never to a login.
 # The login <db>_owner, the only login with the role owner, works in its database as
 # <db>_role_owner (ALTER ROLE ... IN DATABASE ... SET role), so everything it creates belongs to the role, and the
 # default privileges FOR ROLE <db>_role_owner of db_create.sh give ro and rw their privileges on it.

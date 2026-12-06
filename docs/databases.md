@@ -28,7 +28,7 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 
 ### Script overview
 
-PostgreSQL: databases, application logins and people are declared in `databases/postgresql.yaml`; the timer runs `db_create.sh`, `user_create.sh` and `person_grant.sh` from it ([Declared access](#declared-access)), do not run them directly. MariaDB has no declared file, there these scripts are the way.
+PostgreSQL: databases, application logins and people are declared in `databases/postgresql.yaml` ([Declared access](#declared-access)). `db_create`, `user_create`, `person_grant`, `person_revoke`, `db_delete` and `user_delete` are a library in `scripts/postgresql/lib/` that only `apply_declared.sh` runs (sourced functions, no scripts of their own); the table below names them by their file. MariaDB has no declared file, there these are scripts in `scripts/mariadb/`.
 
 | Script | Purpose |
 |---|---|
@@ -37,7 +37,7 @@ PostgreSQL: databases, application logins and people are declared in `databases/
 | `user_password.sh` | rotate password |
 | `schema_create.sh <db> <schema>` | PostgreSQL schema with the privileges of the three roles |
 | `list_user_roles.sh` | read only |
-| `db_delete.sh`, `user_delete.sh`, `cleanup_db_user.sh` | **delete for good, `--dry-run` first**; refuse system DBs and MariaDB `root` |
+| `db_delete.sh`, `user_delete.sh`, `cleanup_db_user.sh` | **delete for good, `--dry-run` first**; refuse system DBs and MariaDB `root`. PostgreSQL: through `removed:` of the file |
 
 - `db_delete.sh` finds logins by membership in the database's three roles, not by name (`shop` does not take `shop_dev`'s logins); personal logins stay, they only lose the access to the deleted database (they may have others)
 - Vault entry is deleted (all versions) **before** the login is dropped; if Vault refuses, the script stops with the login intact and can be repeated
@@ -61,7 +61,7 @@ Privileges belong to the three roles of a database, never to a login; a login on
 
 ### Personal logins
 
-`person_grant.sh <username> <database> <ro|rw>` / `person_revoke.sh <username> [<database>]` (PostgreSQL and MariaDB, same arguments, `--dry-run`). PostgreSQL: declare people in `databases/postgresql.yaml` (`people:`) instead, the timer runs these scripts and drops logins made by hand.
+PostgreSQL: people are declared in `databases/postgresql.yaml` (`people:`); `apply_declared.sh` runs `person_grant`/`person_revoke` of `scripts/postgresql/lib/` and drops logins made by hand. MariaDB: `person_grant.sh <username> <database> <ro|rw>` / `person_revoke.sh <username> [<database>]` (`--dry-run`). The behavior is the same:
 
 - One login per person for all databases (no db prefix); run once per database (`ro` in `shop`, `rw` in `billing`)
 - Without database: creates the login without access; a later run with a database adds it
@@ -90,7 +90,7 @@ people:                # personal logins, ro or rw per database
 |---|---|
 | First time | `sudo scripts/postgresql/export_declared.sh > databases/postgresql.yaml` prints the real state (read only); databases without the `db_create.sh` roles get a comment, check before applying; commit the file |
 | Apply | the timer applies it after a merge to `master` ([Automatic apply](#automatic-apply)); by hand `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without; each part reported as created/updated/unchanged |
-| Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay. `databases/postgresql.yaml` has the key: personal logins are made through the file only, one made by hand with `person_grant.sh` is dropped by the next run |
+| Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay. `databases/postgresql.yaml` has the key: personal logins are made through the file only, one made by hand is dropped by the next run |
 | `ownerPrivileges` | `create` (schemas) and/or `temporary` on the database; unlisted privileges are revoked. With `create`, default privileges give `ro`/`rw` `USAGE` on schemas the owner creates later (existing schemas stay closed) |
 | Deleting | only what the key `removed:` lists (below); undeclared databases/logins are only reported. `--prune` deletes undeclared databases (`db_delete.sh`), asks for each name and needs a terminal |
 | `removed:` | `databases: [shop]` and `logins: {forgejo: [app]}` (`<database>: [<name>]`) are deleted for good by the timer: databases with all data, roles and logins (`db_delete.sh`), logins with their password in Vault (`user_delete.sh`, objects go to `<db>_role_owner`). A name that is declared **and** removed stops the run before anything changes; `<db>_owner` is removed only with its database; `postgres` and the templates are refused. The entries are idempotent and can be deleted once the timer ran |
@@ -98,7 +98,7 @@ people:                # personal logins, ro or rw per database
 
 ### Automatic apply
 
-Timer `postgresql-apply.timer` (role `postgresql_apply`, `docker01`) runs `apply_declared.sh --pull --metrics-file ...` in `/root/gitops` every 3 hours 08:30-20:30 (`postgresql_apply_calendar`), half an hour after `gitops-deploy.timer`. A merge to `master` that changes `databases/postgresql.yaml` is live on the server within 3 hours, **including every revoke** (`ownerPrivileges`, `people:`) **and every deletion** that `removed:` lists. **Rollback = `git revert` on `master`** (deleted data is only in the backup). A failed `git pull` (e.g. DNS) is tried 4 times, 30 seconds apart, before the run counts as failed.
+Timer `postgresql-apply.timer` (role `postgresql_apply`, `docker01`) runs `apply_declared.sh --pull --metrics-file ...` in `/root/gitops` every 3 hours 08:30-20:30 (`postgresql_apply_calendar`), half an hour after `gitops-deploy.timer`. A merge to `master` that changes `databases/postgresql.yaml` is live on the server within 3 hours, **including every revoke** (`ownerPrivileges`, `people:`) **and every deletion** that `removed:` lists. **Rollback = `git revert` on `master`** (deleted data is only in the backup). A failed `git pull` (e.g. DNS) is tried 4 times, 30 seconds apart, before the run counts as failed. After the pull the script starts again, so the pulled file is applied with the pulled `apply_declared.sh` and `lib/`.
 
 ```bash
 sudo ansible-playbook -i inventory.ini site.yml --tags postgresql_apply --check --diff   # in /root/gitops/ansible

@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 # Ensures the PostgreSQL state that is declared in databases/postgresql.yaml (the databases, their application
-# logins and the personal logins with their access). The work is done by the scripts of this folder, so the file
-# only says what should exist; nothing depends on any tool besides the host itself.
+# logins and the personal logins with their access). The work is done by the functions of lib/ (sourced, they are
+# not run on their own: databases and logins are only made through this file), so the file only says what should
+# exist; nothing depends on any tool besides the host itself.
 #
 # Idempotent: every part is reported as created, updated or unchanged, an aborted run can be started again.
-#   databases and their login <db>_owner     db_create.sh
+#   databases and their login <db>_owner     db_create
 #   CREATE/TEMPORARY of <db>_role_owner      ownerPrivileges of a database (an app that makes its own schemas, e.g.
 #                                            Backstage; granted and, when no longer declared, revoked). With create
 #                                            the new schemas of <db>_role_owner get USAGE for the ro and rw roles.
-#   application logins <db>_<name>           user_create.sh
-#   personal logins and their access         person_grant.sh
-#   access that is no longer declared        person_revoke.sh (only if the file has the key "people": a personal
+#   application logins <db>_<name>           user_create
+#   personal logins and their access         person_grant
+#   access that is no longer declared        person_revoke (only if the file has the key "people": a personal
 #                                            login that is not listed is dropped, a database that is not listed for
 #                                            it is taken away)
-#   removed databases and logins            db_delete.sh, user_delete.sh (only what the key "removed:" lists, see below)
+#   removed databases and logins             db_delete, user_delete (only what the key "removed:" lists, see below)
 # A database or an application login that is not declared is only reported. --prune also deletes the undeclared
-# databases (db_delete.sh), after you typed the name of each one at the terminal.
+# databases (db_delete), after you typed the name of each one at the terminal.
 #
 # The key "removed:" is the only way to delete without a terminal: what it lists is deleted for good (the databases
 # with all their data, the logins with their password in Vault), what it does not list is never deleted. The merge
@@ -29,18 +30,31 @@
 #        --dry-run       only report what would be changed
 #        --prune         delete the databases that are not declared (asks for each one, needs a terminal)
 #        --file          the declared state, default databases/postgresql.yaml of this repository
-#        --pull          git pull --ff-only in this repository first (the postgresql-apply timer)
+#        --pull          git pull --ff-only in this repository first (the postgresql-apply timer), then the run
+#                        starts again with the pulled version of this script and lib/
 #        --metrics-file  leave the result of the run for the textfile collector of the node_exporter
 #                        (gitops_databases_* metrics, see docs/databases.md). Not written by a --dry-run
 set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-owner-role.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-owner-role.sh"
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/db_create.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/db_create.sh"
+# shellcheck source=lib/db_delete.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/db_delete.sh"
+# shellcheck source=lib/user_create.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/user_create.sh"
+# shellcheck source=lib/user_delete.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/user_delete.sh"
+# shellcheck source=lib/person_grant.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/person_grant.sh"
+# shellcheck source=lib/person_revoke.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/person_revoke.sh"
 
-# "<name>_role_owner" has to fit into the 63 bytes of a PostgreSQL identifier
-readonly MAX_NAME_LENGTH=52
-# The role comment that marks personal logins, person_grant.sh and person_revoke.sh use the same text
-readonly PERSON_MARKER="gitops: person login"
 # --pull tries the git pull this often, with this pause in between (the unit allows 15 minutes)
 readonly PULL_ATTEMPTS=4
 readonly PULL_RETRY_SECONDS=30
@@ -70,6 +84,8 @@ readonly REPOSITORY_DIR="$SCRIPT_DIR/../.."
 DECLARED_FILE="$REPOSITORY_DIR/databases/postgresql.yaml"
 PRUNE=false
 PULL=false
+# The arguments without --pull, for the new start after the pull
+RESTART_ARGUMENTS=()
 METRICS_FILE=""
 HAS_PEOPLE_SECTION=false
 DECLARED_DATABASES=()
@@ -97,19 +113,27 @@ parse_arguments() {
     --file)
       (($# >= 2)) || usage
       DECLARED_FILE=$2
+      RESTART_ARGUMENTS+=("$1" "$2")
       shift
       ;;
     --metrics-file)
       (($# >= 2)) || usage
       METRICS_FILE=$2
+      RESTART_ARGUMENTS+=("$1" "$2")
       shift
       ;;
     *) remaining+=("$1") ;;
     esac
+    if [[ $1 == --prune ]]; then
+      RESTART_ARGUMENTS+=("$1")
+    fi
     shift
   done
   parse_options "${remaining[@]}"
   ((${#POSITIONAL[@]} == 0)) || usage
+  if [[ $DRY_RUN == true ]]; then
+    RESTART_ARGUMENTS+=(--dry-run)
+  fi
 }
 
 # The values reach the SQL as psql variables (:'x' is a literal), never by string concatenation
@@ -126,15 +150,13 @@ database_exists() {
   [[ -n "$(psql_admin --no-align --tuples-only -v database="$1" <<<"SELECT 1 FROM pg_database WHERE datname = :'database'")" ]]
 }
 
-# run_script <script of this folder> <argument>...: the script gets --dry-run when this run has it. Its stdin is
-# closed because the callers read their lists from stdin, a script that read it would eat the rest of the list.
-run_script() {
-  local script=$1 flags=()
+# run_step <function of lib/> <argument>...: the function sees DRY_RUN of this run. Its stdin is closed because the
+# callers read their lists from stdin, a step that read it would eat the rest of the list. Call it as a plain command,
+# never in if, while, && or ||: there bash ignores set -e also inside the function, and a failed step would go on.
+run_step() {
+  local step=$1
   shift
-  if [[ $DRY_RUN == true ]]; then
-    flags=(--dry-run)
-  fi
-  "$SCRIPT_DIR/$script" "${flags[@]}" "$@" </dev/null
+  "$step" "$@" </dev/null
 }
 
 register_database() {
@@ -245,7 +267,7 @@ database_ready() {
 ensure_databases() {
   local database
   for database in "${DECLARED_DATABASES[@]}"; do
-    run_script db_create.sh "$database"
+    run_step db_create "$database"
   done
 }
 
@@ -321,7 +343,7 @@ ensure_logins() {
   for entry in "${DECLARED_LOGINS[@]}"; do
     read -r database name role <<<"$entry"
     if database_ready "$database" "login ${database}_$name"; then
-      run_script user_create.sh "$database" "$name" "$role"
+      run_step user_create "$database" "$name" "$role"
     fi
   done
 }
@@ -331,9 +353,9 @@ ensure_people() {
   for entry in "${DECLARED_PEOPLE[@]}"; do
     read -r person database role <<<"$entry"
     if [[ $database == - ]]; then
-      run_script person_grant.sh "$person"
+      run_step person_grant "$person"
     elif database_ready "$database" "access of $person to $database"; then
-      run_script person_grant.sh "$person" "$database" "$role"
+      run_step person_grant "$person" "$database" "$role"
     fi
   done
 }
@@ -344,14 +366,14 @@ ensure_removed_logins() {
   local entry database name
   for entry in "${REMOVED_LOGINS[@]}"; do
     read -r database name <<<"$entry"
-    run_script user_delete.sh "$database" "$name"
+    run_step user_delete "$database" "$name"
   done
 }
 
 ensure_removed_databases() {
   local database
   for database in "${REMOVED_DATABASES[@]}"; do
-    run_script db_delete.sh "$database"
+    run_step db_delete "$database"
   done
 }
 
@@ -362,7 +384,7 @@ revoke_access_if_undeclared() {
     database=${BASH_REMATCH[1]}
     access_key="$1:$database"
     if [[ -n ${DECLARED_PERSON_SET[$1]+declared} && -z ${DECLARED_PERSON_ACCESS[$access_key]+declared} ]]; then
-      run_script person_revoke.sh "$1" "$database"
+      run_step person_revoke "$1" "$database"
     fi
   fi
 }
@@ -372,7 +394,7 @@ revoke_undeclared_access() {
   logins=$(query_lines "SELECT rolname FROM pg_roles WHERE rolcanlogin AND shobj_description(oid, 'pg_authid') = :'person_marker' ORDER BY rolname")
   while read -r login; do
     if [[ -n $login && -z ${DECLARED_PERSON_SET[$login]+declared} ]]; then
-      run_script person_revoke.sh "$login"
+      run_step person_revoke "$login"
     fi
   done <<<"$logins"
 
@@ -425,7 +447,7 @@ confirm_deletion() {
 handle_undeclared_database() {
   if [[ $PRUNE == true ]]; then
     confirm_deletion "$1"
-    run_script db_delete.sh "$1"
+    run_step db_delete "$1"
   else
     log "undeclared: database $1 is not touched (declare it, or --prune deletes it after a confirmation)"
   fi
@@ -500,6 +522,9 @@ main() {
   require_commands sudo psql yq jq
   if [[ $PULL == true ]]; then
     pull_repository
+    # The functions of lib/ were sourced before the pull: start again, so the pulled file meets the pulled code
+    log "pulled, starting again with the pulled version"
+    exec "$SCRIPT_DIR/apply_declared.sh" "${RESTART_ARGUMENTS[@]}"
   fi
   load_declared_state
 

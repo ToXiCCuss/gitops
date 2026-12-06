@@ -113,7 +113,7 @@ forget_old_dumps() {
 }
 
 # dump_postgresql <directory>: globals (roles without passwords, tablespaces) and one plain SQL file per database.
-# Database names are checked by scripts/postgresql/db_create.sh, so they are safe as words and file names.
+# Database names are checked by scripts/postgresql/lib/db_create.sh, so they are safe as words and file names.
 # A failed dump is removed so that a truncated file never reaches a snapshot; the others are still dumped
 dump_postgresql() {
     export PGHOST="$POSTGRES_HOST" PGPORT="$POSTGRES_PORT" PGUSER="$POSTGRES_USER" PGPASSWORD="$POSTGRES_PASSWORD"

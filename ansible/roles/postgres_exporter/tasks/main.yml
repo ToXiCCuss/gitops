@@ -36,7 +36,7 @@
   become_user: postgres
   when: postgres_exporter_role_state.stdout != 't'
 
-# scripts/postgresql/db_create.sh revokes CONNECT on the postgres database from PUBLIC,
+# scripts/postgresql/lib/db_create.sh revokes CONNECT on the postgres database from PUBLIC,
 # so the exporter needs its own grant. Empty output = role missing (created above).
 - name: Check CONNECT on the postgres database
   command: >-
