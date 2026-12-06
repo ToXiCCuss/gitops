@@ -42,6 +42,7 @@ parse_arguments() {
 
   LOGIN=${POSITIONAL[0]}
   validate_name "username" "$LOGIN" "$MAX_NAME_LENGTH"
+  require_free_login_name "$LOGIN"
   PERSON_ROLE="${LOGIN}_role_person"
 
   if ((${#POSITIONAL[@]} == 3)); then

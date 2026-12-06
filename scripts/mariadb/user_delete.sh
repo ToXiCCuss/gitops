@@ -23,6 +23,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/mariadb-definer.sh"
 readonly MAX_NAME_LENGTH=80
 readonly USER_HOST="%"
 readonly PROTECTED_LOGINS=(root mysql)
+# The login of restic-backup: without it the nightly dumps fail, backup_user_create.sh manages it
+readonly BACKUP_USER="backup"
 
 LOGIN_NAME=""
 
@@ -43,6 +45,8 @@ parse_arguments() {
   for protected in "${PROTECTED_LOGINS[@]}"; do
     [[ $LOGIN_NAME != "$protected" ]] || die "$LOGIN_NAME is a system login and cannot be deleted"
   done
+  [[ $LOGIN_NAME != "$BACKUP_USER" ]] ||
+    die "$LOGIN_NAME is the backup login of restic-backup (backup_user_create.sh), the nightly dumps need it"
 }
 
 # The name is validated against NAME_PATTERN, so it can be put into the SQL directly

@@ -63,6 +63,15 @@ validate_name() {
   validate_pattern "$1" "$2" "$3" "$NAME_PATTERN"
 }
 
+# require_free_login_name <login>: an application or personal login must not end like the roles of db_create.sh
+# (<db>_role_ro, _rw, _owner, the person role <name>_role_person) or like the owner login of a database (<db>_owner).
+# The scripts would take it for that role or login: an existing owner login would get the role of the new login, and
+# in MariaDB a login next to a role of the same name would be created (roles have the host '', logins '%')
+require_free_login_name() {
+  [[ ! $1 =~ _role_(ro|rw|owner|person)$ && ! $1 =~ _owner$ ]] ||
+    die "the login name $1 ends like a role (_role_ro, _rw, _owner, _person) or an owner login (_owner) of db_create.sh, choose another name"
+}
+
 generate_password() {
   openssl rand -hex "$PASSWORD_BYTES"
 }

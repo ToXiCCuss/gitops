@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by user_create.sh and user_delete.sh (scripts/mariadb): views, routines, triggers and events run with the
+# Sourced by user_delete.sh (scripts/mariadb): views, routines, triggers and events run with the
 # privileges of their DEFINER (SQL SECURITY DEFINER is the default), and the DEFINER is the login that created them.
 # MariaDB has no owners of tables, so the privileges of the roles cover every table; only these objects depend on a
 # login. Dropping the login breaks them ("The user specified as a definer does not exist"; a trigger fails every

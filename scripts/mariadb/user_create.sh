@@ -43,6 +43,7 @@ parse_arguments() {
   validate_name "database name" "$DB_NAME" "$MAX_NAME_LENGTH"
   validate_name "username" "${POSITIONAL[1]}" "$MAX_NAME_LENGTH"
   FULL_USER="${DB_NAME}_${POSITIONAL[1]}"
+  require_free_login_name "$FULL_USER"
   ROLE_RO="${DB_NAME}_role_ro"
   ROLE_RW="${DB_NAME}_role_rw"
 

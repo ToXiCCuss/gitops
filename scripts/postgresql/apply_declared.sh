@@ -203,6 +203,7 @@ register_schema() {
 # register_login <database> <name> <role>
 register_login() {
   validate_name "login name" "$2" "$MAX_NAME_LENGTH"
+  require_free_login_name "${1}_$2"
   require_declared_database "the login $2" "$1"
   case $3 in
   ro | rw) ;;
@@ -215,6 +216,7 @@ register_login() {
 # register_person <person> <database or -> <role or ->
 register_person() {
   validate_name "person name" "$1" "$MAX_NAME_LENGTH"
+  require_free_login_name "$1"
   DECLARED_PERSON_SET["$1"]=1
   DECLARED_PEOPLE+=("$1 $2 $3")
   if [[ $2 != - ]]; then
