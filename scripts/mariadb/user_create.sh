@@ -19,6 +19,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 
 # "<db>_<username>" and "<db>_role_owner" have to fit into the 80 characters of a MariaDB user name
 readonly MAX_NAME_LENGTH=52
+# MariaDB allows user names up to 80 characters, the full name <db>_<user> is checked before any change
+readonly MAX_USER_NAME_LENGTH=80
 readonly USER_HOST="%"
 
 DB_NAME=""
@@ -43,6 +45,8 @@ parse_arguments() {
   validate_name "database name" "$DB_NAME" "$MAX_NAME_LENGTH"
   validate_name "username" "${POSITIONAL[1]}" "$MAX_NAME_LENGTH"
   FULL_USER="${DB_NAME}_${POSITIONAL[1]}"
+  ((${#FULL_USER} <= MAX_USER_NAME_LENGTH)) ||
+    die "the user name $FULL_USER has ${#FULL_USER} characters, MariaDB allows $MAX_USER_NAME_LENGTH"
   require_free_login_name "$FULL_USER"
   ROLE_RO="${DB_NAME}_role_ro"
   ROLE_RW="${DB_NAME}_role_rw"

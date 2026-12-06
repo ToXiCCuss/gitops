@@ -30,6 +30,8 @@ user_create() (
     validate_name "database name" "$DB_NAME" "$MAX_NAME_LENGTH"
     validate_name "username" "${ARGUMENTS[1]}" "$MAX_NAME_LENGTH"
     FULL_USER="${DB_NAME}_${ARGUMENTS[1]}"
+    ((${#FULL_USER} <= MAX_LOGIN_NAME_LENGTH)) ||
+      die "the login name $FULL_USER has ${#FULL_USER} characters, PostgreSQL allows $MAX_LOGIN_NAME_LENGTH"
     ROLE_RO="${DB_NAME}_role_ro"
     ROLE_RW="${DB_NAME}_role_rw"
     ROLE_OWNER="${DB_NAME}_role_owner"

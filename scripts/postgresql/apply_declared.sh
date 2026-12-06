@@ -200,9 +200,27 @@ register_schema() {
   DECLARED_SCHEMAS+=("$1 $2")
 }
 
+# require_login_name_length <full login name>
+require_login_name_length() {
+  ((${#1} <= MAX_LOGIN_NAME_LENGTH)) ||
+    die "the login name $1 has ${#1} characters, PostgreSQL allows $MAX_LOGIN_NAME_LENGTH: shorten the database or login name"
+}
+
+# require_distinct_people: a person must not have the name of an application login (declared or removed),
+# person_grant and user_create would otherwise work on the same role
+require_distinct_people() {
+  local entry database name
+  for entry in "${DECLARED_LOGINS[@]}" "${REMOVED_LOGINS[@]}"; do
+    read -r database name _ <<<"$entry"
+    [[ -z ${DECLARED_PERSON_SET[${database}_$name]+declared} ]] ||
+      die "${database}_$name is declared as a person under 'people:' and as the login $name of $database (logins: or removed:), keep only one of them"
+  done
+}
+
 # register_login <database> <name> <role>
 register_login() {
   validate_name "login name" "$2" "$MAX_NAME_LENGTH"
+  require_login_name_length "${1}_$2"
   require_free_login_name "${1}_$2"
   require_declared_database "the login $2" "$1"
   case $3 in
@@ -278,6 +296,7 @@ load_declared_state() {
     removed-database) register_removed_database "$first" ;;
     esac
   done <<<"$records"
+  require_distinct_people
 }
 
 # In a dry run a database that does not exist yet cannot be inspected, so what depends on it is only announced

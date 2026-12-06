@@ -44,6 +44,7 @@ PostgreSQL: databases, application logins and people are declared in `databases/
 - `user_delete.sh` also cleans up when the login is already gone; it refuses `<db>_owner` (goes with `db_delete.sh`) and personal logins (`person_revoke.sh`)
 - `db_create.sh` and `user_create.sh` refuse a name that belongs to a personal login, so a person never gets owner or application access. `db_create.sh` (PostgreSQL) gives an existing `<db>_owner` the membership in `<db>_role_owner` it is missing
 - A login name (application login `<db>_<user>` or person) must not end with `_owner`, `_role_ro`, `_role_rw`, `_role_owner` or `_role_person`: it would be taken for the owner login of a database or one of its roles (`user_create.sh`, `person_grant.sh`, `apply_declared.sh` refuse it before any change). `user_delete.sh` refuses the backup login `backup`
+- The full login name `<db>_<user>` has at most 63 characters in PostgreSQL (longer role names would be cut without an error) and 80 in MariaDB; `apply_declared.sh` and `user_create.sh` refuse a longer one before any change. A person under `people:` must not have the full name of an application login (declared or under `removed:`), `apply_declared.sh` stops before any change
 
 ### Role model (PostgreSQL)
 
