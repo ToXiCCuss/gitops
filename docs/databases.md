@@ -21,7 +21,6 @@ PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariad
 | Host files | `/etc/gitops/databases_role_id`, `databases_secret_id` ([setup](vault.md#approle-logins-of-the-hosts)) |
 | Read a password | `vault kv get -field=password databases/postgresql/keycloak_owner` |
 | Rotate | `user_password.sh <login>` (or `<database> <username>`); old values stay as Vault versions |
-| Legacy logins | not in Vault until their first `user_password.sh` run |
 | CIDR binding | none (Vault sees a pod address) |
 
 - Host can write/delete but not read: a leaked `secret_id` exposes no existing password, but can overwrite one. New `secret_id` cuts a leaked file off

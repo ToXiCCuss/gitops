@@ -4,8 +4,7 @@
 #
 # This is a rotation, so every run sets a new password (the older ones stay as versions in Vault). Vault is
 # written first. If the ALTER USER fails afterwards, Vault holds a password the login does not have yet:
-# run the script again, it sets both to the same new password. Logins that were created before the
-# scripts used Vault are put into Vault by their first run.
+# run the script again, it sets both to the same new password.
 #
 # Usage: user_password.sh [--dry-run] <login>
 #        user_password.sh [--dry-run] <database_name> <username>     (login = <database_name>_<username>)

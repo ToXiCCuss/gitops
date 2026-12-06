@@ -135,7 +135,7 @@ require_owner_name_not_taken_by_person() {
 }
 
 # The user is created in one transaction with its membership, so a failed run leaves no half-configured user.
-# An existing user (created by hand or before the scripts) gets the membership it is missing: without it the
+# An existing user from before the role model gets the membership it is missing: without it the
 # SET role of ensure_login_works_as_owner_role fails and the login has no privileges.
 ensure_owner_user() {
   if role_exists db_user; then
