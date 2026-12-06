@@ -5,14 +5,13 @@
 #                    {} means none: then the run only reports the databases it finds.
 #   logins:          application logins <db>_<name> with the role ro or rw (user_create); owner access is the login
 #                    <db>_owner. MariaDB has no ownerPrivileges or schemas (a database is its own schema).
-# people:            personal logins, one login for many databases, with ro or rw per database (person_grant). Only
-#                    with this key a person or a database that is missing here is taken away from the login. Leave the
-#                    key out until the file comes from export_declared.sh, {} means none.
+# people:            personal logins, one login for many databases, with ro or rw per database (person_grant).
+#                    Personal logins are only made through this file: a person or a database that is missing here is
+#                    taken away from the login, also from one made by hand. {} means none.
 # removed:           what the timer deletes for good after a merge: databases: [<db>] (with all data, roles and logins) and
 #                    logins: {<db>: [<name>]} (the login <db>_<name> with its password in Vault). Nothing else is ever
 #                    deleted. A name must not be declared and removed at once. Entries may be deleted once they ran.
 #
-# Not exported from docker01 yet: replace this file with the output of
-#   sudo scripts/mariadb/export_declared.sh
-# and check the comments it prints. Until then nothing is declared and the run only reports what exists.
+# The state of docker01 as exported on 2026-12-06: no databases and no personal logins yet.
 databases: {}
+people: {}

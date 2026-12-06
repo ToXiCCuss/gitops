@@ -142,7 +142,7 @@ Der NetBird-Join (Setup-Key) ist ein manueller Schritt; Ansible enthält keine S
 PostgreSQL 18, deklariert in `databases/postgresql.yaml` (Export vom 2026-11-01 + Developer Portal):
 `er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `fw_chaos`, `fw_chaos_dev`, `harbor`, `keycloak`. Personen-Logins: noch keine (`people:` nicht gesetzt).
 
-MariaDB läuft ebenfalls auf `docker01` (Event-Scheduler an, Audit-Log per Skript), deklariert in `databases/mariadb.yaml`. Noch nicht vom Server exportiert: die Datei deklariert keine Datenbank und hat kein `people:`, der Timer meldet nur (`sudo scripts/mariadb/export_declared.sh` erzeugt sie).
+MariaDB läuft ebenfalls auf `docker01` (Event-Scheduler an, Audit-Log per Skript), deklariert in `databases/mariadb.yaml` (Export vom 2026-12-06): noch keine Datenbanken, keine Personen-Logins (`people: {}`).
 
 ## Backups
 

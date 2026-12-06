@@ -78,7 +78,7 @@ People are declared under `people:` of `databases/<dbms>.yaml`; `apply_declared.
 
 `databases/postgresql.yaml` declares databases, application logins and personal logins of `docker01`. `scripts/postgresql/apply_declared.sh` makes the server match it (via the scripts above). Needs `yq` and `jq` (installed by role `base`).
 
-`databases/mariadb.yaml` does the same for MariaDB with `scripts/mariadb/apply_declared.sh`: the same keys (`databases:` with `logins:`, `people:`, `removed:`) without `ownerPrivileges` and `schemas` (a MariaDB database is its own schema). `databases: {}` is allowed, then the run only reports. The first file comes from `sudo scripts/mariadb/export_declared.sh` on `docker01` (comments for databases without the roles of `db_create` and for logins not named `<db>_<name>`); until it is committed the file declares nothing and has no `people:`.
+`databases/mariadb.yaml` does the same for MariaDB with `scripts/mariadb/apply_declared.sh`: the same keys (`databases:` with `logins:`, `people:`, `removed:`) without `ownerPrivileges` and `schemas` (a MariaDB database is its own schema). `databases: {}` is allowed, then the run only reports. The file comes from `sudo scripts/mariadb/export_declared.sh` on `docker01` (comments for databases without the roles of `db_create` and for logins not named `<db>_<name>`); the export of 2026-12-06 had no databases and no people. It has the key `people:`, so personal logins are made through the file only.
 
 ```yaml
 databases:
