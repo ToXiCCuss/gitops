@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Give the MariaDB backup login its privileges on every database, daily before the backup
+
+[Timer]
+OnCalendar={{ mariadb_backup_grants_calendar }}
+RandomizedDelaySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

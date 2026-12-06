@@ -1,0 +1,11 @@
+---
+# Checkout of this repository on the host (kept up to date by gitops-deploy.timer and postgresql-apply.timer).
+mariadb_backup_grants_repository_dir: /root/gitops
+
+# When the run starts (systemd calendar event, local time of the host): before the database dumps of restic-backup
+# (daily 03:00 UTC), so a database created since the day before is in the next dump.
+mariadb_backup_grants_calendar: "*-*-* 01:30:00"
+
+# Textfile collector directory of the node_exporter (the same as node_exporter_textfile_dir in the
+# node_exporter role). The service leaves the result of every run there, Prometheus alerts on it.
+mariadb_backup_grants_metrics_dir: /var/lib/prometheus/node-exporter

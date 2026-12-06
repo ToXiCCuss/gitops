@@ -17,8 +17,14 @@
 # new user goes to Vault (databases/mariadb/<username>) and is never printed; "reset" sets a new one.
 # Vault is written first, so an unreachable Vault stops the script before anything is changed.
 #
+# --grants-only gives the existing login the privileges on the databases created since the last run and changes
+# nothing else: no login is created, no password set, Vault is not needed. The timer of the Ansible role
+# mariadb_backup_grants runs it daily before the backup, so a database made without db_create.sh is in the next dump.
+#
 # Usage: backup_user_create.sh [--dry-run] [username] [reset]     (default username: backup)
-#        --dry-run  only report what would be changed
+#        backup_user_create.sh [--dry-run] --grants-only [username]
+#        --dry-run      only report what would be changed
+#        --grants-only  only the privileges of the existing login
 set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
@@ -33,20 +39,29 @@ readonly BACKUP_PRIVILEGES="SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES"
 readonly SYSTEM_DATABASES="'information_schema', 'mysql', 'performance_schema', 'sys'"
 
 RESET=false
+GRANTS_ONLY=false
 USER_NAME="$DEFAULT_USER_NAME"
 
 usage() {
-  log "Usage: $0 [--dry-run] [username] [reset]"
+  log "Usage: $0 [--dry-run] [username] [reset] | [--dry-run] --grants-only [username]"
   exit "$EXIT_USAGE"
 }
 
 parse_arguments() {
-  parse_options "$@"
+  local argument remaining=()
+  for argument in "$@"; do
+    if [[ $argument == --grants-only ]]; then
+      GRANTS_ONLY=true
+    else
+      remaining+=("$argument")
+    fi
+  done
+  parse_options "${remaining[@]}"
   ((${#POSITIONAL[@]} <= 2)) || usage
 
   USER_NAME=${POSITIONAL[0]:-$DEFAULT_USER_NAME}
   if ((${#POSITIONAL[@]} == 2)); then
-    [[ ${POSITIONAL[1]} == reset ]] || usage
+    [[ ${POSITIONAL[1]} == reset && $GRANTS_ONLY == false ]] || usage
     RESET=true
   fi
   validate_name "username" "$USER_NAME" "$MAX_NAME_LENGTH"
@@ -119,6 +134,14 @@ apply_backup_privileges() {
 main() {
   handle_help_request "$@"
   parse_arguments "$@"
+  if [[ $GRANTS_ONLY == true ]]; then
+    require_commands sudo mariadb
+    user_exists || die "the backup login $USER_NAME does not exist, create it with $0 (without --grants-only)"
+    ensure_no_global_privileges
+    apply_backup_privileges
+    return
+  fi
+
   require_commands sudo mariadb openssl
   require_vault_access
 

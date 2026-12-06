@@ -131,7 +131,7 @@ Inventory: nur `localhost` (Playbook läuft lokal auf dem jeweiligen Host); welc
 | `node_exporter` | ✓ | ✓ (+ PVC-Usage) |
 | `docker`, `gitops_deploy` | ✓ | |
 | `gameserver_access` (SFTP), `gameserver_backup` (02:30 UTC) | ✓ | |
-| `mariadb`, `mariadb_exporter` | ✓ | |
+| `mariadb`, `mariadb_exporter`, `mariadb_backup_grants` (01:30 UTC) | ✓ | |
 | `postgresql` (18), `postgresql_apply`, `postgres_exporter` | ✓ | |
 | `k3s` | | ✓ |
 
