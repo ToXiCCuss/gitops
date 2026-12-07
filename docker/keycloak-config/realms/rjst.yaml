@@ -324,6 +324,18 @@ clients:
     standardFlowEnabled: false
     directAccessGrantsEnabled: false
     serviceAccountsEnabled: true
+    # Since Keycloak 26.8.2 the admin API only accepts a token with the scope kc-admin-api (a 401 otherwise, even with the
+    # roles of realm-management). The list replaces the default scopes of the client, so it repeats the ones Keycloak gives
+    # a new client with a service account.
+    defaultClientScopes:
+      - acr
+      - basic
+      - email
+      - profile
+      - roles
+      - web-origins
+      - service_account
+      - kc-admin-api
 
   - clientId: arcane
     name: Arcane
