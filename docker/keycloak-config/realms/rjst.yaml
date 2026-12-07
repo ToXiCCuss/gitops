@@ -313,6 +313,18 @@ clients:
           access.token.claim: "true"
           userinfo.token.claim: "true"
 
+  # The catalog of the Developer Portal reads the teams (groups under /teams) and their members with this client, once an hour
+  # (catalog.providers.keycloakOrg of the repository developer-portal). It only reads: no login of people, no redirect.
+  - clientId: developer-portal-catalog
+    name: Developer Portal catalog sync
+    protocol: openid-connect
+    enabled: true
+    publicClient: false
+    secret: $(env:DEVELOPER_PORTAL_CATALOG_CLIENT_SECRET)
+    standardFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: true
+
   - clientId: arcane
     name: Arcane
     protocol: openid-connect
@@ -339,3 +351,14 @@ clients:
           id.token.claim: "true"
           access.token.claim: "true"
           userinfo.token.claim: "true"
+
+# The service account of that client may only look at users and groups (roles of the built-in client realm-management)
+users:
+  - username: service-account-developer-portal-catalog
+    enabled: true
+    serviceAccountClientId: developer-portal-catalog
+    clientRoles:
+      realm-management:
+        - query-groups
+        - query-users
+        - view-users
