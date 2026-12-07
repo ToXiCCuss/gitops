@@ -66,7 +66,7 @@ services:
 
   # UI dashboard
   dashboard:
-    image: netbirdio/dashboard:v2.100.0
+    image: netbirdio/dashboard:v2.101.0
     container_name: netbird-dashboard
     restart: unless-stopped
     # 7-day peak 42 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
@@ -96,7 +96,7 @@ services:
 
   # Combined server (Management + Signal + Relay + STUN)
   netbird-server:
-    image: netbirdio/netbird-server:0.84.1
+    image: netbirdio/netbird-server:0.85.0
     container_name: netbird-server
     restart: unless-stopped
     # 7-day peak 160 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
@@ -148,7 +148,7 @@ services:
 
   # NetBird Proxy - exposes internal resources to the internet
   proxy:
-    image: netbirdio/reverse-proxy:0.84.1
+    image: netbirdio/reverse-proxy:0.85.0
     container_name: netbird-proxy
     ports:
       - 51820:51820/udp
