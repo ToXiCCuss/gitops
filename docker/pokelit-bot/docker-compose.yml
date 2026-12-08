@@ -5,7 +5,7 @@
 # Renovate leaves the image alone (renovate.json): it cannot see the private repository.
 services:
   pokelit-bot:
-    image: toxiccuss/plbot:915bdc0fb8ae
+    image: toxiccuss/plbot:7ecc72568579
     container_name: pokelit-bot
     labels:
       gitops.type: "app"
