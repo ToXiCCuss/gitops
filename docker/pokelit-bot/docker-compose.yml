@@ -15,6 +15,10 @@ services:
       - 1.1.1.1
       - 8.8.8.8
     restart: unless-stopped
+    ports:
+      # VNC into the bot's browser (x11vnc is started by hand, see docs/docker.md). It has no password, so it is bound to the
+      # host's localhost only: reach it through an SSH tunnel, never open it in UFW
+      - "127.0.0.1:5900:5900"
     # 7-day peak 3383 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
     deploy:
       resources:

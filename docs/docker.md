@@ -45,6 +45,7 @@ Own Node.js app with a headed Chromium (not a Spring app, so not built by Jenkin
 - Keep the project name `pokelit-bot` so Compose uses the locally built image `pokelit-bot-pokelit-bot`. The Chromium profile lives in `/root/docker/pokelit-bot/profile`
 - New code: copy the source to `/opt/pokelit-bot`, then `cd /root/gitops/docker/pokelit-bot && sudo docker compose -p pokelit-bot build`, then `sudo scripts/docker/deploy.sh pokelit-bot`. A change of the compose file or `default.env` needs only the deploy
 - Logs: `/opt/pokelit-bot/logs`
+- Look into the bot's browser (e.g. to set the partner): on `docker01` start VNC with `sudo docker exec pokelit-bot x11vnc -display :99 -forever -nopw -rfbport 5900 -bg`, tunnel it with `ssh -L 5900:localhost:5900 <user>@docker01` and connect a VNC client to `localhost:5900`. Stop it afterwards with `sudo docker exec pokelit-bot pkill x11vnc`. The port is bound to `127.0.0.1` only, because VNC runs without a password
 
 ### Move an existing Pokelit profile
 
