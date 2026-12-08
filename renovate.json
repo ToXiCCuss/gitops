@@ -36,7 +36,7 @@
   ],
   "packageRules": [
     {
-      "description": "The Pokelit bot image is in a private Docker Hub repository Renovate cannot read. A new tag comes from npm run release in the bot repository (docs/docker.md: Pokelit bot).",
+      "description": "The tags of the Pokelit bot image are commits without an order, Renovate cannot compare them. A new tag comes from npm run release in the bot repository (docs/docker.md: Pokelit bot).",
       "matchPackageNames": [
         "toxiccuss/plbot"
       ],

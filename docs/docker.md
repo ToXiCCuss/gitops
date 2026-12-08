@@ -39,21 +39,18 @@ Before the first deploy with the bind mount, including a fresh install, create t
 
 ## Pokelit bot
 
-Own Node.js app with a headed Chromium (not a Spring app, so not built by Jenkins). The source is **not** in this repository: the image is built from `github.com/ToXiCCuss/pokelit-bot` with `npm run release` (on a developer machine) and pushed to the **private** Docker Hub repository `toxiccuss/plbot`, tagged with the bot's commit. The image holds the bot code, so the repository must stay private; the release script refuses to push while Docker Hub shows it publicly. The project is in `ALL_PROJECTS`: the timer deploys a new tag like any other change.
+Own Node.js app with a headed Chromium (not a Spring app, so not built by Jenkins). The source is **not** in this repository: the image is built from `github.com/ToXiCCuss/pokelit-bot` with `npm run release` (on a developer machine) and pushed to the public Docker Hub repository `toxiccuss/plbot`, tagged with the bot's commit; `docker01` pulls it without a login. The image holds the bot code but no credentials: the game login comes from Vault at runtime. The project is in `ALL_PROJECTS`: the timer deploys a new tag like any other change.
 
 - Login of the game account (`BOT_LOGIN_NAME`, `BOT_LOGIN_PASSWORD`) is in Vault `docker/pokelit-bot`; `BOT_REGION` is in `default.env`
 - **New code:** in the bot repository `npm run release`, then set the printed tag in `docker/pokelit-bot/docker-compose.yml` and merge. Push the image **before** the merge, or the next timer run fails on `pokelit-bot` (`DockerDeployFailed`). Rollback: `git revert` of the tag change
-- **Pull login:** `deploy.sh` reads `docker/registry/dockerhub` from Vault (`REGISTRY_LOGINS`) and logs in with a temporary Docker config that is removed after the run, so no credentials stay on the host. The token is a Docker Hub personal access token of `toxiccuss` with **Read-only** scope (Account settings → Personal access tokens). A token that expires makes the deploy of a new tag fail; the running container is not affected:
-  ```bash
-  vault kv put docker/registry/dockerhub server=docker.io username=toxiccuss token=-   # paste the token, then Ctrl+D
-  ```
 - The Chromium profile lives in `/root/docker/pokelit-bot/profile`, the logs in `/root/docker/pokelit-bot/logs`
 - Every release leaves a tagged image on `docker01`; `cleanup.sh` lists the old ones, remove them by hand with `docker rmi toxiccuss/plbot:<tag>`
-- Renovate leaves the image alone (`renovate.json`): it cannot read the private repository
+- Renovate leaves the image alone (`renovate.json`): its tags are commits without an order, a new one comes only from a release
+- Look into the bot's browser (e.g. to set the partner): on `docker01` start VNC with `sudo docker exec pokelit-bot x11vnc -display :99 -forever -nopw -rfbport 5900 -bg`, tunnel it with `ssh -L 5900:localhost:5900 <user>@docker01` and connect a VNC client to `localhost:5900`. Stop it afterwards with `sudo docker exec pokelit-bot pkill x11vnc`. The port is bound to `127.0.0.1` only, because VNC runs without a password
 
 ### Move from the image built on the host
 
-Once, on `docker01`, before the first deploy with the Docker Hub image. Store the token in Vault first (see above), keep the old image until the bot runs:
+Once, on `docker01`, before the first deploy with the Docker Hub image. Keep the old image until the bot runs:
 
 ```bash
 sudo install -d -m 0700 /root/docker/pokelit-bot
@@ -63,7 +60,6 @@ sudo docker logs --tail 50 pokelit-bot
 ```
 
 Then `/opt/pokelit-bot` and the image `pokelit-bot-pokelit-bot` are no longer used: remove them with `sudo rm -rf /opt/pokelit-bot` and `sudo docker rmi pokelit-bot-pokelit-bot`. Rollback before that: revert the compose change, move the logs back and deploy `pokelit-bot` again; the old image is still on the host.
-- Look into the bot's browser (e.g. to set the partner): on `docker01` start VNC with `sudo docker exec pokelit-bot x11vnc -display :99 -forever -nopw -rfbport 5900 -bg`, tunnel it with `ssh -L 5900:localhost:5900 <user>@docker01` and connect a VNC client to `localhost:5900`. Stop it afterwards with `sudo docker exec pokelit-bot pkill x11vnc`. The port is bound to `127.0.0.1` only, because VNC runs without a password
 
 ### Move an existing Pokelit profile
 

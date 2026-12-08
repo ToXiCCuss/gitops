@@ -39,10 +39,6 @@
 # A project whose compose file uses the label gitops.files-hash: "${GITOPS_FILES_HASH:-}" is recreated when any file of its folder
 # changed, also a script that is mounted into the container (a mounted file is otherwise not noticed by Compose).
 #
-# A project in REGISTRY_LOGINS pulls its image from a private registry. The login is docker/registry/<registry> in Vault (keys
-# server, username, token); the script logs in with a Docker config of its own (a temporary DOCKER_CONFIG, removed at the end),
-# so the credentials never stay in /root/.docker/config.json. Only the pull needs them: a restart uses the local image.
-#
 # A project can have a pre-deploy.sh: it is run with bash after the variables were
 # checked and before the container is started. If it fails, that project is not deployed.
 # =============================================================================
@@ -72,9 +68,6 @@ S3_IDENTITIES=(restic-backup:restic-backup offsite-sync:offsite-sync)
 # Projects whose secrets are a file in the container instead of environment variables (see the header). Their compose file has the
 # secret vault_env (file: /run/gitops/<project>/vault.env) and their scripts read /run/secrets/vault_env
 SECRETS_AS_FILE=(restic-backup offsite-sync)
-
-# Projects whose image is in a private registry, as project:registry. The login is docker/registry/<registry> in Vault (see the header)
-REGISTRY_LOGINS=(pokelit-bot:dockerhub)
 SHARED_NETWORK="shared"
 SHARED_NETWORK_SUBNET="172.28.0.0/24"
 VAULT_ADDR="${VAULT_ADDR:-https://vault.k8sdev.rjst.de}"
@@ -91,8 +84,6 @@ METRICS_FILE=""
 PROJECTS=()
 VAULT_TOKEN=""
 VAULT_ENV_FILES=()
-REGISTRY_CONFIG_DIR=""
-LOGGED_IN_REGISTRIES=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -267,37 +258,6 @@ append_s3_keys() {
         || { error "$1: $VAULT_KV_MOUNT/s3/$2 holds no access_key and secret_key (docs/vault.md: Secrets)"; return 1; }
 }
 
-# registry_of <project>: the private registry of the project, empty if it has none
-registry_of() {
-    local entry
-    for entry in "${REGISTRY_LOGINS[@]}"; do
-        [[ "${entry%%:*}" != "$1" ]] || echo "${entry#*:}"
-    done
-}
-
-# registry_login <registry>: logs in to the registry with docker/registry/<registry> from Vault, once per run, into the Docker config
-# REGISTRY_CONFIG_DIR (created here, removed by cleanup). The token goes to docker login through stdin, never as an argument
-registry_login() {
-    local entry response server username token output
-    for entry in "${LOGGED_IN_REGISTRIES[@]+"${LOGGED_IN_REGISTRIES[@]}"}"; do
-        [[ "$entry" != "$1" ]] || return 0
-    done
-    [[ -n "$VAULT_TOKEN" ]] || vault_login || return 1
-    response=$(vault_get "registry/$1") || return 1
-    server=$(jq -r '.data.data.server // empty' <<<"$response")
-    username=$(jq -r '.data.data.username // empty' <<<"$response")
-    token=$(jq -r '.data.data.token // empty' <<<"$response")
-    [[ -n "$server" && -n "$username" && -n "$token" ]]         || { error "$VAULT_KV_MOUNT/registry/$1 needs the keys server, username and token (docs/docker.md: Pokelit bot)"; return 1; }
-    [[ -n "$REGISTRY_CONFIG_DIR" ]] || REGISTRY_CONFIG_DIR=$(mktemp -d)
-    # The output of docker login holds no secret; it is shown only when the login fails
-    if ! output=$(printf '%s' "$token" | DOCKER_CONFIG="$REGISTRY_CONFIG_DIR" docker login "$server" --username "$username" --password-stdin 2>&1); then
-        error "docker login to $server as $username failed (token expired or revoked?): $output"
-        return 1
-    fi
-    LOGGED_IN_REGISTRIES+=("$1")
-    info "Logged in to $server as $username"
-}
-
 # secrets_as_file <project>: succeeds if the project gets its secrets as a file in the container (SECRETS_AS_FILE)
 secrets_as_file() {
     local entry
@@ -347,7 +307,6 @@ cleanup() {
     for file in "${VAULT_ENV_FILES[@]+"${VAULT_ENV_FILES[@]}"}"; do
         rm -f "$file"
     done
-    [[ -z "$REGISTRY_CONFIG_DIR" ]] || rm -rf -- "$REGISTRY_CONFIG_DIR"
     if [[ -n "$VAULT_TOKEN" ]]; then
         vault_header | curl -fsS -m "$VAULT_TIMEOUT_SECONDS" -X POST -H @- "$VAULT_ADDR/v1/auth/token/revoke-self" >/dev/null 2>&1 || true
     fi
@@ -406,18 +365,13 @@ for project in "${PROJECTS[@]}"; do
         write_vault_env "$project" || { FAILED+=("$project"); continue; }
     fi
     check_env "$project" || { FAILED+=("$project"); continue; }
-    registry=$(registry_of "$project")
-    if [[ -n "$registry" ]]; then
-        registry_login "$registry" || { FAILED+=("$project"); continue; }
-    fi
     if [[ -f "$dir/pre-deploy.sh" ]]; then
         bash "$dir/pre-deploy.sh" || { error "$project: pre-deploy.sh failed"; FAILED+=("$project"); continue; }
     fi
 
     proj="${project,,}"
     [[ -z "$ADOPT" ]] || adopt "$project" "$proj"
-    # A project with a private registry pulls with the Docker config of its login, the others keep the default one
-    if (cd "$dir" && { [[ -z "$registry" ]] || export DOCKER_CONFIG="$REGISTRY_CONFIG_DIR"; } && GITOPS_FILES_HASH="$(files_hash "$dir")" GITOPS_SECRETS_HASH="$(secrets_hash "$project")" docker compose -p "$proj" up -d); then
+    if (cd "$dir" && GITOPS_FILES_HASH="$(files_hash "$dir")" GITOPS_SECRETS_HASH="$(secrets_hash "$project")" docker compose -p "$proj" up -d); then
         success "$project is up"
         SUCCEEDED+=("$project")
     else

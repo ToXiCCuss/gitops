@@ -25,7 +25,7 @@ flowchart LR
 |---|---|---|
 | `argocd` | secrets of the Kubernetes apps (`argocd/data/<app>`) | Argo CD AVP plugin |
 | `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Jenkins, Spring apps |
-| `docker` | secrets of Docker projects (`docker/<project>`), S3 keys (`docker/s3/<identity>`) and pull logins of private registries (`docker/registry/<registry>`, [docker.md](docker.md#pokelit-bot)) | `deploy.sh` (AppRole `docker01`) |
+| `docker` | secrets of Docker projects (`docker/<project>`) and S3 keys (`docker/s3/<identity>`) | `deploy.sh` (AppRole `docker01`) |
 | `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the host (AppRole `dbadmin`) |
 
 The AVP plugin (`avp-helm`/`avp`) reads at sync time: a missing path makes that Application fail to render, so populate Vault **before** the `secrets` app is applied. No script is needed, only the `vault` CLI and `kubectl`. On a fresh setup reach Vault by port-forward (`kubectl port-forward -n vault svc/vault 8200:8200`, `export VAULT_ADDR=http://127.0.0.1:8200`); later `https://vault.k8sdev.rjst.de` works over NetBird.
