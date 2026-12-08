@@ -16,7 +16,7 @@ Deployment-Wege:
 | Ziel | Auslöser | Rollback |
 |---|---|---|
 | Kubernetes (`kubernetes/`) | Merge auf `master`, Argo CD synct sofort (`automated`, `prune`, `selfHeal`) | `git revert` |
-| Docker (`docker/`) | `gitops-deploy.timer` 08/11/14/17/20:00 (NetBird-Projekt und `pokelit-bot` von Hand) | `git revert` |
+| Docker (`docker/`) | `gitops-deploy.timer` 08/11/14/17/20:00 (NetBird-Projekt von Hand) | `git revert` |
 | Hosts (`ansible/`) | von Hand: `--check --diff`, dann Apply | `git revert` + erneut ausführen |
 | Datenbank-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30, `mariadb-apply.timer` 08/11/14/17/20:45 (ohne `--prune`, inkl. `removed:`) | `git revert` |
 | Eigene Spring-Apps, Developer Portal | Jenkins, `helm upgrade` (nicht aus diesem Repo) | Jenkins |
@@ -112,9 +112,9 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | `arcane` | `ghcr.io/getarcaneapp/manager:v3.2.1` | Docker-Management-UI, `arcane.proxy.rjst.de` |
 | `cadvisor` | `gcr.io/cadvisor/cadvisor:v0.55.1` | Container-Metriken |
 | `vhserver` | `ghcr.io/gameservermanagers/gameserver:vh` | Valheim-Gameserver (`/srv/gameservers/vhserver`) |
-| `pokelit-bot` | lokal gebaut aus `/opt/pokelit-bot` | eigener Bot, nicht im Timer, Deploy von Hand |
+| `pokelit-bot` | `toxiccuss/plbot` (privat, Docker Hub) | eigener Bot, Tag = Commit des Bots, Release mit `npm run release` |
 
-Alle Images außer NetBird sind per Digest gepinnt. Konfiguration: `default.env` (Git) + `override.env` (nur auf dem Server) + Secrets aus Vault (`vault.env.example` als Vorlage).
+Alle Images außer NetBird und `pokelit-bot` (eigenes Image, Tag = Commit) sind per Digest gepinnt. Konfiguration: `default.env` (Git) + `override.env` (nur auf dem Server) + Secrets aus Vault (`vault.env.example` als Vorlage).
 
 ### Keycloak-Clients (Realm `rjst`)
 
@@ -160,6 +160,6 @@ Nicht gesichert: Kubernetes-PVCs außer Forgejo, etcd-Snapshots, Jenkins-Build-H
 ## Zu prüfen (nur live möglich)
 
 - Ob alle Argo-CD-Apps `Synced`/`Healthy` sind und die Versionen oben tatsächlich laufen
-- Ob die Docker-Container auf `docker01` den Stand von `master` haben (Timer-Lauf, manuelle Projekte `netbird`, `pokelit-bot`)
+- Ob die Docker-Container auf `docker01` den Stand von `master` haben (Timer-Lauf, manuelles Projekt `netbird`)
 - Ob die Ansible-Rollen zuletzt mit dem aktuellen Stand angewendet wurden (kein automatischer Lauf)
 - Ob `databases/postgresql.yaml` und der echte Zustand übereinstimmen (`export_declared.sh`)

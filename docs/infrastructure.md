@@ -123,7 +123,7 @@ Not drawn, because almost everything has them:
 | Arcane | docker01 | Docker socket, Keycloak | Vault |
 | NetBird server | docker01 | nothing: starts without Vault | Vault, copied to the host at deploy |
 | cAdvisor, Valheim | docker01 | nothing | - |
-| pokelit-bot | docker01 | image built on the host | Vault |
+| pokelit-bot | docker01 | Docker Hub (private image) | Vault |
 
 Docker projects get their secrets at deploy time, so a deploy needs Vault (and therefore `k8sdev01`).
 

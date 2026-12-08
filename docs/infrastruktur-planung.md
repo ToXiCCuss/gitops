@@ -168,7 +168,7 @@ flowchart LR
 | Arcane | docker01 | Docker-Socket, Keycloak | Vault |
 | NetBird-Server | docker01 | nichts, startet ohne Vault | Vault, beim Deploy auf den Host kopiert |
 | cAdvisor, Valheim | docker01 | nichts | – |
-| pokelit-bot | docker01 | Image, das auf dem Host gebaut wird | Vault |
+| pokelit-bot | docker01 | Docker Hub (privates Image) | Vault |
 
 **Die beiden Server hängen gegenseitig voneinander ab:**
 

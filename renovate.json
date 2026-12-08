@@ -36,6 +36,13 @@
   ],
   "packageRules": [
     {
+      "description": "The Pokelit bot image is in a private Docker Hub repository Renovate cannot read. A new tag comes from npm run release in the bot repository (docs/docker.md: Pokelit bot).",
+      "matchPackageNames": [
+        "toxiccuss/plbot"
+      ],
+      "enabled": false
+    },
+    {
       "description": "The CRD chart and kube-prometheus-stack must ship the same prometheus-operator version, so they are raised in one PR, also when one of them is a major and the other a minor update. Compare the appVersion of both charts before merging.",
       "matchPackageNames": [
         "kube-prometheus-stack",
