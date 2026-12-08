@@ -4,7 +4,7 @@
 # Pokelit bot). Renovate leaves the image alone (renovate.json): its tags are commits, a new one comes only from a release.
 services:
   pokelit-bot:
-    image: toxiccuss/plbot:7ecc72568579
+    image: toxiccuss/plbot:745a2fa4e56c
     container_name: pokelit-bot
     labels:
       gitops.type: "app"
