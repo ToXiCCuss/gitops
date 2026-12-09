@@ -85,6 +85,12 @@ spec:
             extraEnvFrom: |
               - secretRef:
                   name: keycloak
+            # Prometheus scrapes the metrics of the management port (job keycloak-http): TargetDown, the Keycloak dashboard
+            # (kubernetes/monitoring/kubectl/dashboard-keycloak.yaml). Prometheus picks up ServiceMonitors of every namespace.
+            serviceMonitor:
+              enabled: true
+              interval: 30s
+              scrapeTimeout: 10s
             serviceAccount:
               automountServiceAccountToken: false
             podSecurityContext:
