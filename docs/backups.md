@@ -92,6 +92,7 @@ docker exec offsite-sync sh -c 'wget -q -O /dev/null --header "Content-Type: app
 | `gameserver_backup_success{server}`, `gameserver_backup_last_run_timestamp_seconds`, plus `backup_last_success_timestamp_seconds{backup="gameserver-<server>"}` and `backup_last_duration_seconds` | `gameserver-backup.sh` (timer per game server), `gameserver-backup-<server>.prom` | `GameserverBackupFailed`, `BackupTooOld` (26 h), `GameserverBackupNeverReported` |
 | `restic_repository_size_bytes`, `restic_repository_snapshots`, `restic_repository_newest_snapshot_timestamp_seconds` (UTC) | last step `stats`, `restic-backup-<repository>-repository.prom` | none; Backups dashboard tables/graph |
 
+- `restic-backup` deletes `restic-backup-<repository>-<step>.prom` of a repository it no longer knows (`REPOSITORIES` in `backup.sh`) at the start of every run: the node_exporter would serve such a file with its last values for ever. A new repository goes into `REPOSITORIES`/`CHECK_ONLY_REPOSITORIES`, a retired one needs no manual cleanup
 - Alerts go through Alertmanager to Discord (webhook in Vault `argocd/data/prometheus#discord_webhook_url`)
 - `netbird_backup.sh` writes no metric (only its own Discord message; NetBird is backed up by hand with each update)
 - Run log of `restic-backup`: `docker logs restic-backup`

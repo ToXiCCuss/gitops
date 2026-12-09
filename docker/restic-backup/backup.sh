@@ -31,6 +31,11 @@ MARIADB_SKIPPED_DATABASES="information_schema performance_schema mysql sys"
 METRICS_DIR=/metrics
 JOB_NAME=restic-backup
 
+# The repositories this job writes metrics for. Metrics files of any other repository are removed (remove_stale_metrics),
+# so a repository that was retired does not stay in Prometheus with its last values. Repositories that are only checked:
+CHECK_ONLY_REPOSITORIES="vault netbird forgejo"
+REPOSITORIES="docker databases $CHECK_ONLY_REPOSITORIES"
+
 # Time of the newest snapshot, 0 without snapshots. The zone of the writer is ignored (fromdate cannot read offsets
 # or nanoseconds): netbird_backup.sh may run in local time, a few hours do not matter for an age shown in days
 NEWEST_SNAPSHOT_FILTER='map(.time[0:19] + "Z" | fromdate) | max // 0'
@@ -49,6 +54,20 @@ notify_failure() {
 publish_metrics() {
     cat > "$METRICS_DIR/$1.prom.tmp" && mv "$METRICS_DIR/$1.prom.tmp" "$METRICS_DIR/$1.prom" \
         || echo "Writing the metrics failed" >&2
+}
+
+# remove_stale_metrics: deletes $JOB_NAME-<repository>-<step>.prom of a repository that is not in REPOSITORIES. The
+# node_exporter keeps serving such a file with its last values for ever. The heartbeat $JOB_NAME.prom and the files of
+# other jobs do not match the pattern. A repository name has no "-" (the step may have one, e.g. backup-postgresql)
+remove_stale_metrics() {
+    for file in "$METRICS_DIR/$JOB_NAME"-*.prom; do
+        [ -e "$file" ] || continue
+        name=${file#"$METRICS_DIR/$JOB_NAME-"}
+        repository=${name%%-*}
+        case " $REPOSITORIES " in *" $repository "*) continue ;; esac
+        echo "Removing the metrics of the unknown repository $repository: $file"
+        rm -f "$file" || echo "Removing $file failed" >&2
+    done
 }
 
 # last_success_of <file>: the time of the last success from the previous metrics file of a step, 0 if there is none
@@ -212,6 +231,7 @@ run_databases() {
 run_nightly() {
     run_started=$(date +%s)
     FAILED_STEPS=""
+    remove_stale_metrics
     select_repository docker s3
     # Without a new snapshot there is nothing to thin out, check still runs
     if run_step docker backup backup_key_files; then
@@ -221,7 +241,7 @@ run_nightly() {
     run_step docker check check_repository
     run_step docker stats write_repository_metrics
     run_databases
-    for repository in vault netbird forgejo; do
+    for repository in $CHECK_ONLY_REPOSITORIES; do
         select_repository "$repository" s3
         run_step "$repository" check check_repository
         run_step "$repository" stats write_repository_metrics
