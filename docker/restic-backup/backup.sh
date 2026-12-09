@@ -2,13 +2,13 @@
 # Nightly restic run on the local RustFS S3. All steps run one after the other in one run, so they
 # never fight over the repository lock:
 #   repository docker:        backup of the key files, forget, prune, check
-#   repository databases:     logical dumps of PostgreSQL and MariaDB, forget, prune, check
+#   repository databases:     logical dumps of PostgreSQL, forget, prune, check
 #   repositories vault, netbird, forgejo: check only
 #   every repository:         stats, its size and snapshots as metrics
 # Every step leaves its result for the node_exporter textfile collector, Prometheus alerts on it.
 set -u
 
-apk add --no-cache restic rclone curl jq postgresql-client mariadb-client >/dev/null || { echo "apk add failed" >&2; exit 1; }
+apk add --no-cache restic rclone curl jq postgresql-client >/dev/null || { echo "apk add failed" >&2; exit 1; }
 
 . /common.sh
 
@@ -24,8 +24,6 @@ RETRY_LOCK=15m
 
 # Scratch folder of the dumps (a bind mount of the compose file), emptied after every backup
 DUMP_DIR=/dump
-# Databases that are no data of the application: MariaDB internals (users come from databases/mariadb.yaml)
-MARIADB_SKIPPED_DATABASES="information_schema performance_schema mysql sys"
 
 # Mount of the textfile collector directory of the node_exporter, see docker-compose.yml
 METRICS_DIR=/metrics
@@ -127,22 +125,6 @@ dump_postgresql() {
     return "$dump_status"
 }
 
-# dump_mariadb <directory>: one SQL file per database, consistent without locking (InnoDB, --single-transaction).
-# The connection stays on the Docker bridge to the host, so TLS is off (the MariaDB 11 client would otherwise insist on a verified certificate)
-dump_mariadb() {
-    export MYSQL_PWD="$MARIADB_PASSWORD"
-    dump_status=0
-    names=$(mariadb --host "$MARIADB_HOST" --port "$MARIADB_PORT" --user "$MARIADB_USER" --skip-ssl \
-        --batch --skip-column-names --execute "SHOW DATABASES") || return 1
-    for name in $names; do
-        case " $MARIADB_SKIPPED_DATABASES " in *" $name "*) continue ;; esac
-        mariadb-dump --host "$MARIADB_HOST" --port "$MARIADB_PORT" --user "$MARIADB_USER" --skip-ssl \
-            --single-transaction --routines --events --triggers "$name" > "$1/$name.sql" \
-            || { echo "mariadb-dump of $name failed" >&2; rm -f "$1/$name.sql"; dump_status=1; }
-    done
-    return "$dump_status"
-}
-
 # backup_dumps <engine> <dump function>: dumps into a scratch folder first and backs up the files. A pipe into
 # "restic backup --stdin" would be shorter, but /bin/sh has no pipefail: a dump that died halfway would be a
 # snapshot that looks fine. The folder holds all data in plain text, so it is removed in every case
@@ -163,10 +145,6 @@ backup_dumps() {
 
 backup_postgresql() {
     backup_dumps postgresql dump_postgresql
-}
-
-backup_mariadb() {
-    backup_dumps mariadb dump_mariadb
 }
 
 prune_unused_data() {
@@ -197,10 +175,6 @@ run_databases() {
     select_repository databases s3
     databases_backed_up=""
     run_step databases backup-postgresql backup_postgresql && databases_backed_up=1
-    # MariaDB is optional: without a password in Vault there is no step
-    if [ -n "${MARIADB_PASSWORD:-}" ]; then
-        run_step databases backup-mariadb backup_mariadb && databases_backed_up=1
-    fi
     if [ -n "$databases_backed_up" ]; then
         run_step databases forget forget_old_dumps
         run_step databases prune prune_unused_data

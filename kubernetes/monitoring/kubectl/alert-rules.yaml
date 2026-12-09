@@ -41,28 +41,6 @@ spec:
 
 ---
 
-# Same for the mysqld_exporter: it keeps answering when MariaDB is down.
-apiVersion: monitoring.coreos.com/v1
-kind: PrometheusRule
-metadata:
-  name: mariadb
-  namespace: prometheus
-  annotations:
-    argocd.argoproj.io/sync-wave: "4"
-spec:
-  groups:
-    - name: mariadb
-      rules:
-        - alert: MariaDBDown
-          expr: mysql_up == 0
-          for: 2m
-          labels:
-            severity: critical
-          annotations:
-            summary: "MariaDB on {{ $labels.instance }} is not reachable by the exporter"
-
----
-
 # The node_exporter runs on the hosts and in the cluster. RAM-backed and boot filesystems are left out, they
 # fill up or sit at 100 % without being a problem. The same selector feeds the disk panel of the Status dashboard.
 apiVersion: monitoring.coreos.com/v1
@@ -212,9 +190,9 @@ spec:
           annotations:
             summary: "The gitops-deploy timer on docker01 never reported a successful run"
 ---
-# apply_declared.sh --metrics-file (started by the timers postgresql-apply and mariadb-apply on docker01, Ansible roles
-# postgresql_apply and mariadb_apply) leaves the result of every run in the textfile collector of the node_exporter,
-# with the label dbms (postgresql or mariadb). databases/<dbms>.yaml reaches the server within 3 hours of a merge to
+# apply_declared.sh --metrics-file (started by the timer postgresql-apply on docker01, Ansible role
+# postgresql_apply) leaves the result of every run in the textfile collector of the node_exporter,
+# with the label dbms (postgresql). databases/<dbms>.yaml reaches the server within 3 hours of a merge to
 # master, so a run that stays failed or a timer that does not run means the access on docker01 differs from Git.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -236,9 +214,8 @@ spec:
           annotations:
             summary: "databases/{{ $labels.dbms }}.yaml cannot be applied on {{ $labels.instance }} (journalctl -u {{ $labels.dbms }}-apply)"
         # also fires when the timer is stopped or the AppRole files of Vault are missing (the unit is then skipped).
-        # The timers run every 3 hours from 08:30 (PostgreSQL) and 08:45 (MariaDB) to 20:45 local time
-        # (postgresql_apply_calendar, mariadb_apply_calendar), so the rule only looks at 08:00-18:00 UTC and allows
-        # one missed run.
+        # The timer runs every 3 hours from 08:30 to 20:30 local time (postgresql_apply_calendar), so the rule
+        # only looks at 08:00-18:00 UTC and allows one missed run.
         - alert: DatabasesApplyStale
           expr: time() - gitops_databases_last_success_timestamp_seconds > 21600 and on() (hour() >= 8 and hour() < 18)
           for: 15m
@@ -247,11 +224,9 @@ spec:
           annotations:
             summary: "The last successful apply of databases/{{ $labels.dbms }}.yaml on {{ $labels.instance }} is more than six hours ago"
         # absent() of a series with dbms="..." carries that label. for: 2h so that the alert does not fire between the
-        # merge of the rule and the Ansible run on the host (mariadb-apply) or the first run of the new script
+        # merge of the rule and the Ansible run on the host or the first run of the new script
         - alert: DatabasesApplyNeverReported
-          expr: >-
-            absent(gitops_databases_last_success_timestamp_seconds{dbms="postgresql"})
-            or absent(gitops_databases_last_success_timestamp_seconds{dbms="mariadb"})
+          expr: absent(gitops_databases_last_success_timestamp_seconds{dbms="postgresql"})
           for: 2h
           labels:
             severity: warning

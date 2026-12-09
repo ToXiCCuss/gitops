@@ -236,7 +236,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "min(mysql_up) or vector(0)",
+              "expr": "min(mysql_up)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -246,6 +246,7 @@ data:
           ],
           "fieldConfig": {
             "defaults": {
+              "noValue": "N/A",
               "mappings": [
                 {
                   "type": "value",
@@ -712,7 +713,7 @@ data:
         {
           "id": 19,
           "type": "stat",
-          "title": "Databases apply: last success (every 3 h, PostgreSQL 08:30-20:30, MariaDB 08:45-20:45, alert after 6 h by day)",
+          "title": "Databases apply: last success (every 3 h, PostgreSQL 08:30-20:30, alert after 6 h by day)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
