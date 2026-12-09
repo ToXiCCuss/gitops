@@ -27,13 +27,13 @@ flowchart TB
     vault[("Vault")]
     mesh["Istio gateways (public + internal)"]
     apps["Harbor, Jenkins, Forgejo, Developer Portal"]
+    kc["Keycloak"]
     obs["Prometheus, Grafana, Loki, Tempo"]
     nbop["NetBird operator + router"]
   end
   subgraph docker01["docker01"]
     timer["gitops-deploy timer"]
     nb["NetBird server"]
-    kc["Keycloak"]
     db[("PostgreSQL")]
     s3[("RustFS S3")]
     pel["Valheim game server"]
@@ -46,9 +46,9 @@ flowchart TB
   mesh --> apps
   mesh --> obs
   apps -->|"OIDC login"| kc
+  kc --> db
   apps --> db
   timer -->|"Compose projects"| nb
-  timer --> kc
   timer --> s3
   timer --> pel
   nbop --- nb
@@ -57,8 +57,8 @@ flowchart TB
 
 | Host | Runs | Reached via |
 |---|---|---|
-| `k8sdev01` | k3s: Argo CD, Vault, Istio, Harbor, Jenkins, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.k8sdev.rjst.de`); public hosts only through the public Istio gateway |
-| `docker01` | Compose projects (NetBird server, Keycloak, RustFS, backups, game servers, cAdvisor), PostgreSQL 18, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
+| `k8sdev01` | k3s: Argo CD, Vault, Istio, Keycloak, Harbor, Jenkins, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.k8sdev.rjst.de`); public hosts only through the public Istio gateway |
+| `docker01` | Compose projects (NetBird server, RustFS, backups, game servers, cAdvisor), PostgreSQL 18, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
 
 ## How a change goes live
 

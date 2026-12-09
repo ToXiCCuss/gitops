@@ -17,7 +17,7 @@ spec:
     serviceAccount:
       name: vault-config
   path: oidc
-  OIDCDiscoveryURL: https://auth.proxy.rjst.de/realms/rjst
+  OIDCDiscoveryURL: https://auth.k8sdev.rjst.de/realms/rjst
   OIDCClientID: vault
   OIDCCredentials:
     secret:
@@ -28,7 +28,7 @@ spec:
 ---
 
 # A user without one of the roles is refused at the login (boundClaims). The roles come from the Keycloak client vault
-# (docker/keycloak-config/realms/rjst.yaml) in the claim roles.
+# (kubernetes/infra/kubectl/kube-keycloak-config.yaml) in the claim roles.
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: JWTOIDCAuthEngineRole
 metadata:

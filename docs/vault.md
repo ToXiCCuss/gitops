@@ -192,6 +192,7 @@ kv_set -mount=argocd harbor database.username=<owner> "database.password=$(vault
 | `argocd/data/vault` | `oidc.client_secret` (client `vault`) |
 | `argocd/data/forgejo` | `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.*`, `backup.*` |
 | `argocd/data/developer-portal` | `oidc.client_secret`, `backend.secret`, `database.*` |
+| `argocd/data/keycloak` | `database.username`, `database.password` (role `keycloak_owner`), `bootstrap_admin_password`, `config.username`, `config.password` (user of the realm master for the Job), `rustfs.client_secret`, `arcane.client_secret` |
 | `argocd/data/valkey` | `password` (user `default` of Valkey, the apps get the same value) |
 
 ## Vault Config Operator
@@ -252,7 +253,7 @@ done
 
 ## Login with Keycloak (OIDC)
 
-Besides root token and Kubernetes login, Vault accepts a Keycloak login. Roles of client `vault` (`docker/keycloak-config/realms/rjst.yaml`) are external groups with one policy each:
+Besides root token and Kubernetes login, Vault accepts a Keycloak login. Roles of client `vault` (`kubernetes/infra/kubectl/kube-keycloak-config.yaml`) are external groups with one policy each:
 
 | Keycloak role | Policy | Rights |
 |---|---|---|
@@ -268,10 +269,10 @@ for group in admin developer; do
 done
 ```
 
-- Client secret `argocd/data/vault#oidc.client_secret` is generated; copy it into Vault `docker/keycloak-config` as `VAULT_CLIENT_SECRET`, then `sudo scripts/docker/deploy.sh keycloak-config`
+- Client secret `argocd/data/vault#oidc.client_secret` is generated; the Job `keycloak-config` reads it from there, nothing to copy
 - Argo CD renders the secret as `vault/vault-oidc` (`kubernetes/secrets/vault-oidc.yaml`); the operator reads it there and needs no right on `argocd/data/vault`
 - UI: method **OIDC**, type `default` into **Role** (empty gives "Invalid role"), or `vault login -method=oidc`. Give users the role `vault` in Keycloak (client roles)
-- Vault reads Keycloak's discovery when the config is written and the pod needs `auth.proxy.rjst.de` at login: on failure check cluster DNS first
+- Vault reads Keycloak's discovery when the config is written and the pod needs `auth.k8sdev.rjst.de` at login: on failure check cluster DNS first
 
 ## Backups
 

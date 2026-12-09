@@ -25,8 +25,7 @@ services:
         limits:
           memory: 512M
 
-# The shared network of the single-container projects (created by scripts/docker/deploy.sh, docs/docker.md: Network):
-# Arcane reaches Keycloak by its container name, http://keycloak:8080
+# The shared network of the single-container projects (created by scripts/docker/deploy.sh, docs/docker.md: Network)
 networks:
   default:
     name: shared

@@ -18,7 +18,7 @@ configs:
     # Keycloak tokens live 5 minutes: the threshold renews them before that, otherwise the UI logs out.
     oidc.config: |
       name: Keycloak
-      issuer: https://auth.proxy.rjst.de/realms/rjst
+      issuer: https://auth.k8sdev.rjst.de/realms/rjst
       clientID: argocd
       clientSecret: $argocd-oidc:clientSecret
       refreshTokenThreshold: 2m

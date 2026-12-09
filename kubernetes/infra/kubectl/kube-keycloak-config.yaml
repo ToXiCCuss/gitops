@@ -1,0 +1,450 @@
+# Realm as code: the realm rjst, its client roles and one client per app. A PostSync hook (the Job below) applies the file
+# through the admin API with keycloak-config-cli (https://github.com/adorsys/keycloak-config-cli) after every sync of
+# infra-kubectl and is deleted at the next one. The import is idempotent: only what the job created itself is removed when
+# it disappears from the file. Check the result with: kubectl -n keycloak logs job/keycloak-config
+#
+# NOT in the file: users, passwords and group membership. They are created in the UI and live in the database on docker01
+# (dumped by restic-backup).
+#
+# $(env:NAME) is replaced by keycloak-config-cli from the Secret keycloak-config (kubernetes/secrets/keycloak.yaml); an
+# undefined variable stops the import. docs/keycloak.md: Realm as code.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-config-realms
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+data:
+  rjst.yaml: |
+    # The realm of the apps. Users and their passwords are not in here: they are created in the Keycloak UI
+    # and live in the database (backed up by restic-backup). Everything else about the login of the apps is defined here.
+    realm: rjst
+    enabled: true
+    displayName: RJST
+    registrationAllowed: false
+    loginWithEmailAllowed: true
+    bruteForceProtected: true
+    sslRequired: external
+
+    # The permissions are set per app: every app has its own client roles, a user gets the roles of the apps he may use
+    # (UI: Users > Role mapping > Client roles, or a group that carries the roles). A user without a role of an app
+    # is refused by that app. The roles of a client end up in its token as the claim "roles" (mapper of the client).
+    roles:
+      client:
+        grafana:
+          - name: admin
+            description: Grafana Admin
+          - name: editor
+            description: Grafana Editor
+          - name: viewer
+            description: Grafana Viewer
+        # admin makes a Harbor admin. developer arrives as a group, its role per project is set in Harbor.
+        harbor:
+          - name: admin
+            description: Harbor system admin
+          - name: developer
+            description: Harbor group developer
+        # Vault: admin may do everything, developer may read and write the secrets in dev/ and prod/. The roles are external groups
+        # with a policy each in Vault (kubernetes/infra/kubectl/kube-vault-config-oidc.yaml).
+        vault:
+          - name: admin
+            description: Vault administrator
+          - name: developer
+            description: Vault developer, reads and writes dev/ and prod/
+        # admin may administer Jenkins, user may look at jobs and build them (the matrix in kubernetes/cicd/helm/jenkins.yaml)
+        jenkins:
+          - name: admin
+            description: Jenkins administrator
+          - name: user
+            description: Jenkins user, looks at jobs and builds them
+        # The role names are the policies of RustFS: consoleAdmin may do everything, readwrite and readonly work on the buckets
+        rustfs:
+          - name: consoleAdmin
+            description: RustFS administrator
+          - name: readwrite
+            description: RustFS, reads and writes objects
+          - name: readonly
+            description: RustFS, read only
+        # admin makes a Forgejo site admin, user may log in (publish and read packages). Forgejo refuses a user without a role
+        # (required claim roles of the auth source keycloak in kubernetes/cicd/helm/forgejo.yaml)
+        forgejo:
+          - name: admin
+            description: Forgejo site admin
+          - name: user
+            description: Forgejo user, publishes and reads packages
+        # admin may do everything, viewer only looks at the Applications (configs.rbac in kubernetes/argocd-values.yaml).
+        # Argo CD lets a user without a role log in, but shows nothing to him.
+        argocd:
+          - name: admin
+            description: Argo CD administrator
+          - name: viewer
+            description: Argo CD viewer, read only
+        # Both may sign in, the Developer Portal refuses a user without one of them (like Forgejo). What each may do inside is set
+        # in the Developer Portal itself (permission policy of Backstage).
+        developer-portal:
+          - name: admin
+            description: Developer Portal administrator
+          - name: user
+            description: Developer Portal user
+        # admin becomes role_admin in Arcane (ARCANE_OIDC_ROLE_MAPPINGS in docker/arcane/default.env). Arcane gives a user
+        # without a mapped role no permissions. Arcane controls the Docker socket: grant admin only to people who may be root on docker01.
+        arcane:
+          - name: admin
+            description: Arcane administrator
+
+    clients:
+      - clientId: grafana
+        name: Grafana
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:GRAFANA_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://grafana.k8sdev.rjst.de
+        redirectUris:
+          - https://grafana.k8sdev.rjst.de/login/generic_oauth
+        webOrigins:
+          - https://grafana.k8sdev.rjst.de
+        attributes:
+          pkce.code.challenge.method: S256
+        protocolMappers:
+          - name: grafana-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: grafana
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      - clientId: harbor
+        name: Harbor
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:HARBOR_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://harbor.k8sdev.rjst.de
+        redirectUris:
+          - https://harbor.k8sdev.rjst.de/c/oidc/callback
+        webOrigins:
+          - https://harbor.k8sdev.rjst.de
+        protocolMappers:
+          - name: harbor-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: harbor
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      - clientId: jenkins
+        name: Jenkins
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:JENKINS_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://jenkins.k8sdev.rjst.de
+        redirectUris:
+          - https://jenkins.k8sdev.rjst.de/securityRealm/finishLogin
+        webOrigins:
+          - https://jenkins.k8sdev.rjst.de
+        attributes:
+          # Where Keycloak may send the user after the logout of Jenkins
+          post.logout.redirect.uris: https://jenkins.k8sdev.rjst.de/*
+        protocolMappers:
+          - name: jenkins-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: jenkins
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      - clientId: vault
+        name: Vault
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:VAULT_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://vault.k8sdev.rjst.de
+        redirectUris:
+          # The UI and the command line (vault login -method=oidc)
+          - https://vault.k8sdev.rjst.de/ui/vault/auth/oidc/oidc/callback
+          - http://localhost:8250/oidc/callback
+        webOrigins:
+          - https://vault.k8sdev.rjst.de
+        protocolMappers:
+          - name: vault-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: vault
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      - clientId: rustfs
+        name: RustFS
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:RUSTFS_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://s3-admin.proxy.rjst.de
+        redirectUris:
+          - https://s3-admin.proxy.rjst.de/rustfs/admin/v3/oidc/callback/default
+        webOrigins:
+          - https://s3-admin.proxy.rjst.de
+        attributes:
+          pkce.code.challenge.method: S256
+        protocolMappers:
+          - name: rustfs-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: rustfs
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      - clientId: forgejo
+        name: Forgejo
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:FORGEJO_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://forgejo.k8sdev.rjst.de
+        redirectUris:
+          # The path ends in the name of the auth source in Forgejo (keycloak)
+          - https://forgejo.k8sdev.rjst.de/user/oauth2/keycloak/callback
+        webOrigins:
+          - https://forgejo.k8sdev.rjst.de
+        protocolMappers:
+          - name: forgejo-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: forgejo
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+          # Forgejo names a new user after the claim nickname (oauth2_client USERNAME in kubernetes/cicd/helm/forgejo.yaml), Keycloak leaves it empty
+          # by default: fill it with the Keycloak username
+          - name: forgejo-nickname
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-property-mapper
+            config:
+              user.attribute: username
+              claim.name: nickname
+              jsonType.label: String
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      - clientId: argocd
+        name: Argo CD
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:ARGOCD_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://argocd.k8sdev.rjst.de
+        redirectUris:
+          - https://argocd.k8sdev.rjst.de/auth/callback
+        webOrigins:
+          - https://argocd.k8sdev.rjst.de
+        protocolMappers:
+          - name: argocd-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: argocd
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      - clientId: developer-portal
+        name: Developer Portal
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:DEVELOPER_PORTAL_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://developer-portal.k8sdev.rjst.de
+        redirectUris:
+          - https://developer-portal.k8sdev.rjst.de/api/auth/oidc/handler/frame
+        webOrigins:
+          - https://developer-portal.k8sdev.rjst.de
+        protocolMappers:
+          - name: developer-portal-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: developer-portal
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      # The catalog of the Developer Portal reads the teams (groups under /teams) and their members with this client, once an hour
+      # (catalog.providers.keycloakOrg of the repository developer-portal). It only reads: no login of people, no redirect.
+      - clientId: developer-portal-catalog
+        name: Developer Portal catalog sync
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:DEVELOPER_PORTAL_CATALOG_CLIENT_SECRET)
+        standardFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: true
+        # Since Keycloak 26.8.2 the admin API only accepts a token with the scope kc-admin-api (a 401 otherwise, even with the
+        # roles of realm-management). The list replaces the default scopes of the client, so it repeats the ones Keycloak gives
+        # a new client with a service account.
+        defaultClientScopes:
+          - acr
+          - basic
+          - email
+          - profile
+          - roles
+          - web-origins
+          - service_account
+          - kc-admin-api
+
+      - clientId: arcane
+        name: Arcane
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:ARCANE_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        rootUrl: https://arcane.proxy.rjst.de
+        redirectUris:
+          - https://arcane.proxy.rjst.de/auth/oidc/callback
+        webOrigins:
+          - https://arcane.proxy.rjst.de
+        protocolMappers:
+          - name: arcane-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: arcane
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+    # The service account of that client may only look at users and groups (roles of the built-in client realm-management)
+    users:
+      - username: service-account-developer-portal-catalog
+        enabled: true
+        serviceAccountClientId: developer-portal-catalog
+        clientRoles:
+          realm-management:
+            - query-groups
+            - query-users
+            - view-users
+
+---
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-config
+  namespace: keycloak
+  annotations:
+    # Runs after the sync of infra-kubectl, when the Deployment keycloak is healthy. A failed import marks the sync as
+    # failed but changes nothing in the cluster; the failed Job stays for its logs until the next sync.
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: keycloak-config
+          # The tag is <tool version>-<Keycloak major>: each release is built against the newest Keycloak 26.x, so Keycloak
+          # minor and patch updates need no change here and Renovate only moves the tool version.
+          # Only a new Keycloak major (27) needs the suffix raised by hand.
+          image: adorsys/keycloak-config-cli:6.6.0-26@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2
+          env:
+            # In-cluster, not through the gateway: the job needs neither the NetBird nor the certificate
+            - {name: KEYCLOAK_URL, value: "http://keycloak.keycloak.svc.cluster.local:8080"}
+            # Wait for Keycloak, it needs a while to start
+            - {name: KEYCLOAK_AVAILABILITYCHECK_ENABLED, value: "true"}
+            - {name: KEYCLOAK_AVAILABILITYCHECK_TIMEOUT, value: "180s"}
+            # The file itself, not a glob: the mount of a ConfigMap also holds the hidden ..data entries
+            - {name: IMPORT_FILES_LOCATIONS, value: "/config/rjst.yaml"}
+            # Replaces $(env:NAME) in the realm file
+            - {name: IMPORT_VARSUBSTITUTION_ENABLED, value: "true"}
+            - {name: TZ, value: "Europe/Berlin"}
+          # KEYCLOAK_USER, KEYCLOAK_PASSWORD and the *_CLIENT_SECRET of the realm file
+          envFrom:
+            - secretRef:
+                name: keycloak-config
+          volumeMounts:
+            - {name: realms, mountPath: /config, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+      volumes:
+        - name: realms
+          configMap:
+            name: keycloak-config-realms

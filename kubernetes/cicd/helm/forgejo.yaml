@@ -34,7 +34,7 @@ spec:
                   provider: openidConnect
                   key: forgejo
                   secret: <path:argocd/data/forgejo#oidc.client_secret>
-                  autoDiscoverUrl: https://auth.proxy.rjst.de/realms/rjst/.well-known/openid-configuration
+                  autoDiscoverUrl: https://auth.k8sdev.rjst.de/realms/rjst/.well-known/openid-configuration
                   scopes: profile,email
                   requiredClaimName: roles
                   groupClaimName: roles

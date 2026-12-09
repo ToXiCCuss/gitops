@@ -104,8 +104,6 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | Projekt | Image | Zweck |
 |---|---|---|
 | `netbird` | `netbirdio/netbird-server:0.84.1`, `netbirdio/dashboard:v2.100.0`, `netbirdio/reverse-proxy:0.84.1`, `traefik:v3.8.0`, `crowdsecurity/crowdsec:v1.8.2` | NetBird-Server, Dashboard, Reverse Proxy (`*.proxy.rjst.de`), CrowdSec; Deploy von Hand |
-| `keycloak` | `quay.io/keycloak/keycloak:26.8.2` | IdP, `https://auth.proxy.rjst.de`, DB auf dem Host |
-| `keycloak-config` | `adorsys/keycloak-config-cli:6.6.0-26` | Realm `rjst` als Code |
 | `rustfs` | `rustfs/rustfs:1.0.7` | lokales S3 (:9000), Konsole `s3-admin.proxy.rjst.de` |
 | `restic-backup` | `alpine:3.24` | nächtliche Backups (Schlüsseldateien, SQL-Dumps) |
 | `offsite-sync` | `rclone/rclone:1.76.0` | S3 → pCloud, 05:00 UTC |

@@ -10,10 +10,8 @@ services:
       - "default.env"
       - path: "/run/gitops/rustfs/vault.env"
         required: false
-    # The host DNS is the NetBird resolver (100.x), which containers cannot reach (RustFS must resolve auth.proxy.rjst.de)
-    dns:
-      - 1.1.1.1
-      - 9.9.9.9
+    # No dns: override. The Docker DNS asks the NetBird resolver of the host, which knows the zone k8sdev.rjst.de:
+    # RustFS must resolve auth.k8sdev.rjst.de (Keycloak), public resolvers do not know that name (docs/keycloak.md)
     ports:
       # S3 API
       - "9000:9000"
