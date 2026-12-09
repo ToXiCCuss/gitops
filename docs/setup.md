@@ -7,7 +7,7 @@ Stand: 2026-12-04, ermittelt aus dem Repo (`master`, Commit `12c4662`). **Kein A
 | Host | CPU | RAM | Speicher | Rolle | Erreichbar über |
 |---|---|---|---|---|---|
 | `k8sdev01` | 16 Kerne | 64 GB | 300 GB | k3s-Single-Node (`v1.37.2+k3s1`, Node-IP `10.254.0.1` auf `dummy0`), alles via Argo CD | NetBird (`https://<app>.k8sdev.rjst.de`); öffentlich nur über das Public-Istio-Gateway |
-| `docker01` | 8 Kerne | 32 GB | 200 GB | Docker-Compose-Projekte, PostgreSQL 18, MariaDB, systemd-Timer | NetBird (SSH als `root`, Repo unter `/root/gitops`) |
+| `docker01` | 8 Kerne | 32 GB | 200 GB | Docker-Compose-Projekte, PostgreSQL 18, systemd-Timer | NetBird (SSH als `root`, Repo unter `/root/gitops`) |
 
 Die Hardware-Angaben stammen vom Betreiber und sind nicht aus dem Repo ermittelt.
 
@@ -18,7 +18,7 @@ Deployment-Wege:
 | Kubernetes (`kubernetes/`) | Merge auf `master`, Argo CD synct sofort (`automated`, `prune`, `selfHeal`) | `git revert` |
 | Docker (`docker/`) | `gitops-deploy.timer` 08/11/14/17/20:00 (NetBird-Projekt von Hand) | `git revert` |
 | Hosts (`ansible/`) | von Hand: `--check --diff`, dann Apply | `git revert` + erneut ausführen |
-| Datenbank-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30, `mariadb-apply.timer` 08/11/14/17/20:45 (ohne `--prune`, inkl. `removed:`) | `git revert` |
+| Datenbank-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30 (`mariadb-apply.timer` nur, wo MariaDB deployed ist: aktuell nirgends) (ohne `--prune`, inkl. `removed:`) | `git revert` |
 | Eigene Spring-Apps, Developer Portal | Jenkins, `helm upgrade` (nicht aus diesem Repo) | Jenkins |
 | Versionen | Renovate-PRs, einige Docker-Digests automerge | `git revert` |
 
@@ -92,7 +92,7 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 - kube-prometheus-stack: Prometheus-Retention `7d` / `20GB`, PVC 100Gi (`local-path`)
 - Logs: Alloy → Loki; Traces: Tempo
 - 34 Alert-Regeln (`alert-rules.yaml` 31, `alert-rules-os-updates.yaml` 3), Alertmanager → Discord
-- Dashboards als ConfigMaps (`monitoring/kubectl/dashboard-*.yaml`): Argo CD, Backups, Zertifikate, cAdvisor, etcd, Istio (5), k8s-Views (5), Logs, MariaDB, PostgreSQL, Node Exporter, Prometheus, Ressourcen, Spring Boot, Status, Traces/Tracing, Traffic, Valkey, Volumes
+- Dashboards als ConfigMaps (`monitoring/kubectl/dashboard-*.yaml`): Argo CD, Backups, Zertifikate, cAdvisor, etcd, Istio (5), k8s-Views (5), Logs, PostgreSQL, Node Exporter, Prometheus, Ressourcen, Spring Boot, Status, Traces/Tracing, Traffic, Valkey, Volumes
 - Node Exporter läuft auf beiden Hosts per Ansible (ersetzt den Pod des Stacks), plus Textfile-Metriken für Updates und PVC-Belegung
 
 ### Secrets in Kubernetes
@@ -131,7 +131,7 @@ Inventory: nur `localhost` (Playbook läuft lokal auf dem jeweiligen Host); welc
 | `node_exporter` | ✓ | ✓ (+ PVC-Usage) |
 | `docker`, `gitops_deploy` | ✓ | |
 | `gameserver_access` (SFTP), `gameserver_backup` (02:30 UTC) | ✓ | |
-| `mariadb`, `mariadb_apply`, `mariadb_exporter` | ✓ | |
+| `mariadb`, `mariadb_apply`, `mariadb_exporter` | | |
 | `postgresql` (18), `postgresql_apply`, `postgres_exporter` | ✓ | |
 | `k3s` | | ✓ |
 
@@ -142,7 +142,7 @@ Der NetBird-Join (Setup-Key) ist ein manueller Schritt; Ansible enthält keine S
 PostgreSQL 18, deklariert in `databases/postgresql.yaml` (Export vom 2026-11-01 + Developer Portal):
 `er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `fw_chaos`, `fw_chaos_dev`, `harbor`, `keycloak`. Personen-Logins: noch keine (`people:` nicht gesetzt).
 
-MariaDB läuft ebenfalls auf `docker01` (Event-Scheduler an, Audit-Log per Skript), deklariert in `databases/mariadb.yaml` (Export vom 2026-12-06): noch keine Datenbanken, keine Personen-Logins (`people: {}`).
+MariaDB ist auf `docker01` seit 2026-12-09 nicht mehr deployed (sie wurde nie benutzt: keine Datenbanken, keine Personen-Logins). Rollen, Skripte und `databases/mariadb.yaml` bleiben im Repo; Monitoring (Scrape-Job, Alert, Dashboard) ist abgebaut.
 
 ## Backups
 

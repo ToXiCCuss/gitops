@@ -12,7 +12,7 @@
 #               (historical upload archive, see docs/backups.md)
 #   snapshot    an id from "snapshots", default latest
 #   --from      s3 (default, the local RustFS) or pcloud (the copy of the offsite sync, for a lost S3)
-#   --tag       only snapshots with this tag. The repository databases holds the tag postgresql,
+#   --tag       only snapshots with this tag. The repository databases holds the tags postgresql and mariadb,
 #               "latest" is the newest of any tag without it
 #   --include   restores only this path of the snapshot (as in "files"), repeatable
 #

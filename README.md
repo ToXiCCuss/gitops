@@ -34,7 +34,7 @@ flowchart TB
     timer["gitops-deploy timer"]
     nb["NetBird server"]
     kc["Keycloak"]
-    db[("PostgreSQL, MariaDB")]
+    db[("PostgreSQL")]
     s3[("RustFS S3")]
     pel["Valheim game server"]
   end
@@ -58,7 +58,7 @@ flowchart TB
 | Host | Runs | Reached via |
 |---|---|---|
 | `k8sdev01` | k3s: Argo CD, Vault, Istio, Harbor, Jenkins, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.k8sdev.rjst.de`); public hosts only through the public Istio gateway |
-| `docker01` | Compose projects (NetBird server, Keycloak, RustFS, backups, game servers, cAdvisor), PostgreSQL 18, MariaDB, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
+| `docker01` | Compose projects (NetBird server, Keycloak, RustFS, backups, game servers, cAdvisor), PostgreSQL 18, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
 
 ## How a change goes live
 
@@ -76,7 +76,7 @@ flowchart LR
 | Kubernetes (`kubernetes/`) | merge to `master`, Argo CD syncs at once | `git revert` | [kubernetes.md](docs/kubernetes.md) |
 | Docker (`docker/`) | `gitops-deploy.timer`, every 3 hours 08:00-20:00 (NetBird project: by hand) | `git revert` | [docker.md](docs/docker.md) |
 | Hosts (`ansible/`) | by hand: dry run (`--check --diff`), then apply, on explicit request | `git revert` + re-run | [ansible.md](docs/ansible.md) |
-| Databases (`databases/`) | `postgresql-apply.timer` 08:30-20:30 and `mariadb-apply.timer` 08:45-20:45, every 3 hours (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
+| Databases (`databases/`) | `postgresql-apply.timer` 08:30-20:30, every 3 hours (`mariadb-apply.timer` only where MariaDB is deployed: nowhere at the moment) (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
 | Versions | Renovate PRs; some Docker digests auto-merge | `git revert` | [updates.md](docs/updates.md) |
 
 ## Secrets
@@ -106,7 +106,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  src["Key files, PostgreSQL, MariaDB, Vault, NetBird, Forgejo"] -->|"restic, nightly"| s3[("RustFS S3 on docker01")]
+  src["Key files, PostgreSQL, Vault, NetBird, Forgejo"] -->|"restic, nightly"| s3[("RustFS S3 on docker01")]
   s3 -->|"rclone sync 05:00 UTC"| pcloud(["pCloud"])
   s3 -.->|"failures"| discord["Discord"]
   s3 -.->|"age metrics"| prom["Prometheus alerts"]

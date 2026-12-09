@@ -2,17 +2,17 @@
 docker_hosts:
    - docker01
 
-mariadb_hosts:
-   - docker01
+# MariaDB is not deployed on any host since 2026-12-09 (it was never used). The roles, scripts and databases/mariadb.yaml
+# stay in the repository: to deploy it again list the host here and in the two lists below, add the firewall rule
+# { port: 3306, proto: tcp, from_ip: 172.16.0.0/12 } to the host, and restore the scrape job mysqld-exporter (monitoring)
+mariadb_hosts: []
 
 # Needs MariaDB on the same host (local socket), so only hosts from mariadb_hosts
-mariadb_exporter_hosts:
-   - docker01
+mariadb_exporter_hosts: []
 
 # Applies databases/mariadb.yaml regularly (systemd timer). Needs MariaDB on the same host and the AppRole of the
 # database scripts in Vault, so only hosts from mariadb_hosts
-mariadb_apply_hosts:
-   - docker01
+mariadb_apply_hosts: []
 
 postgresql_hosts:
    - docker01
@@ -110,7 +110,6 @@ host_config:
       - { port: 2457,  proto: udp, comment: "Valheim game server" }
       - { port: 2458,  proto: udp, comment: "Valheim game server" }
       - { port: 5432,  proto: tcp, from_ip: 172.16.0.0/12, comment: "PostgreSQL from the Docker networks" }
-      - { port: 3306,  proto: tcp, from_ip: 172.16.0.0/12, comment: "MariaDB from the Docker networks" }
       - { port: 9000,  proto: tcp, from_ip: 172.16.0.0/12, comment: "RustFS S3 from the Docker networks" }
     firewall_rules_removed:
       - { port: 15636, proto: udp, comment: "Enshrouded game server" }

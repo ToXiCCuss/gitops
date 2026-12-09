@@ -1,6 +1,6 @@
 # Databases
 
-PostgreSQL 18 and MariaDB run on `docker01` (Ansible roles `postgresql`, `mariadb`). Scripts in `scripts/postgresql/` and `scripts/mariadb/`, run on the host with `sudo`.
+PostgreSQL 18 runs on `docker01` (Ansible role `postgresql`). MariaDB is **not deployed** on any host since 2026-12-09 (it was never used): its roles, scripts (`scripts/mariadb/`) and `databases/mariadb.yaml` stay in the repository and the sections below describe them for a later deployment (host lists in `ansible/group_vars/all/main.yml`). Scripts in `scripts/postgresql/`, run on the host with `sudo`.
 
 ## Script rules
 
@@ -147,8 +147,8 @@ Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/
 - Audit log lives in the database (`db_delete.sh` takes it along), holds personal data in clear text; roles of `db_create.sh` can change it
 - Costs one extra INSERT (all columns as JSON) per audited write: enable only where history is needed
 - Partition `p_future` catches rows without a monthly partition; a stopped event scheduler only leaves partitions unmaintained
-- **Monitoring:** role `mariadb_exporter` (`prometheus-mysqld-exporter`, port 9104, job `mysqld-exporter`, alert `MariaDBDown` on `mysql_up`). Login: user `prometheus@localhost` via socket (`unix_socket`, no password, `MAX_USER_CONNECTIONS 3`) with `PROCESS`, `BINLOG MONITOR`, `REPLICA MONITOR` and `SELECT` on `*.*` (database sizes from `information_schema.tables` need a privilege on the tables, so the monitoring user can read all data). Role creates the user. Collectors `info_schema.processlist`, `info_schema.tables` and `perf_schema.eventsstatements` enabled (`mariadb_exporter_collectors`); the statements need `performance_schema = ON` (role `mariadb`)
-- **Dashboard:** own build in `kubernetes/monitoring/kubectl/dashboard-mariadb.yaml` (folder Databases, uid `mariadb`): sessions, throughput, InnoDB (incl. redo log, checkpoint age, deadlocks), tables and threads, database sizes, top statements, exporter health incl. failed collectors. Replaces the import 14057
+- **Monitoring:** removed on 2026-12-09 (scrape job `mysqld-exporter`, alert `MariaDBDown`). The role `mariadb_exporter` stays (`prometheus-mysqld-exporter`, port 9104, user `prometheus@localhost` via socket); to monitor MariaDB again restore the scrape job in `kubernetes/monitoring/helm/prometheus.yaml` and the alert from git history
+- **Dashboard:** `dashboard-mariadb.yaml` was removed on 2026-12-09 (restore it from git history); the tile "MariaDB" of the Status dashboard shows N/A
 - **Backups:** `restic-backup` dumps with `mariadb-dump` once `MARIADB_PASSWORD` is in `docker/restic-backup`, see [backup-services.md](backup-services.md#database-dumps). `mariabackup` (physical) is for later
 
 ## PostgreSQL

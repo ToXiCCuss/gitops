@@ -112,7 +112,7 @@ command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 || {
 [[ ${#PROJECTS[@]} -gt 0 ]] || PROJECTS=("${ALL_PROJECTS[@]}")
 
 # ensure_shared_network: the network "shared" of the single-container projects (external in their compose files). The subnet
-# lies inside 172.16.0.0/12, the range the firewall allows for PostgreSQL and the S3
+# lies inside 172.16.0.0/12, the range the firewall allows for PostgreSQL, MariaDB and the S3
 ensure_shared_network() {
     if docker network inspect "$SHARED_NETWORK" >/dev/null 2>&1; then
         info "Network $SHARED_NETWORK unchanged"

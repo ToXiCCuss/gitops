@@ -32,8 +32,8 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 | `gameserver_backup` | `docker01` | one timer per game server that copies its saves for the restic run, see [backup-services.md](backup-services.md#game-servers) |
 | `postgresql`, `postgres_exporter` | `docker01` | PostgreSQL 18 (`pg_cron`, `pg_partman`), exporter on 9187 |
 | `postgresql_apply` | `docker01` | timer that runs `apply_declared.sh` |
-| `mariadb`, `mariadb_exporter` | `docker01` | MariaDB, exporter on 9104 |
-| `mariadb_apply` | `docker01` | timer that runs `scripts/mariadb/apply_declared.sh` |
+| `mariadb`, `mariadb_exporter` | none (not deployed since 2026-12-09) | MariaDB, exporter on 9104 |
+| `mariadb_apply` | none (not deployed) | timer that runs `scripts/mariadb/apply_declared.sh` |
 | `database_tuning` | via `postgresql`, `mariadb` | sysctls, limits, THP |
 | `k3s` | `k8sdev01` | k3s server configuration |
 
@@ -156,7 +156,7 @@ All systemd timers set up by Ansible (no cron):
 |---|---|---|---|
 | `gitops-deploy.timer` | `docker01` | every 3 hours 08:00-20:00 (`gitops_deploy_calendar`) | `deploy.sh --pull --metrics-file ...`, see [docker.md](docker.md#automatic-deploy) |
 | `postgresql-apply.timer` | `docker01` | every 3 hours 08:30-20:30 (`postgresql_apply_calendar`) | `apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
-| `mariadb-apply.timer` | `docker01` | every 3 hours 08:45-20:45 (`mariadb_apply_calendar`) | `scripts/mariadb/apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
+| `mariadb-apply.timer` | none (not deployed) | every 3 hours 08:45-20:45 (`mariadb_apply_calendar`) | `scripts/mariadb/apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
 | `gameserver-backup-<server>.timer` | `docker01` | 02:30 UTC (`gameserver_backup_calendar`) | `gameserver-backup.sh <server> ...`, see [backup-services.md](backup-services.md#game-servers) |
 | `node-update-status.timer` | `docker01`, `k8sdev01` | 2 min after boot, then hourly | update metrics (above) |
 | `node-pvc-usage.timer` | `k8sdev01` | 3 min after boot, then every 15 minutes | volume usage metrics (above) |
