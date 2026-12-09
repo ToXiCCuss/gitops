@@ -1,4 +1,4 @@
-# keycloak: https://auth.k8sdev.rjst.de -> keycloak.keycloak:8080
+# keycloak: https://auth.k8sdev.rjst.de -> keycloak-http.keycloak:80 (chart keycloakx, kubernetes/infra/helm/keycloak.yaml)
 # Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
 # The Service is called gw-auth, not gw-keycloak: the CoreDNS rewrite (kube-coredns-custom.yaml) maps <label>.k8sdev.rjst.de to
 # gw-<label>.istio-internal, and the label of the host is auth.
@@ -65,9 +65,9 @@ spec:
   http:
     - route:
         - destination:
-            host: keycloak.keycloak.svc.cluster.local
+            host: keycloak-http.keycloak.svc.cluster.local
             port:
-              number: 8080
+              number: 80
 
 ---
 

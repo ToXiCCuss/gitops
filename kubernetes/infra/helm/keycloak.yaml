@@ -1,0 +1,110 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keycloak
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  destination:
+    namespace: keycloak
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    # Keycloak: the login of all apps, https://auth.k8sdev.rjst.de (gateway: kubernetes/infra/kubectl/kube-gw-keycloak.yaml, NetBird only).
+    # Community chart codecentric/keycloakx around the official image. docs/keycloak.md.
+    repoURL: https://codecentric.github.io/helm-charts
+    targetRevision: 7.4.0
+    chart: keycloakx
+    plugin:
+      env:
+        - name: HELM_VALUES
+          value: |
+            # Services keycloak-http (port 80) and keycloak-headless, StatefulSet keycloak
+            fullnameOverride: keycloak
+            # One instance on purpose: no clustering (KC_CACHE=local below), so never two pods against the same database
+            replicas: 1
+            image:
+              repository: quay.io/keycloak/keycloak
+              # The chart's appVersion lags behind and Keycloak does not support a downgrade of its database: the tag is set here,
+              # not taken from the chart. The digest wins over the tag in the chart; the tag documents it and feeds Renovate
+              # (customManager in renovate.json: keep this comment, tag and digest in this order).
+              # renovate: image
+              tag: "26.8.2"
+              digest: "sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3"
+            # The image has no default command that starts the server
+            command: ["/opt/keycloak/bin/kc.sh"]
+            args: ["start"]
+            http:
+              # The chart defaults to /auth (old Keycloak). The issuer and every client URL are at the root: /realms/rjst
+              relativePath: "/"
+            # TLS ends at the internal gateway (istio-internal), which sets X-Forwarded-Proto (the chart defaults to the Forwarded header)
+            proxy:
+              enabled: true
+              mode: xforwarded
+              http:
+                enabled: true
+            # No clustering: KC_CACHE=local is set below; "custom" keeps the chart from adding the JGroups stack
+            cache:
+              stack: custom
+            health:
+              enabled: true
+            # The chart renders the readiness probe only when metrics are on. They are served on the management port 9000
+            # inside the cluster only (the gateway routes port 8080), nothing scrapes them yet.
+            metrics:
+              enabled: true
+            # PostgreSQL on docker01 through NetBird (the node is a peer, like for Forgejo), database and role keycloak_owner
+            # (databases/postgresql.yaml). The chart reads the password from the Secret keycloak (kubernetes/secrets/keycloak.yaml);
+            # the user name and the bootstrap admin password come from the same Secret with extraEnvFrom below.
+            database:
+              vendor: postgres
+              hostname: docker01.server.lan
+              port: 5432
+              database: keycloak
+              existingSecret: keycloak
+              existingSecretKey: KC_DB_PASSWORD
+            extraEnv: |
+              # The public URL is the issuer in every token and in the config of every client, do not change it later.
+              # One URL only: Keycloak serves a single frontend URL.
+              - name: KC_HOSTNAME
+                value: https://auth.k8sdev.rjst.de
+              - name: KC_HOSTNAME_STRICT
+                value: "true"
+              # Calls to the Service (the Job keycloak-config) get the back-channel endpoints of the address they used.
+              # Issuer and login page stay on the public URL. Needs KC_HOSTNAME as a full URL.
+              - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+                value: "true"
+              - name: KC_CACHE
+                value: local
+              # Only read while the realm master has no user: create a personal admin in the UI, then delete admin.
+              - name: KC_BOOTSTRAP_ADMIN_USERNAME
+                value: admin
+              - name: TZ
+                value: Europe/Berlin
+            # KC_DB_USERNAME, KC_DB_PASSWORD, KC_BOOTSTRAP_ADMIN_PASSWORD
+            extraEnvFrom: |
+              - secretRef:
+                  name: keycloak
+            serviceAccount:
+              automountServiceAccountToken: false
+            podSecurityContext:
+              fsGroup: 1000
+            securityContext:
+              runAsUser: 1000
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+              seccompProfile:
+                type: RuntimeDefault
+            # Docker values before the move: 7-day peak 1267 MiB, limit 1920 MiB. Check the real use in the Kubernetes
+            # dashboards and tighten them.
+            resources:
+              requests: {cpu: 250m, memory: 1280Mi}
+              limits: {cpu: "2", memory: 1920Mi}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

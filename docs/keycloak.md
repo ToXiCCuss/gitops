@@ -4,13 +4,21 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 
 | Item | Detail |
 |---|---|
-| Deployment | `kubernetes/infra/kubectl/kube-keycloak.yaml` (one pod, strategy `Recreate`, `KC_CACHE=local`: never two instances against one database) |
+| Deployment | Helm chart `codecentric/keycloakx` (`kubernetes/infra/helm/keycloak.yaml`): StatefulSet `keycloak`, one pod, `KC_CACHE=local`: never two instances against one database. Gateway, realm and Job are plain manifests in `infra/kubectl` |
 | Access | `kube-gw-keycloak.yaml`: `https://auth.k8sdev.rjst.de`, internal gateway listener 8454, Service `gw-auth` (the CoreDNS rewrite maps `<label>.k8sdev.rjst.de` to `gw-<label>`, so the Service follows the host label, not the app name), `NetworkResource` in group `kubernetes-services`. The name exists only in the NetBird zone `k8sdev.rjst.de` and in the CoreDNS rewrite, not in public DNS. Policy `k8s-users` -> `kubernetes-services` decides who may open it ([netbird.md](netbird.md#internal-apps)) |
 | Issuer | `https://auth.k8sdev.rjst.de/realms/rjst`: in every token and in the config of every client, choose once, Keycloak serves one URL only |
 | Database | PostgreSQL on `docker01` (`docker01.server.lan:5432`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
 | Realm | `rjst` as code in `kube-keycloak-config.yaml`, applied by a PostSync Job |
 | Secrets | `kubernetes/secrets/keycloak.yaml` from Vault `argocd/data/keycloak` ([vault.md](vault.md#secrets)) |
 | Emergency logins | every app keeps a local one (Argo CD `admin`, Jenkins admin, Harbor `admin`, Vault root token, Grafana admin) |
+
+Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart 7.4.0):
+
+- The chart defaults to `http.relativePath: /auth`, `proxy.mode: forwarded` and clustering (`cache.stack: default`); here it is `/`, `xforwarded` (the Istio gateway sets `X-Forwarded-*`, not `Forwarded`) and `custom` with `KC_CACHE=local`
+- The chart renders the readiness probe **only with `metrics.enabled: true`**; without it traffic would reach a pod that is not ready. The metrics are on the management port 9000, inside the cluster only
+- The chart's `appVersion` (26.8.1 at 7.4.0) lags behind, and Keycloak does not support a downgrade of its database: image tag and digest are set in the values, never taken from the chart. A chart bump alone does not move the image; Renovate follows the image through a `customManager` (`renovate.json`, marker `# renovate: image` in the values)
+- Services are `keycloak-http` (port 80, used by the gateway and the Job) and `keycloak-headless`. The image has no default command: `command` and `args: [start]` are set
+- On a fresh cluster the Job `keycloak-config` (PostSync of `infra-kubectl`) may start before the chart's Application exists; it waits 180 s for Keycloak and is retried twice, so run `kubectl -n keycloak get job` and a second sync if it failed
 
 **Dependency to keep in mind:** Keycloak now needs the cluster, Argo CD, Vault (AVP renders its Secret), Istio and the NetBird router. If one of them is down there is no SSO login anywhere, only the emergency logins above. Keycloak itself does not need Vault at runtime: once the Secret exists the pod starts without it.
 

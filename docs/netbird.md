@@ -76,7 +76,7 @@ NetBird separates access per destination, not per hostname, so every app has its
 | Developer Portal | `developer-portal.k8sdev.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
 | Prometheus | `prometheus.k8sdev.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
 | Forgejo | `forgejo.k8sdev.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
-| Keycloak | `auth.k8sdev.rjst.de` | `keycloak.keycloak:8080` | 8454 |
+| Keycloak | `auth.k8sdev.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
 
 - Ports 8443-8454 serve platform apps here; 8455 is free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`)
 - Nodes pull from Harbor through NetBird: valid certificate, no insecure-registry setting; put the node peers into `k8s-users`

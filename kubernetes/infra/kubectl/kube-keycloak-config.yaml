@@ -420,7 +420,7 @@ spec:
           image: adorsys/keycloak-config-cli:6.6.0-26@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2
           env:
             # In-cluster, not through the gateway: the job needs neither the NetBird nor the certificate
-            - {name: KEYCLOAK_URL, value: "http://keycloak.keycloak.svc.cluster.local:8080"}
+            - {name: KEYCLOAK_URL, value: "http://keycloak-http.keycloak.svc.cluster.local"}
             # Wait for Keycloak, it needs a while to start
             - {name: KEYCLOAK_AVAILABILITYCHECK_ENABLED, value: "true"}
             - {name: KEYCLOAK_AVAILABILITYCHECK_TIMEOUT, value: "180s"}

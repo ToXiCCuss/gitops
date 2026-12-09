@@ -32,6 +32,18 @@
       "depNameTemplate": "k3s-io/k3s",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Keycloak image in the Helm values of kubernetes/infra/helm/keycloak.yaml: the chart's appVersion lags behind and a downgrade of Keycloak is not supported, so tag and digest are set there",
+      "managerFilePatterns": [
+        "/^kubernetes/infra/helm/keycloak\\.yaml$/"
+      ],
+      "matchStrings": [
+        "# renovate: image\\n\\s+tag: \"(?<currentValue>[^\"]+)\"\\n\\s+digest: \"(?<currentDigest>sha256:[a-f0-9]+)\""
+      ],
+      "depNameTemplate": "quay.io/keycloak/keycloak",
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
