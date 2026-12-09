@@ -126,7 +126,7 @@ vault kv patch argocd/vault-backup token=<token>
 7. Database backup logins ([dumps](backup-services.md#database-dumps)), test: `docker exec restic-backup sh /backup.sh now`
 8. Restic passwords and `rclone.conf` into the password manager (without them pCloud backups are unreadable)
 
-- Keycloak (`8180`) and the S3 port (`9000`) are published on all interfaces: restrict them to NetBird with a host firewall and NetBird policies
+- The S3 port (`9000`) is published on all interfaces: restrict them to NetBird with a host firewall and NetBird policies
 - Schedule backups between 01:00 and 03:00 so they finish before the sync
 
 ## Test the restore

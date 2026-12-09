@@ -50,22 +50,11 @@ Dashboard **Keycloak** in the Grafana folder Infrastructure (`kubernetes/monitor
 4. Merge. After the sync: pod `keycloak` ready, Job `keycloak-config` succeeded (`kubectl -n keycloak logs job/keycloak-config`)
 5. Log in as `admin` at `https://auth.k8sdev.rjst.de/admin/`, create a personal admin and a user for the Job in realm `master` (role `admin`), put the Job user into `argocd/data/keycloak#config.*`, delete `admin` (bootstrap variables are only read while `master` has no user)
 
-## Move from Docker to Kubernetes (cutover)
+## History: move from Docker to Kubernetes
 
-Keycloak used to run on `docker01` as `https://auth.proxy.rjst.de`. The database and the realm stay, the issuer changes, so **every client has to switch in one go** and all sessions end. Apps keep their emergency logins meanwhile. Order:
+Keycloak ran on `docker01` as `https://auth.proxy.rjst.de` and moved to the cluster in December 2026. The database (on `docker01`) and the realm stayed, the issuer changed to `https://auth.k8sdev.rjst.de/realms/rjst`, so every client switched at once and all sessions ended. The old containers on `docker01` were removed.
 
-1. Nothing to do for the containers on `docker01` ([below](#containers-on-docker01)); after the CNAME exists, run the test there once
-2. Vault `argocd/data/keycloak`: copy the existing values (`vault kv get docker/keycloak-config`, `vault kv get docker/keycloak`): `bootstrap_admin_password` stays unused after the first start; `rustfs.client_secret` = `RUSTFS_CLIENT_SECRET`, `arcane.client_secret` = `ARCANE_CLIENT_SECRET`, `config.username/password` = `KEYCLOAK_USER/PASSWORD`, `database.*` = `KC_DB_*`. **Copy before running `Generate-Secrets.ps1`** (it creates a missing key with a new random value, which would no longer match `docker/rustfs` and `docker/arcane`)
-3. NetBird dashboard: the CNAME (Setup step 3)
-4. On `docker01`: stop the old instance **before** the merge, a second instance against the same database with a local cache serves stale data: `sudo docker stop keycloak` (and `sudo docker update --restart=no keycloak`, so a reboot does not start it again)
-5. Merge. Argo CD starts Keycloak, applies the realm and syncs the new issuer into Jenkins, Harbor, Grafana, Forgejo and Vault (OIDC config)
-6. Apply `kubernetes/argocd-values.yaml` with the `helm upgrade` ([kubernetes.md](kubernetes.md#1-bootstrap-argo-cd)); Argo CD is not synced by Argo
-7. `docker01`: `git pull`, `sudo scripts/docker/deploy.sh arcane`, `sudo scripts/docker/deploy.sh rustfs`
-8. The Developer Portal gets its issuer from the pipeline of its own repository (`kubernetes-values`): switch it there
-9. Test a login per app. Harbor needs a fix by hand: it links an OIDC login to its user through `oidc_user.subiss` (Keycloak user ID + issuer). With the new issuer Harbor sees a new user and fails with `user <name> or email <mail> already exists`. Rewrite the issuer in that table on `docker01` (back it up first: `sudo -u postgres pg_dump -d harbor -t oidc_user > /root/oidc_user-backup.sql`; `BEGIN; UPDATE oidc_user SET subiss = replace(subiss, 'https://auth.proxy.rjst.de/realms/rjst', 'https://auth.k8sdev.rjst.de/realms/rjst') WHERE subiss LIKE '%https://auth.proxy.rjst.de/realms/rjst'; COMMIT;` with `sudo -u postgres psql -d harbor`, it must report `UPDATE <number of OIDC users>`). Users, project memberships and admin rights stay. If the login still goes to the old URL after the sync, set the endpoint in the Harbor UI (**Administration > Configuration > Authentication**)
-10. Clean up on `docker01`: `sudo docker rm keycloak keycloak-config`, remove the old image, delete the Vault secrets `docker/keycloak` and `docker/keycloak-config` once all works; delete the reverse proxy service `auth.proxy.rjst.de` in the NetBird dashboard
-
-Rollback: `git revert` the merge (Argo CD removes the pod and the Job, and the clients get the old issuer back), `sudo docker start keycloak` on `docker01` (the container is only stopped until step 10), re-apply `argocd-values.yaml`, `git pull` and deploy `arcane` and `rustfs` again. The deploy timer starts the project again only if `keycloak` is back in `ALL_PROJECTS`, which the revert does.
+Worth remembering if the issuer ever changes again: Harbor links an OIDC login to its user through `oidc_user.subiss` (Keycloak user ID + issuer). With a new issuer Harbor sees a new user and fails with `user <name> or email <mail> already exists`. Rewrite the issuer in that table on `docker01` (back it up first: `sudo -u postgres pg_dump -d harbor -t oidc_user > /root/oidc_user-backup.sql`; `BEGIN; UPDATE oidc_user SET subiss = replace(subiss, '<old issuer>', '<new issuer>') WHERE subiss LIKE '%<old issuer>'; COMMIT;` with `sudo -u postgres psql -d harbor`, it must report `UPDATE <number of OIDC users>`). Users, project memberships and admin rights stay. If the login still goes to the old URL after the sync, set the endpoint in the Harbor UI (**Administration > Configuration > Authentication**).
 
 ## Containers on docker01
 
