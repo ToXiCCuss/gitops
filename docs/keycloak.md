@@ -22,6 +22,15 @@ Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart
 
 **Dependency to keep in mind:** Keycloak now needs the cluster, Argo CD, Vault (AVP renders its Secret), Istio and the NetBird router. If one of them is down there is no SSO login anywhere, only the emergency logins above. Keycloak itself does not need Vault at runtime: once the Secret exists the pod starts without it.
 
+## Alerts
+
+Group `keycloak` in `kubernetes/monitoring/kubectl/alert-rules.yaml` (to Discord, [kubernetes.md](kubernetes.md)):
+
+- `KeycloakNotReady` (critical, 5 min): no ready pod, so no SSO login. Look at `kubectl -n keycloak get pods` and the logs of `keycloak-0`; a database on `docker01` that is not reachable ([databases.md](databases.md), alert `PostgresDown`) is the usual cause
+- `KeycloakRealmImportFailed` (warning, 10 min): the Job `keycloak-config` did not finish; `kubectl -n keycloak logs job/keycloak-config`. It stays until the next sync of `infra-kubectl` replaces the Job
+- `KeycloakNearMemoryLimit` (warning, 15 min above 90 %): raise the limit in `infra/helm/keycloak.yaml`. An OOM kill has its own rule (`ContainerOOMKilled`)
+- The generic `PodNotReady` skips the namespace `keycloak` (it would repeat `KeycloakNotReady` after 15 minutes), `ArgoAppUnhealthy` and `WorkloadIncomplete` still apply
+
 ## Setup (fresh install)
 
 1. Database `keycloak` in `databases/postgresql.yaml` (declared already); the timer `postgresql-apply` creates it after the merge, the password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`
