@@ -1,5 +1,5 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
-# Overview of the targets, PostgreSQL, MariaDB, the firing alerts, the backup age (details: dashboard Backups), the disk usage, the Docker deploy,
+# Overview of the targets, PostgreSQL, the firing alerts, the backup age (details: dashboard Backups), the disk usage, the Docker deploy,
 # the apply of the declared databases, and the OS updates of the hosts, see alert-rules*.yaml.
 apiVersion: v1
 kind: ConfigMap
@@ -156,7 +156,7 @@ data:
           "gridPos": {
             "x": 6,
             "y": 0,
-            "w": 3,
+            "w": 6,
             "h": 4
           },
           "targets": [
@@ -175,78 +175,6 @@ data:
           ],
           "fieldConfig": {
             "defaults": {
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "DOWN",
-                      "color": "red"
-                    },
-                    "1": {
-                      "text": "UP",
-                      "color": "green"
-                    }
-                  }
-                }
-              ],
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "red",
-                    "value": null
-                  },
-                  {
-                    "color": "green",
-                    "value": 1
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "background",
-            "graphMode": "none",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            }
-          }
-        },
-        {
-          "id": 16,
-          "type": "stat",
-          "title": "MariaDB",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "gridPos": {
-            "x": 9,
-            "y": 0,
-            "w": 3,
-            "h": 4
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "prometheus"
-              },
-              "expr": "min(mysql_up)",
-              "legendFormat": "",
-              "instant": true,
-              "range": false,
-              "format": "time_series",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "noValue": "N/A",
               "mappings": [
                 {
                   "type": "value",

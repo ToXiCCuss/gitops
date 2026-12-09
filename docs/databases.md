@@ -148,7 +148,7 @@ Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/
 - Costs one extra INSERT (all columns as JSON) per audited write: enable only where history is needed
 - Partition `p_future` catches rows without a monthly partition; a stopped event scheduler only leaves partitions unmaintained
 - **Monitoring:** removed on 2026-12-09 (scrape job `mysqld-exporter`, alert `MariaDBDown`). The role `mariadb_exporter` stays (`prometheus-mysqld-exporter`, port 9104, user `prometheus@localhost` via socket); to monitor MariaDB again restore the scrape job in `kubernetes/monitoring/helm/prometheus.yaml` and the alert from git history
-- **Dashboard:** `dashboard-mariadb.yaml` was removed on 2026-12-09 (restore it from git history); the tile "MariaDB" of the Status dashboard shows N/A
+- **Dashboard:** `dashboard-mariadb.yaml` was removed on 2026-12-09 and the tile "MariaDB" of the Status dashboard (restore both from git history)
 - **Backups:** `restic-backup` dumps with `mariadb-dump` once `MARIADB_PASSWORD` is in `docker/restic-backup`, see [backup-services.md](backup-services.md#database-dumps). `mariabackup` (physical) is for later
 
 ## PostgreSQL
