@@ -5,7 +5,7 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 | Item | Detail |
 |---|---|
 | Deployment | `kubernetes/infra/kubectl/kube-keycloak.yaml` (one pod, strategy `Recreate`, `KC_CACHE=local`: never two instances against one database) |
-| Access | `kube-gw-keycloak.yaml`: `https://auth.k8sdev.rjst.de`, internal gateway listener 8454, `NetworkResource` in group `kubernetes-services`. The name exists only in the NetBird zone `k8sdev.rjst.de` and in the CoreDNS rewrite, not in public DNS. Policy `k8s-users` -> `kubernetes-services` decides who may open it ([netbird.md](netbird.md#internal-apps)) |
+| Access | `kube-gw-keycloak.yaml`: `https://auth.k8sdev.rjst.de`, internal gateway listener 8454, Service `gw-auth` (the CoreDNS rewrite maps `<label>.k8sdev.rjst.de` to `gw-<label>`, so the Service follows the host label, not the app name), `NetworkResource` in group `kubernetes-services`. The name exists only in the NetBird zone `k8sdev.rjst.de` and in the CoreDNS rewrite, not in public DNS. Policy `k8s-users` -> `kubernetes-services` decides who may open it ([netbird.md](netbird.md#internal-apps)) |
 | Issuer | `https://auth.k8sdev.rjst.de/realms/rjst`: in every token and in the config of every client, choose once, Keycloak serves one URL only |
 | Database | PostgreSQL on `docker01` (`docker01.server.lan:5432`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
 | Realm | `rjst` as code in `kube-keycloak-config.yaml`, applied by a PostSync Job |
@@ -18,7 +18,7 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 
 1. Database `keycloak` in `databases/postgresql.yaml` (declared already); the timer `postgresql-apply` creates it after the merge, the password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`
 2. Vault secret `argocd/data/keycloak`: `scripts/vault/Generate-Secrets.ps1 -Mount argocd` creates `bootstrap_admin_password`, `rustfs.client_secret` and `arcane.client_secret`; type the rest: `database.username=keycloak_owner`, `database.password` (copy from `databases/postgresql/keycloak_owner`, like for Forgejo in [vault.md](vault.md#secrets)) and `config.username`, `config.password` (a user of realm `master` with role `admin` for the Job, created in step 5, so the first import runs with the bootstrap admin: put `admin` and the bootstrap password there first)
-3. NetBird dashboard: CNAME `auth` in the zone `k8sdev.rjst.de` -> `gw-keycloak.istio-internal.k8sdev.rjst.de` ([netbird.md](netbird.md#configuration-for-kubernetes))
+3. NetBird dashboard: CNAME `auth` in the zone `k8sdev.rjst.de` -> `gw-auth.istio-internal.k8sdev.rjst.de` ([netbird.md](netbird.md#configuration-for-kubernetes))
 4. Merge. After the sync: pod `keycloak` ready, Job `keycloak-config` succeeded (`kubectl -n keycloak logs job/keycloak-config`)
 5. Log in as `admin` at `https://auth.k8sdev.rjst.de/admin/`, create a personal admin and a user for the Job in realm `master` (role `admin`), put the Job user into `argocd/data/keycloak#config.*`, delete `admin` (bootstrap variables are only read while `master` has no user)
 

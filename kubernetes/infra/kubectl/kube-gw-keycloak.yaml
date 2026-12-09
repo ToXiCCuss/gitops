@@ -1,5 +1,7 @@
 # keycloak: https://auth.k8sdev.rjst.de -> keycloak.keycloak:8080
 # Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
+# The Service is called gw-auth, not gw-keycloak: the CoreDNS rewrite (kube-coredns-custom.yaml) maps <label>.k8sdev.rjst.de to
+# gw-<label>.istio-internal, and the label of the host is auth.
 # NetBird only: the host exists in the NetBird zone k8sdev.rjst.de (CNAME by hand, docs/netbird.md) and in the CoreDNS
 # rewrite of the cluster, nowhere in public DNS. The metrics and health paths are not routed.
 apiVersion: networking.istio.io/v1
@@ -28,7 +30,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: gw-keycloak
+  name: gw-auth
   namespace: istio-internal
   annotations:
     argocd.argoproj.io/sync-wave: "3"
@@ -72,7 +74,7 @@ spec:
 apiVersion: netbird.io/v1alpha1
 kind: NetworkResource
 metadata:
-  name: gw-keycloak
+  name: gw-auth
   namespace: istio-internal
   annotations:
     argocd.argoproj.io/sync-wave: "3"
@@ -81,6 +83,6 @@ spec:
     name: proxy
     namespace: netbird
   serviceRef:
-    name: gw-keycloak
+    name: gw-auth
   groups:
     - name: kubernetes-services
