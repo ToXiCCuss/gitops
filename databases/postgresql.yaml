@@ -18,7 +18,7 @@
 #
 # The state of docker01 as exported on 2026-11-01, plus the database of the Developer Portal.
 removed:
-  databases: [edgerunner]
+  databases: []
 databases:
   er_launcher: {}
   er_launcher_dev: {}
@@ -30,4 +30,5 @@ databases:
   fw_chaos_dev: {}
   harbor: {}
   keycloak: {}
+  edgerunner: {}
 people: {}
