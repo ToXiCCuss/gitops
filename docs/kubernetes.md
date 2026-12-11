@@ -160,7 +160,7 @@ kubectl apply -f kubernetes/kube-app-spring.yaml
 
 ### 5. NetBird configuration
 
-Groups in Git, zone, policies, CNAMEs by hand: [netbird.md](netbird.md#configuration-for-kubernetes). Per-app URLs and ports: [netbird.md](netbird.md#internal-apps).
+Groups in Git; zone, nameserver group and policies by hand: [netbird.md](netbird.md#configuration-for-kubernetes). Per-app URLs and ports: [netbird.md](netbird.md#internal-apps).
 
 ### 6. Verify
 
@@ -171,6 +171,6 @@ kubectl get certificates -A
 kubectl get networkresources -A
 ```
 
-All `Application` rows `Synced`/`Healthy`; each `NetworkResource` has an entry in the NetBird dashboard under zone `k8sdev.rjst.de`.
+All `Application` rows `Synced`/`Healthy`; each `NetworkResource` has an entry in the NetBird dashboard under zone `nb.pcloud.rjst.de`, and `Resolve-DnsName <app>.pcloud.rjst.de` on a NetBird peer returns the ClusterIP of `gw-<app>`.
 
 App-specific setup (Jenkins, Forgejo, Developer Portal): [apps.md](apps.md).

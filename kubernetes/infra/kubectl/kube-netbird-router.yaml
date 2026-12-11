@@ -6,8 +6,10 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "2"
 spec:
+  # Only holds the records the operator creates (gw-<app>.istio-internal). The names people use
+  # (<app>.pcloud.rjst.de) come from the nameserver group, a zone named pcloud.rjst.de would shadow it.
   dnsZoneRef:
-    name: k8sdev.rjst.de
+    name: nb.pcloud.rjst.de
   workloadOverride:
     # CRD default is 3; the cluster has a single node for now. Raise it (3+ gives failover) once there are more nodes.
     replicas: 1

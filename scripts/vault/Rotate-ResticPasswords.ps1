@@ -26,7 +26,7 @@ The restic commands run inside the container restic-backup on the Docker host (t
 the endpoint are. Passwords go to restic through standard input only: they are not in a command line, in the container environment
 (docker inspect) or in a file that stays; the new password is in a file in RAM (/dev/shm) for the one call of "restic key add".
 
-    $env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+    $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
     vault login -method=oidc role=default
     .\scripts\vault\Rotate-ResticPasswords.ps1 -SshHost root@docker01                                 # Status of all repositories
     .\scripts\vault\Rotate-ResticPasswords.ps1 -SshHost root@docker01 -Action Rotate -Deploy -DryRun  # shows the plan
@@ -64,7 +64,7 @@ $DeployTimeoutSeconds = 900
 $HostPattern = '^[A-Za-z0-9._@-]+$'
 $PathPattern = '^/[A-Za-z0-9._/-]+$'
 
-if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de' }
+if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de' }
 
 # Logging, processes (the standard input of a program carries the secrets) and Vault access are shared with Sync-VaultToKeePassXC.ps1
 . (Join-Path $PSScriptRoot 'VaultCommon.ps1')

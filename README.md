@@ -57,7 +57,7 @@ flowchart TB
 
 | Host | Runs | Reached via |
 |---|---|---|
-| `k8sdev01` | k3s: Argo CD, Vault, Istio, Keycloak, Harbor, Jenkins, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.k8sdev.rjst.de`); public hosts only through the public Istio gateway |
+| `k8sdev01` | k3s: Argo CD, Vault, Istio, Keycloak, Harbor, Jenkins, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.pcloud.rjst.de`); public hosts only through the public Istio gateway |
 | `docker01` | Compose projects (NetBird server, RustFS, backups, game servers, cAdvisor), PostgreSQL 18, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
 
 ## How a change goes live

@@ -47,23 +47,18 @@ sudo docker exec netbird-crowdsec cscli metrics show appsec
 
 ## Configuration for Kubernetes
 
-In Git (via the operator): groups `k8s-users` (peers that may reach every app) and `kubernetes-services` (every `NetworkResource`) in `kubernetes/infra/kubectl/kube-netbird-access.yaml`. No group per app: the policy `k8s-users` -> `kubernetes-services` decides.
+In Git (via the operator): groups `k8s-users` (peers that may reach every app), `kubernetes-services` (every app `NetworkResource`), `kubernetes-dns` (the `NetworkResource` of `kube-dns`) and `k8s-dns-clients` (peers that use the nameserver group below) in `kubernetes/infra/kubectl/kube-netbird-access.yaml`. No group per app: the policy `k8s-users` -> `kubernetes-services` decides.
 
-By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/route-to-a-kubernetes-service)):
+The names people use (`<app>.pcloud.rjst.de`) have **no records in NetBird**: a nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`, the address of that app's `NetworkResource`. A new app needs nothing by hand in the dashboard.
 
-1. `DNS > Zones > Add Zone`: domain `k8sdev.rjst.de` (separate internal zone; `proxy.rjst.de` is the NetBird host's public domain; a subdomain of `rjst.de` so Let's Encrypt DNS-01 can issue). Distribution group `k8s-users` (not a security boundary, policies are). The zone must exist before the `NetworkRouter` syncs
-2. Records: the operator creates `<service>.<namespace>.k8sdev.rjst.de` per `NetworkResource`; add a CNAME per app to `gw-<app>.istio-internal.k8sdev.rjst.de`, e.g. `vault.k8sdev.rjst.de` -> `gw-vault.istio-internal.k8sdev.rjst.de`
-3. `Access Control > Policies`: one policy, TCP 443, one-way `k8s-users` -> `kubernetes-services` (deny-by-default; the operator's `NBPolicy` creates nothing for `NetworkResource`s, deliberately unused)
-4. `Peers`: put each peer/user into `k8s-users`. Machines too: k3s nodes (Harbor pull) and `docker01` (Vault)
+By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/route-to-a-kubernetes-service)), once:
 
-### Test of the domain `pcloud.rjst.de` (no CNAME per app)
+1. `DNS > Zones > Add Zone`: domain `nb.pcloud.rjst.de` (only holds the records the operator creates, `gw-<app>.istio-internal.nb.pcloud.rjst.de`; nobody uses them). Distribution group `k8s-users`. The zone must exist before the `NetworkRouter` syncs. Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain and would answer `NXDOMAIN` for every name it does not hold
+2. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`kubectl -n kube-system get svc kube-dns`, k3s default `10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-dns-clients` (members by hand: your devices and `docker01`; **not** the k3s node `k8sdev01` and not the routing peer pods, their resolver would send every name the rewrite does not handle straight back to the cluster DNS and CoreDNS loops until it is OOM killed, seen 2026-12-11. CoreDNS also answers such names with `NXDOMAIN` itself, but keep the group clean)
+3. `Access Control > Policies`: TCP 443, one-way `k8s-users` -> `kubernetes-services`, and UDP + TCP 53, one-way `k8s-dns-clients` -> `kubernetes-dns` (deny-by-default; the operator's `NBPolicy` creates nothing for `NetworkResource`s, deliberately unused)
+4. `Peers`: put each peer/user into `k8s-users`. Machines too: k3s nodes (Harbor pull) and `docker01` (Vault). The devices and `docker01` also go into `k8s-dns-clients`
 
-Planned replacement of `k8sdev.rjst.de`: instead of a CNAME per app, one nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`. Nothing existing changes; by hand in the dashboard after the sync:
-
-1. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`kubectl -n kube-system get svc kube-dns`, k3s default `10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-dns-clients` (group from Git, members by hand: your devices and `docker01`; **not** the k3s node `k8sdev01` and not the routing peer pods, their resolver would send every unrewritten name straight back to the cluster DNS and CoreDNS loops until it is OOM killed, seen 2026-12-11). Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain
-2. `Access Control > Policies`: UDP and TCP 53, one-way `k8s-dns-clients` -> `kubernetes-dns`
-3. Test from a peer in `k8s-users`: `nslookup vault.pcloud.rjst.de` (answer = ClusterIP of `gw-vault`), then `curl -kI https://vault.pcloud.rjst.de` (`-k`: the wildcard certificate for the new domain does not exist yet; the Gateway still answers only for the old host, so a TLS or 404 answer from the gateway proves the route). Check every platform that is used (Windows, macOS, Linux, Android, iOS) and `docker01` (`docker exec` into a container of the network `shared`)
-4. Not working on a platform: remove the nameserver group, nothing else depends on it
+Test from a peer in `k8s-dns-clients`: `Resolve-DnsName vault.pcloud.rjst.de` (PowerShell; `nslookup` asks the router directly on Windows and bypasses the NetBird rules) must return the ClusterIP of `gw-vault`, then `curl.exe -I https://vault.pcloud.rjst.de`. If a platform does not use the match domain (Android and iOS are not documented), the name stays unreachable there; on `docker01` test from a container of the network `shared`.
 
 - Router: one routing peer (`workloadOverride.replicas: 1`, single-node cluster); 3+ for failover
 - A re-joined peer loses its groups (then `server.lan` names give NXDOMAIN): re-add it
@@ -71,21 +66,21 @@ Planned replacement of `k8sdev.rjst.de`: instead of a CNAME per app, one nameser
 
 ## Internal apps
 
-Each app is `https://<app>.k8sdev.rjst.de` (443, Let's Encrypt wildcard `*.k8sdev.rjst.de` via ClusterIssuer `letsencrypt`, DNS-01 at Hetzner). `istio-internal-gateway` (`infra/helm`) is a second ingress gateway, ClusterIP only: nothing outside the cluster reaches it except via the NetBird routing peer.
+Each app is `https://<app>.pcloud.rjst.de` (443, Let's Encrypt wildcard `*.pcloud.rjst.de` via ClusterIssuer `letsencrypt`, DNS-01 at Hetzner). `istio-internal-gateway` (`infra/helm`) is a second ingress gateway, ClusterIP only: nothing outside the cluster reaches it except via the NetBird routing peer.
 
-NetBird separates access per destination, not per hostname, so every app has its own Service, listener port on the gateway and `NetworkResource` (`infra/kubectl/kube-istio-internal.yaml`); a listener only accepts that app's host. Gateway, VirtualService and `NetworkResource` live next to the app (`kube-gw-argocd.yaml` in `infra`, the others in their domain's `kubectl/`). Each app needs its CNAME.
+NetBird separates access per destination, not per hostname, so every app has its own Service, listener port on the gateway and `NetworkResource` (`infra/kubectl/kube-istio-internal.yaml`); a listener only accepts that app's host. Gateway, VirtualService and `NetworkResource` live next to the app (`kube-gw-argocd.yaml` in `infra`, the others in their domain's `kubectl/`). The name comes from the nameserver group, no record per app.
 
 | App | URL | Backend | Listener |
 |---|---|---|---|
-| Argo CD | `argocd.k8sdev.rjst.de` | `argocd-server.argocd:80` | 8444 |
-| Vault | `vault.k8sdev.rjst.de` | `vault.vault:8200` | 8443 |
-| Grafana | `grafana.k8sdev.rjst.de` | `grafana.prometheus:80` | 8445 |
-| Harbor | `harbor.k8sdev.rjst.de` | `harbor.harbor:80` | 8446 |
-| Jenkins | `jenkins.k8sdev.rjst.de` | `jenkins.jenkins:8080` | 8447 |
-| Developer Portal | `developer-portal.k8sdev.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
-| Prometheus | `prometheus.k8sdev.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
-| Forgejo | `forgejo.k8sdev.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
-| Keycloak | `auth.k8sdev.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
+| Argo CD | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` | 8444 |
+| Vault | `vault.pcloud.rjst.de` | `vault.vault:8200` | 8443 |
+| Grafana | `grafana.pcloud.rjst.de` | `grafana.prometheus:80` | 8445 |
+| Harbor | `harbor.pcloud.rjst.de` | `harbor.harbor:80` | 8446 |
+| Jenkins | `jenkins.pcloud.rjst.de` | `jenkins.jenkins:8080` | 8447 |
+| Developer Portal | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
+| Prometheus | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
+| Forgejo | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
+| Keycloak | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
 
 - Ports 8443-8454 serve platform apps here; 8455 is free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`)
 - Nodes pull from Harbor through NetBird: valid certificate, no insecure-registry setting; put the node peers into `k8s-users`

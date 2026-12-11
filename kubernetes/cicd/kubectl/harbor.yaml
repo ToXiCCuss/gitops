@@ -1,4 +1,4 @@
-# harbor: https://harbor.k8sdev.rjst.de -> harbor.harbor:80
+# harbor: https://harbor.pcloud.rjst.de -> harbor.harbor:80
 # Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
 apiVersion: networking.istio.io/v1
 kind: Gateway
@@ -16,10 +16,10 @@ spec:
         name: https-harbor
         protocol: HTTPS
       hosts:
-        - harbor.k8sdev.rjst.de
+        - harbor.pcloud.rjst.de
       tls:
         mode: SIMPLE
-        credentialName: k8sdev-wildcard-tls
+        credentialName: pcloud-wildcard-tls
 
 ---
 
@@ -56,7 +56,7 @@ metadata:
     portal.rjst.de/databases: harbor
 spec:
   hosts:
-    - harbor.k8sdev.rjst.de
+    - harbor.pcloud.rjst.de
   gateways:
     - harbor
   http:

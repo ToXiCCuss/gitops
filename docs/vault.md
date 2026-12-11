@@ -28,7 +28,7 @@ flowchart LR
 | `docker` | secrets of Docker projects (`docker/<project>`) and S3 keys (`docker/s3/<identity>`) | `deploy.sh` (AppRole `docker01`) |
 | `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the host (AppRole `dbadmin`) |
 
-The AVP plugin (`avp-helm`/`avp`) reads at sync time: a missing path makes that Application fail to render, so populate Vault **before** the `secrets` app is applied. No script is needed, only the `vault` CLI and `kubectl`. On a fresh setup reach Vault by port-forward (`kubectl port-forward -n vault svc/vault 8200:8200`, `export VAULT_ADDR=http://127.0.0.1:8200`); later `https://vault.k8sdev.rjst.de` works over NetBird.
+The AVP plugin (`avp-helm`/`avp`) reads at sync time: a missing path makes that Application fail to render, so populate Vault **before** the `secrets` app is applied. No script is needed, only the `vault` CLI and `kubectl`. On a fresh setup reach Vault by port-forward (`kubectl port-forward -n vault svc/vault 8200:8200`, `export VAULT_ADDR=http://127.0.0.1:8200`); later `https://vault.pcloud.rjst.de` works over NetBird.
 
 ## Initialize (fresh Vault only)
 
@@ -90,7 +90,7 @@ Random values are created by one script for **all** KV engines (`argocd`, `docke
 Log in with your own Keycloak login first (the root token is refused), then run it; `-DryRun` shows what would be created, `-Mount argocd|docker|dev|prod` limits it to one engine. `argocd` and `docker` need the role `admin`, `dev` and `prod` only the role `developer`:
 
 ```powershell
-$env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+$env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
 vault login -method=oidc role=default
 .\scripts\vault\Generate-Secrets.ps1 -DryRun
 .\scripts\vault\Generate-Secrets.ps1
@@ -103,7 +103,7 @@ The values come from the random number generator of the system, go to Vault thro
 `scripts/vault/Sync-VaultToKeePassXC.ps1` keeps a group of a KeePassXC database in step with the KV secrets, in **both directions** (Windows PowerShell 5.1 or 7, the Vault CLI and `keepassxc-cli` of KeePassXC on your PC). Every key is one entry: group `Vault/<mount>/<secret>`, title = key, password = value. The first run loads everything from Vault; after that you can create a new entry in KeePassXC and the next run creates the key in Vault, or change a value on either side.
 
 ```powershell
-$env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+$env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
 vault login -method=oidc role=default
 .\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\path\secrets.kdbx -DryRun
 .\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\path\secrets.kdbx            # asks for the master password
@@ -234,7 +234,7 @@ Then on the Docker host as root. Roles: `docker01` (files `role_id`, `secret_id`
 
 ```bash
 read -rsp 'Vault token: ' VAULT_TOKEN; echo
-export VAULT_ADDR=https://vault.k8sdev.rjst.de
+export VAULT_ADDR=https://vault.pcloud.rjst.de
 api() { printf 'X-Vault-Token: %s' "$VAULT_TOKEN" | curl -fsS -H @- "$@"; }
 role=docker01; prefix=            # for dbadmin: role=dbadmin; prefix=databases_
 base="$VAULT_ADDR/v1/auth/approle/role/$role"
@@ -272,7 +272,7 @@ done
 - Client secret `argocd/data/vault#oidc.client_secret` is generated; the Job `keycloak-config` reads it from there, nothing to copy
 - Argo CD renders the secret as `vault/vault-oidc` (`kubernetes/secrets/vault-oidc.yaml`); the operator reads it there and needs no right on `argocd/data/vault`
 - UI: method **OIDC**, type `default` into **Role** (empty gives "Invalid role"), or `vault login -method=oidc`. Give users the role `vault` in Keycloak (client roles)
-- Vault reads Keycloak's discovery when the config is written and the pod needs `auth.k8sdev.rjst.de` at login: on failure check cluster DNS first
+- Vault reads Keycloak's discovery when the config is written and the pod needs `auth.pcloud.rjst.de` at login: on failure check cluster DNS first
 
 ## Backups
 

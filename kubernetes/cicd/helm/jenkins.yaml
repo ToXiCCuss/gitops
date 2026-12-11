@@ -19,7 +19,7 @@ spec:
         - name: HELM_VALUES
           value: |
             controller:
-              jenkinsUrl: "https://jenkins.k8sdev.rjst.de"
+              jenkinsUrl: "https://jenkins.pcloud.rjst.de"
               admin:
                 password: <path:argocd/data/jenkins#password>
               resources:
@@ -93,12 +93,12 @@ spec:
                           # fixed endpoints Jenkins starts without Keycloak as well. Only the login needs Keycloak then.
                           serverConfiguration:
                             manual:
-                              authorizationServerUrl: "https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/auth"
-                              tokenServerUrl: "https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/token"
-                              userInfoServerUrl: "https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/userinfo"
-                              jwksServerUrl: "https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/certs"
-                              issuer: "https://auth.k8sdev.rjst.de/realms/rjst"
-                              endSessionUrl: "https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/logout"
+                              authorizationServerUrl: "https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/auth"
+                              tokenServerUrl: "https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/token"
+                              userInfoServerUrl: "https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/userinfo"
+                              jwksServerUrl: "https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/certs"
+                              issuer: "https://auth.pcloud.rjst.de/realms/rjst"
+                              endSessionUrl: "https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/logout"
                               scopes: "openid profile email"
                           clientId: "jenkins"
                           # The secret is the file of the Secret jenkins-oidc. A dollar sign is written twice here, ArgoCD turns
@@ -112,7 +112,7 @@ spec:
                           userIdStrategy: "caseSensitive"
                           groupIdStrategy: "caseSensitive"
                           logoutFromOpenidProvider: true
-                          postLogoutRedirectUrl: "https://jenkins.k8sdev.rjst.de/"
+                          postLogoutRedirectUrl: "https://jenkins.pcloud.rjst.de/"
                           # The emergency access: the admin of the chart still gets in when Keycloak is not available
                           properties:
                             - escapeHatch:

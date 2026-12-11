@@ -120,7 +120,7 @@ vault kv patch docker/vault-backup VAULT_TOKEN=<token>
 vault kv patch argocd/vault-backup token=<token>
 ```
 
-- `docker01` must reach `https://vault.k8sdev.rjst.de`: it is a NetBird peer in group `k8s-users` (policy `k8s-users` -> `kubernetes-services`, see [netbird.md](netbird.md#configuration-for-kubernetes))
+- `docker01` must reach `https://vault.pcloud.rjst.de`: it is a NetBird peer in group `k8s-users` (policy `k8s-users` -> `kubernetes-services`, see [netbird.md](netbird.md#configuration-for-kubernetes))
 
 6. Deploy: `sudo scripts/docker/deploy.sh restic-backup offsite-sync`; the Vault backup is the CronJob `vault-backup` ([backup-services.md](backup-services.md#vault-backup))
 7. Database backup logins ([dumps](backup-services.md#database-dumps)), test: `docker exec restic-backup sh /backup.sh now`
@@ -145,7 +145,7 @@ A backup never restored is not a backup. After the first nightly sync, then quar
 Before the first run: `ssh root@docker01 true` must work without a question (the tool calls ssh with `BatchMode`), so accept the host key once and have your key in the `ssh-agent`.
 
 ```powershell
-$env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+$env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
 vault login -method=oidc role=default
 .\scripts\vault\Rotate-ResticPasswords.ps1 -SshHost root@docker01                                  # status of all repositories
 .\scripts\vault\Rotate-ResticPasswords.ps1 -SshHost root@docker01 -Action Rotate -Deploy -DryRun   # the plan

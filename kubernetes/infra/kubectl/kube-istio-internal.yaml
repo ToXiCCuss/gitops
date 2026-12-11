@@ -8,28 +8,10 @@
 # resources apart.
 #
 # Add an app: copy the "vault" block (Service, Gateway server, VirtualService,
-# NetworkResource), pick the next listener port, then in the NetBird dashboard:
-# a CNAME in the zone. The policy k8s-users -> kubernetes-services already covers
+# NetworkResource), pick the next listener port. Nothing by hand in the NetBird
+# dashboard: the name <app>.pcloud.rjst.de comes from the nameserver group and the
+# CoreDNS rewrite, and the policy k8s-users -> kubernetes-services already covers
 # the new app.
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: k8sdev-wildcard
-  namespace: istio-internal
-  annotations:
-    argocd.argoproj.io/sync-wave: "3"
-spec:
-  secretName: k8sdev-wildcard-tls
-  dnsNames:
-    - "*.k8sdev.rjst.de"
-  issuerRef:
-    name: letsencrypt
-    kind: ClusterIssuer
-
----
-
-# Wildcard for the new internal domain, issued before the switch from k8sdev.rjst.de
-# so the gateways have a valid certificate the moment they move.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -63,10 +45,10 @@ spec:
         name: https-vault
         protocol: HTTPS
       hosts:
-        - vault.k8sdev.rjst.de
+        - vault.pcloud.rjst.de
       tls:
         mode: SIMPLE
-        credentialName: k8sdev-wildcard-tls
+        credentialName: pcloud-wildcard-tls
 
 ---
 
@@ -103,7 +85,7 @@ metadata:
     portal.rjst.de/icon: vault
 spec:
   hosts:
-    - vault.k8sdev.rjst.de
+    - vault.pcloud.rjst.de
   gateways:
     - internal
   http:

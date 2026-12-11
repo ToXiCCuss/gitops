@@ -81,7 +81,7 @@ spec:
               # (kubernetes/infra/kubectl/kube-keycloak-config.yaml); a user without one of them is refused (role_attribute_strict).
               grafana.ini:
                 server:
-                  root_url: https://grafana.k8sdev.rjst.de
+                  root_url: https://grafana.pcloud.rjst.de
                 auth.generic_oauth:
                   enabled: true
                   name: Keycloak
@@ -89,9 +89,9 @@ spec:
                   use_pkce: true
                   client_id: grafana
                   scopes: openid profile email
-                  auth_url: https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/auth
-                  token_url: https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/token
-                  api_url: https://auth.k8sdev.rjst.de/realms/rjst/protocol/openid-connect/userinfo
+                  auth_url: https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/auth
+                  token_url: https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/token
+                  api_url: https://auth.pcloud.rjst.de/realms/rjst/protocol/openid-connect/userinfo
                   login_attribute_path: preferred_username
                   name_attribute_path: name
                   email_attribute_path: email

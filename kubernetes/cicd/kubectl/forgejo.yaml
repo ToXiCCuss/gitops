@@ -1,4 +1,4 @@
-# forgejo: https://forgejo.k8sdev.rjst.de -> forgejo-http.forgejo:3000
+# forgejo: https://forgejo.pcloud.rjst.de -> forgejo-http.forgejo:3000
 # Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
 apiVersion: networking.istio.io/v1
 kind: Gateway
@@ -16,10 +16,10 @@ spec:
         name: https-forgejo
         protocol: HTTPS
       hosts:
-        - forgejo.k8sdev.rjst.de
+        - forgejo.pcloud.rjst.de
       tls:
         mode: SIMPLE
-        credentialName: k8sdev-wildcard-tls
+        credentialName: pcloud-wildcard-tls
 
 ---
 
@@ -56,7 +56,7 @@ metadata:
     portal.rjst.de/databases: forgejo
 spec:
   hosts:
-    - forgejo.k8sdev.rjst.de
+    - forgejo.pcloud.rjst.de
   gateways:
     - forgejo
   http:

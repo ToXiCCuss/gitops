@@ -24,7 +24,7 @@ side that no longer has it has changed. If both changed, it is a conflict: it is
 Log in first with your own Keycloak login. The root token is refused. Reading needs read and list, pushing needs create and update
 in the mounts (role admin for argocd and docker, developer for dev and prod):
 
-    $env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+    $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
     vault login -method=oidc role=default
     .\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\Users\me\secrets.kdbx -DryRun
     .\scripts\vault\Sync-VaultToKeePassXC.ps1 -Database C:\Users\me\secrets.kdbx
@@ -79,7 +79,7 @@ $ProcessTimeoutSeconds = 30
 $YubiKeyTimeoutSeconds = 120
 $MaximumFailuresInARow = 3
 
-if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de' }
+if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de' }
 
 # Logging, processes (the standard input of a program carries the secrets) and Vault access are shared with Rotate-ResticPasswords.ps1
 . (Join-Path $PSScriptRoot 'VaultCommon.ps1')

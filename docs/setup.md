@@ -6,7 +6,7 @@ Stand: 2026-12-04, ermittelt aus dem Repo (`master`, Commit `12c4662`). **Kein A
 
 | Host | CPU | RAM | Speicher | Rolle | Erreichbar über |
 |---|---|---|---|---|---|
-| `k8sdev01` | 16 Kerne | 64 GB | 300 GB | k3s-Single-Node (`v1.37.2+k3s1`, Node-IP `10.254.0.1` auf `dummy0`), alles via Argo CD | NetBird (`https://<app>.k8sdev.rjst.de`); öffentlich nur über das Public-Istio-Gateway |
+| `k8sdev01` | 16 Kerne | 64 GB | 300 GB | k3s-Single-Node (`v1.37.2+k3s1`, Node-IP `10.254.0.1` auf `dummy0`), alles via Argo CD | NetBird (`https://<app>.pcloud.rjst.de`); öffentlich nur über das Public-Istio-Gateway |
 | `docker01` | 8 Kerne | 32 GB | 200 GB | Docker-Compose-Projekte, PostgreSQL 18, systemd-Timer | NetBird (SSH als `root`, Repo unter `/root/gitops`) |
 
 Die Hardware-Angaben stammen vom Betreiber und sind nicht aus dem Repo ermittelt.
@@ -26,7 +26,7 @@ Deployment-Wege:
 
 ### Argo CD
 
-- Argo CD `v3.6.4` (`kubernetes/argocd-values.yaml`), URL `https://argocd.k8sdev.rjst.de`
+- Argo CD `v3.6.4` (`kubernetes/argocd-values.yaml`), URL `https://argocd.pcloud.rjst.de`
 - Secrets über das Argo CD Vault Plugin (AVP) als Sidecar; Sidecar-Image `ubi8` (Digest gepinnt)
 - App of Apps: `kubernetes/kube-app-<domain>.yaml` → `kubernetes/<domain>/apps.yaml` → `<domain>-helm` (Wave 0) und `<domain>-kubectl` (Wave 1)
 - Vault liegt separat in `kubernetes/kube-vault.yaml`
@@ -59,18 +59,18 @@ Istio selbst (Control Plane) wird manuell per `istioctl install` aus `istio/isti
 
 ### Interne Gateways und URLs
 
-Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schreibt `<app>.k8sdev.rjst.de` im Cluster auf das jeweilige Gateway um.
+Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schreibt `<app>.pcloud.rjst.de` im Cluster auf das jeweilige Gateway um.
 
 | Port | Host | Ziel |
 |---|---|---|
-| 8443 | `vault.k8sdev.rjst.de` | Vault (:8200) |
-| 8444 | `argocd.k8sdev.rjst.de` | `argocd-server.argocd:80` |
-| 8445 | `grafana.k8sdev.rjst.de` | Grafana |
-| 8446 | `harbor.k8sdev.rjst.de` | `harbor.harbor:80` |
-| 8447 | `jenkins.k8sdev.rjst.de` | `jenkins.jenkins:8080` |
-| 8448 | `developer-portal.k8sdev.rjst.de` | `developer-portal:7007` (Release von Jenkins) |
-| 8452 | `prometheus.k8sdev.rjst.de` | Prometheus |
-| 8453 | `forgejo.k8sdev.rjst.de` | `forgejo-http.forgejo:3000` |
+| 8443 | `vault.pcloud.rjst.de` | Vault (:8200) |
+| 8444 | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` |
+| 8445 | `grafana.pcloud.rjst.de` | Grafana |
+| 8446 | `harbor.pcloud.rjst.de` | `harbor.harbor:80` |
+| 8447 | `jenkins.pcloud.rjst.de` | `jenkins.jenkins:8080` |
+| 8448 | `developer-portal.pcloud.rjst.de` | `developer-portal:7007` (Release von Jenkins) |
+| 8452 | `prometheus.pcloud.rjst.de` | Prometheus |
+| 8453 | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` |
 
 > **Hinweis:** `AGENTS.md` reserviert 8443–8451 für Plattform-Apps; 8452 (Prometheus) und 8453 (Forgejo) liegen außerhalb dieses Bereichs (aber nicht im Spring-Bereich 9000–9999). Bereich in `AGENTS.md` ggf. nachziehen.
 

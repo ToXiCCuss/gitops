@@ -48,7 +48,7 @@ ADMIN_TIMEOUT_SECONDS=30
 WAIT_ATTEMPTS=30
 WAIT_SECONDS=2
 
-VAULT_ADDR="${VAULT_ADDR:-https://vault.k8sdev.rjst.de}"
+VAULT_ADDR="${VAULT_ADDR:-https://vault.pcloud.rjst.de}"
 VAULT_KV_MOUNT="docker"
 VAULT_ROLE_ID_FILE="/etc/gitops/role_id"
 VAULT_SECRET_ID_FILE="/etc/gitops/secret_id"

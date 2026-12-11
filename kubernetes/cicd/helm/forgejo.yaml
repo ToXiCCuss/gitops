@@ -25,7 +25,7 @@ spec:
               admin:
                 username: localadmin
                 password: <path:argocd/data/forgejo#admin.password>
-                email: localadmin@forgejo.k8sdev.rjst.de
+                email: localadmin@forgejo.pcloud.rjst.de
                 passwordMode: keepUpdated
               # Login with Keycloak (realm rjst, client forgejo). The name is part of the redirect URI of the client.
               # The client roles of forgejo arrive as the claim roles: a user without one is refused, admin makes a site admin.
@@ -34,7 +34,7 @@ spec:
                   provider: openidConnect
                   key: forgejo
                   secret: <path:argocd/data/forgejo#oidc.client_secret>
-                  autoDiscoverUrl: https://auth.k8sdev.rjst.de/realms/rjst/.well-known/openid-configuration
+                  autoDiscoverUrl: https://auth.pcloud.rjst.de/realms/rjst/.well-known/openid-configuration
                   scopes: profile,email
                   requiredClaimName: roles
                   groupClaimName: roles
@@ -43,8 +43,8 @@ spec:
                 APP_NAME: Forgejo
                 server:
                   # Part of every package URL (Maven <repository>), choose it once
-                  ROOT_URL: https://forgejo.k8sdev.rjst.de/
-                  DOMAIN: forgejo.k8sdev.rjst.de
+                  ROOT_URL: https://forgejo.pcloud.rjst.de/
+                  DOMAIN: forgejo.pcloud.rjst.de
                   DISABLE_SSH: true
                   START_SSH_SERVER: false
                 database:

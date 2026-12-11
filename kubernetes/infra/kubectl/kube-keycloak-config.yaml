@@ -103,11 +103,11 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
-        rootUrl: https://grafana.k8sdev.rjst.de
+        rootUrl: https://grafana.pcloud.rjst.de
         redirectUris:
-          - https://grafana.k8sdev.rjst.de/login/generic_oauth
+          - https://grafana.pcloud.rjst.de/login/generic_oauth
         webOrigins:
-          - https://grafana.k8sdev.rjst.de
+          - https://grafana.pcloud.rjst.de
         attributes:
           pkce.code.challenge.method: S256
         protocolMappers:
@@ -132,11 +132,11 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
-        rootUrl: https://harbor.k8sdev.rjst.de
+        rootUrl: https://harbor.pcloud.rjst.de
         redirectUris:
-          - https://harbor.k8sdev.rjst.de/c/oidc/callback
+          - https://harbor.pcloud.rjst.de/c/oidc/callback
         webOrigins:
-          - https://harbor.k8sdev.rjst.de
+          - https://harbor.pcloud.rjst.de
         protocolMappers:
           - name: harbor-roles
             protocol: openid-connect
@@ -159,14 +159,14 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
-        rootUrl: https://jenkins.k8sdev.rjst.de
+        rootUrl: https://jenkins.pcloud.rjst.de
         redirectUris:
-          - https://jenkins.k8sdev.rjst.de/securityRealm/finishLogin
+          - https://jenkins.pcloud.rjst.de/securityRealm/finishLogin
         webOrigins:
-          - https://jenkins.k8sdev.rjst.de
+          - https://jenkins.pcloud.rjst.de
         attributes:
           # Where Keycloak may send the user after the logout of Jenkins
-          post.logout.redirect.uris: https://jenkins.k8sdev.rjst.de/*
+          post.logout.redirect.uris: https://jenkins.pcloud.rjst.de/*
         protocolMappers:
           - name: jenkins-roles
             protocol: openid-connect
@@ -189,13 +189,13 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
-        rootUrl: https://vault.k8sdev.rjst.de
+        rootUrl: https://vault.pcloud.rjst.de
         redirectUris:
           # The UI and the command line (vault login -method=oidc)
-          - https://vault.k8sdev.rjst.de/ui/vault/auth/oidc/oidc/callback
+          - https://vault.pcloud.rjst.de/ui/vault/auth/oidc/oidc/callback
           - http://localhost:8250/oidc/callback
         webOrigins:
-          - https://vault.k8sdev.rjst.de
+          - https://vault.pcloud.rjst.de
         protocolMappers:
           - name: vault-roles
             protocol: openid-connect
@@ -247,12 +247,12 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
-        rootUrl: https://forgejo.k8sdev.rjst.de
+        rootUrl: https://forgejo.pcloud.rjst.de
         redirectUris:
           # The path ends in the name of the auth source in Forgejo (keycloak)
-          - https://forgejo.k8sdev.rjst.de/user/oauth2/keycloak/callback
+          - https://forgejo.pcloud.rjst.de/user/oauth2/keycloak/callback
         webOrigins:
-          - https://forgejo.k8sdev.rjst.de
+          - https://forgejo.pcloud.rjst.de
         protocolMappers:
           - name: forgejo-roles
             protocol: openid-connect
@@ -287,11 +287,11 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
-        rootUrl: https://argocd.k8sdev.rjst.de
+        rootUrl: https://argocd.pcloud.rjst.de
         redirectUris:
-          - https://argocd.k8sdev.rjst.de/auth/callback
+          - https://argocd.pcloud.rjst.de/auth/callback
         webOrigins:
-          - https://argocd.k8sdev.rjst.de
+          - https://argocd.pcloud.rjst.de
         protocolMappers:
           - name: argocd-roles
             protocol: openid-connect
@@ -314,11 +314,11 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
-        rootUrl: https://developer-portal.k8sdev.rjst.de
+        rootUrl: https://developer-portal.pcloud.rjst.de
         redirectUris:
-          - https://developer-portal.k8sdev.rjst.de/api/auth/oidc/handler/frame
+          - https://developer-portal.pcloud.rjst.de/api/auth/oidc/handler/frame
         webOrigins:
-          - https://developer-portal.k8sdev.rjst.de
+          - https://developer-portal.pcloud.rjst.de
         protocolMappers:
           - name: developer-portal-roles
             protocol: openid-connect

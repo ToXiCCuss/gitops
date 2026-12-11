@@ -7,7 +7,7 @@
 # create, update and delete secrets of this engine: it cannot read a password back.
 # Setup: kubernetes/infra/kubectl/kube-vault-config.yaml (databases-write), docs/databases.md, section "Passwords in Vault".
 
-readonly VAULT_ADDR="${VAULT_ADDR:-https://vault.k8sdev.rjst.de}"
+readonly VAULT_ADDR="${VAULT_ADDR:-https://vault.pcloud.rjst.de}"
 readonly VAULT_DATABASES_MOUNT="databases"
 readonly VAULT_ROLE_ID_FILE="/etc/gitops/databases_role_id"
 readonly VAULT_SECRET_ID_FILE="/etc/gitops/databases_secret_id"

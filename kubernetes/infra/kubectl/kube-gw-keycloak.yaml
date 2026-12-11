@@ -1,8 +1,8 @@
-# keycloak: https://auth.k8sdev.rjst.de -> keycloak-http.keycloak:80 (chart keycloakx, kubernetes/infra/helm/keycloak.yaml)
+# keycloak: https://auth.pcloud.rjst.de -> keycloak-http.keycloak:80 (chart keycloakx, kubernetes/infra/helm/keycloak.yaml)
 # Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
-# The Service is called gw-auth, not gw-keycloak: the CoreDNS rewrite (kube-coredns-custom.yaml) maps <label>.k8sdev.rjst.de to
+# The Service is called gw-auth, not gw-keycloak: the CoreDNS rewrite (kube-coredns-custom.yaml) maps <label>.pcloud.rjst.de to
 # gw-<label>.istio-internal, and the label of the host is auth.
-# NetBird only: the host exists in the NetBird zone k8sdev.rjst.de (CNAME by hand, docs/netbird.md) and in the CoreDNS
+# NetBird only: the host exists through the NetBird nameserver group for pcloud.rjst.de (docs/netbird.md) and in the CoreDNS
 # rewrite of the cluster, nowhere in public DNS. The metrics and health paths are not routed.
 apiVersion: networking.istio.io/v1
 kind: Gateway
@@ -20,10 +20,10 @@ spec:
         name: https-keycloak
         protocol: HTTPS
       hosts:
-        - auth.k8sdev.rjst.de
+        - auth.pcloud.rjst.de
       tls:
         mode: SIMPLE
-        credentialName: k8sdev-wildcard-tls
+        credentialName: pcloud-wildcard-tls
 
 ---
 
@@ -59,7 +59,7 @@ metadata:
     portal.rjst.de/icon: keycloak
 spec:
   hosts:
-    - auth.k8sdev.rjst.de
+    - auth.pcloud.rjst.de
   gateways:
     - keycloak
   http:

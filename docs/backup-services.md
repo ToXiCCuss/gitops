@@ -93,11 +93,11 @@ Buckets, users and policies come from `docker/rustfs/identities.json` (names and
 
 OIDC details:
 
-- Keycloak runs in the cluster and answers on `https://auth.k8sdev.rjst.de` (NetBird only). RustFS fetches discovery and keys from there: `RUSTFS_IDENTITY_OPENID_CONFIG_URL=https://auth.k8sdev.rjst.de/realms/rjst`, issuer the same (`RUSTFS_IDENTITY_OPENID_ISSUER`). The container resolves it through the NetBird resolver of the host (no `dns:` override), [keycloak.md](keycloak.md#containers-on-docker01)
+- Keycloak runs in the cluster and answers on `https://auth.pcloud.rjst.de` (NetBird only). RustFS fetches discovery and keys from there: `RUSTFS_IDENTITY_OPENID_CONFIG_URL=https://auth.pcloud.rjst.de/realms/rjst`, issuer the same (`RUSTFS_IDENTITY_OPENID_ISSUER`). The container resolves it through the NetBird resolver of the host (no `dns:` override), [keycloak.md](keycloak.md#containers-on-docker01)
 - Check before first login (from the `shared` network, answer must be the discovery document with the public issuer):
 
 ```bash
-docker run --rm --network shared curlimages/curl -s https://auth.k8sdev.rjst.de/realms/rjst/.well-known/openid-configuration
+docker run --rm --network shared curlimages/curl -s https://auth.pcloud.rjst.de/realms/rjst/.well-known/openid-configuration
 ```
 
 - Policies come from the claim `roles`; the root login (`RUSTFS_ACCESS_KEY`) stays as emergency login

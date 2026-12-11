@@ -1,4 +1,4 @@
-# argocd: https://argocd.k8sdev.rjst.de -> argocd-server.argocd:80
+# argocd: https://argocd.pcloud.rjst.de -> argocd-server.argocd:80
 # Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
 apiVersion: networking.istio.io/v1
 kind: Gateway
@@ -16,10 +16,10 @@ spec:
         name: https-argocd
         protocol: HTTPS
       hosts:
-        - argocd.k8sdev.rjst.de
+        - argocd.pcloud.rjst.de
       tls:
         mode: SIMPLE
-        credentialName: k8sdev-wildcard-tls
+        credentialName: pcloud-wildcard-tls
 
 ---
 
@@ -55,7 +55,7 @@ metadata:
     portal.rjst.de/icon: argocd
 spec:
   hosts:
-    - argocd.k8sdev.rjst.de
+    - argocd.pcloud.rjst.de
   gateways:
     - argocd
   http:

@@ -5,8 +5,8 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 | Item | Detail |
 |---|---|
 | Deployment | Helm chart `codecentric/keycloakx` (`kubernetes/infra/helm/keycloak.yaml`): StatefulSet `keycloak`, one pod, `KC_CACHE=local`: never two instances against one database. Gateway, realm and Job are plain manifests in `infra/kubectl` |
-| Access | `kube-gw-keycloak.yaml`: `https://auth.k8sdev.rjst.de`, internal gateway listener 8454, Service `gw-auth` (the CoreDNS rewrite maps `<label>.k8sdev.rjst.de` to `gw-<label>`, so the Service follows the host label, not the app name), `NetworkResource` in group `kubernetes-services`. The name exists only in the NetBird zone `k8sdev.rjst.de` and in the CoreDNS rewrite, not in public DNS. Policy `k8s-users` -> `kubernetes-services` decides who may open it ([netbird.md](netbird.md#internal-apps)) |
-| Issuer | `https://auth.k8sdev.rjst.de/realms/rjst`: in every token and in the config of every client, choose once, Keycloak serves one URL only |
+| Access | `kube-gw-keycloak.yaml`: `https://auth.pcloud.rjst.de`, internal gateway listener 8454, Service `gw-auth` (the CoreDNS rewrite maps `<label>.pcloud.rjst.de` to `gw-<label>`, so the Service follows the host label, not the app name), `NetworkResource` in group `kubernetes-services`. The name exists only in the CoreDNS rewrite (NetBird peers reach it through the nameserver group for `pcloud.rjst.de`), not in public DNS. Policy `k8s-users` -> `kubernetes-services` decides who may open it ([netbird.md](netbird.md#internal-apps)) |
+| Issuer | `https://auth.pcloud.rjst.de/realms/rjst`: in every token and in the config of every client, choose once, Keycloak serves one URL only |
 | Database | PostgreSQL on `docker01` (`docker01.server.lan:5432`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
 | Realm | `rjst` as code in `kube-keycloak-config.yaml`, applied by a PostSync Job |
 | Secrets | `kubernetes/secrets/keycloak.yaml` from Vault `argocd/data/keycloak` ([vault.md](vault.md#secrets)) |
@@ -46,24 +46,26 @@ Dashboard **Keycloak** in the Grafana folder Infrastructure (`kubernetes/monitor
 
 1. Database `keycloak` in `databases/postgresql.yaml` (declared already); the timer `postgresql-apply` creates it after the merge, the password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`
 2. Vault secret `argocd/data/keycloak`: `scripts/vault/Generate-Secrets.ps1 -Mount argocd` creates `bootstrap_admin_password`, `rustfs.client_secret` and `arcane.client_secret`; type the rest: `database.username=keycloak_owner`, `database.password` (copy from `databases/postgresql/keycloak_owner`, like for Forgejo in [vault.md](vault.md#secrets)) and `config.username`, `config.password` (a user of realm `master` with role `admin` for the Job, created in step 5, so the first import runs with the bootstrap admin: put `admin` and the bootstrap password there first)
-3. NetBird dashboard: CNAME `auth` in the zone `k8sdev.rjst.de` -> `gw-auth.istio-internal.k8sdev.rjst.de` ([netbird.md](netbird.md#configuration-for-kubernetes))
+3. NetBird: nothing by hand for the name, the nameserver group for `pcloud.rjst.de` is enough ([netbird.md](netbird.md#configuration-for-kubernetes))
 4. Merge. After the sync: pod `keycloak` ready, Job `keycloak-config` succeeded (`kubectl -n keycloak logs job/keycloak-config`)
-5. Log in as `admin` at `https://auth.k8sdev.rjst.de/admin/`, create a personal admin and a user for the Job in realm `master` (role `admin`), put the Job user into `argocd/data/keycloak#config.*`, delete `admin` (bootstrap variables are only read while `master` has no user)
+5. Log in as `admin` at `https://auth.pcloud.rjst.de/admin/`, create a personal admin and a user for the Job in realm `master` (role `admin`), put the Job user into `argocd/data/keycloak#config.*`, delete `admin` (bootstrap variables are only read while `master` has no user)
 
 ## History: move from Docker to Kubernetes
 
 Keycloak ran on `docker01` as `https://auth.proxy.rjst.de` and moved to the cluster in December 2026. The database (on `docker01`) and the realm stayed, the issuer changed to `https://auth.k8sdev.rjst.de/realms/rjst`, so every client switched at once and all sessions ended. The old containers on `docker01` were removed.
 
+In December 2026 the internal domain changed from `k8sdev.rjst.de` to `pcloud.rjst.de` (no CNAME per app any more, [netbird.md](netbird.md#configuration-for-kubernetes)). The issuer changed again to `https://auth.pcloud.rjst.de/realms/rjst`, every client switched at once and all sessions ended. Harbor needed the `subiss` rewrite below with `<old issuer>` = `https://auth.k8sdev.rjst.de/realms/rjst` and `<new issuer>` = `https://auth.pcloud.rjst.de/realms/rjst`.
+
 Worth remembering if the issuer ever changes again: Harbor links an OIDC login to its user through `oidc_user.subiss` (Keycloak user ID + issuer). With a new issuer Harbor sees a new user and fails with `user <name> or email <mail> already exists`. Rewrite the issuer in that table on `docker01` (back it up first: `sudo -u postgres pg_dump -d harbor -t oidc_user > /root/oidc_user-backup.sql`; `BEGIN; UPDATE oidc_user SET subiss = replace(subiss, '<old issuer>', '<new issuer>') WHERE subiss LIKE '%<old issuer>'; COMMIT;` with `sudo -u postgres psql -d harbor`, it must report `UPDATE <number of OIDC users>`). Users, project memberships and admin rights stay. If the login still goes to the old URL after the sync, set the endpoint in the Harbor UI (**Administration > Configuration > Authentication**).
 
 ## Containers on docker01
 
-Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpoints from a container. Before the move that went over the shared Docker network (`http://keycloak:8080`); now they use `https://auth.k8sdev.rjst.de`. No special network setup is needed, as long as the container uses the Docker default DNS:
+Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpoints from a container. Before the move that went over the shared Docker network (`http://keycloak:8080`); now they use `https://auth.pcloud.rjst.de`. No special network setup is needed, as long as the container uses the Docker default DNS:
 
-- The Docker DNS forwards to the NetBird resolver of the host (`100.67.0.1`), which knows the zone `k8sdev.rjst.de`; the connection is routed through the host's NetBird interface (docker01 is in `k8s-users`). Tested 2026-12-09 from a container in the network `shared` against `vault.k8sdev.rjst.de`: resolved, valid certificate, HTTP 200
+- The Docker DNS forwards to the NetBird resolver of the host (`100.67.0.1`), which knows the domain `pcloud.rjst.de` (nameserver group); the connection is routed through the host's NetBird interface (docker01 is in `k8s-users`). Tested 2026-12-09 (with the old domain `vault.k8sdev.rjst.de`) from a container in the network `shared`: resolved, valid certificate, HTTP 200
 - Public resolvers do not know the zone: a `dns:` override with `1.1.1.1` (RustFS had one for `auth.proxy.rjst.de`, removed) breaks it. Do not set `dns:` on a container that talks to Keycloak
 - `network_mode: host` is not needed
-- Not tested yet: the name `auth.k8sdev.rjst.de` itself (it exists after the merge and the CNAME). Test from the `shared` network: `docker run --rm --network shared curlimages/curl -s https://auth.k8sdev.rjst.de/realms/rjst/.well-known/openid-configuration`
+- Not tested yet: the name `auth.pcloud.rjst.de` itself (it exists after the merge and the NetBird nameserver group). Test from the `shared` network: `docker run --rm --network shared curlimages/curl -s https://auth.pcloud.rjst.de/realms/rjst/.well-known/openid-configuration`
 
 ## Realm as code
 
@@ -110,4 +112,4 @@ Argo CD is not rendered by AVP: `oidc.config` in `kubernetes/argocd-values.yaml`
 3. Apply `kubernetes/argocd-values.yaml` with the `helm upgrade` ([kubernetes.md](kubernetes.md#1-bootstrap-argo-cd))
 4. Keycloak UI: give your user client role `admin` of client `argocd`, log in with **Log in via Keycloak**
 
-Pods fetch token and user info from `https://auth.k8sdev.rjst.de` (CoreDNS rewrite to the internal gateway, no NetBird hop). Test: `kubectl -n prometheus exec deploy/grafana -c grafana -- wget -qO- https://auth.k8sdev.rjst.de/realms/rjst/.well-known/openid-configuration`.
+Pods fetch token and user info from `https://auth.pcloud.rjst.de` (CoreDNS rewrite to the internal gateway, no NetBird hop). Test: `kubectl -n prometheus exec deploy/grafana -c grafana -- wget -qO- https://auth.pcloud.rjst.de/realms/rjst/.well-known/openid-configuration`.

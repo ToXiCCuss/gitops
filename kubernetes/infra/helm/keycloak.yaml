@@ -11,7 +11,7 @@ spec:
     server: https://kubernetes.default.svc
   project: default
   source:
-    # Keycloak: the login of all apps, https://auth.k8sdev.rjst.de (gateway: kubernetes/infra/kubectl/kube-gw-keycloak.yaml, NetBird only).
+    # Keycloak: the login of all apps, https://auth.pcloud.rjst.de (gateway: kubernetes/infra/kubectl/kube-gw-keycloak.yaml, NetBird only).
     # Community chart codecentric/keycloakx around the official image. docs/keycloak.md.
     repoURL: https://codecentric.github.io/helm-charts
     targetRevision: 7.4.0
@@ -67,7 +67,7 @@ spec:
               # The public URL is the issuer in every token and in the config of every client, do not change it later.
               # One URL only: Keycloak serves a single frontend URL.
               - name: KC_HOSTNAME
-                value: https://auth.k8sdev.rjst.de
+                value: https://auth.pcloud.rjst.de
               - name: KC_HOSTNAME_STRICT
                 value: "true"
               # Calls to the Service (the Job keycloak-config) get the back-channel endpoints of the address they used.

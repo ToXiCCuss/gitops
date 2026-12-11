@@ -23,15 +23,13 @@ data:
         cache 30
         forward . 100.67.2.1
     }
-  # <app>.k8sdev.rjst.de -> gw-<app>.istio-internal (the app's internal gateway Service).
-  # Inside the cluster the apps then use the same https://<app>.k8sdev.rjst.de URL as
-  # people do over NetBird, with the valid wildcard certificate and no NetBird hop.
+  # <app>.pcloud.rjst.de -> gw-<app>.istio-internal (the app's internal gateway Service).
+  # Inside the cluster the apps use the same https://<app>.pcloud.rjst.de URL as people
+  # do over NetBird, with the valid wildcard certificate and no NetBird hop.
+  # NetBird peers reach the same names through the nameserver group for pcloud.rjst.de
+  # (ClusterIP of kube-dns, kube-netbird-dns.yaml), so no CNAME per app is needed.
   # Only single-label names match, so the records the operator creates in the
-  # NetBird zone (gw-<app>.istio-internal.k8sdev.rjst.de) are left alone.
-  k8sdev.override: |
-    rewrite stop name regex ^([a-z0-9-]+)\.k8sdev\.rjst\.de\.$ gw-{1}.istio-internal.svc.cluster.local. answer auto
-  # Same rewrite for the new domain pcloud.rjst.de. NetBird peers reach it as nameserver
-  # (match domain pcloud.rjst.de -> ClusterIP of kube-dns, kube-netbird-dns.yaml), so no CNAME per app is needed.
+  # NetBird zone (gw-<app>.istio-internal.nb.pcloud.rjst.de) are left alone.
   # Everything else under pcloud.rjst.de (the domain itself, deeper names) is answered with NXDOMAIN here and never
   # forwarded: a peer with the nameserver group (the k3s node, if it is in the group) sends the forwarded query straight
   # back to this CoreDNS, which loops until CoreDNS is OOM killed. The rewrite runs before the template, so the app names

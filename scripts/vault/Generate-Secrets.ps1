@@ -13,7 +13,7 @@ Log in first with your own Keycloak login, then run the script. The root token i
 in every mount that is processed: the role admin (keycloak_admin) for argocd and docker, the role developer (keycloak_developer)
 is enough for dev and prod only (-Mount dev, -Mount prod).
 
-    $env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de'
+    $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
     vault login -method=oidc role=default
     .\scripts\vault\Generate-Secrets.ps1 -DryRun
     .\scripts\vault\Generate-Secrets.ps1
@@ -45,7 +45,7 @@ $CopyPattern = '^=([a-z][a-z0-9-]*)/([a-z][a-z0-9-]*)#([A-Za-z][A-Za-z0-9._-]*)$
 # 62 characters: a byte below 248 (4 x 62) maps without bias, a larger one is thrown away
 $UnbiasedLimit = 248
 
-if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.k8sdev.rjst.de' }
+if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de' }
 
 function Write-Info($Text) { Write-Host "[INFO]  $Text" -ForegroundColor Cyan }
 function Write-Success($Text) { Write-Host "[OK]    $Text" -ForegroundColor Green }
