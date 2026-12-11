@@ -108,6 +108,8 @@
   register: k3s_registries_current
 
 # Match the file rendered by the old role to preserve custom registry settings.
+# The hash below is of the text the old role rendered, so the domain stays k8sdev.rjst.de
+# on purpose: do not move it to pcloud.rjst.de, the file would never match and stay on the host.
 - name: Remove the legacy Harbor mirror configuration
   ansible.builtin.file:
     path: /etc/rancher/k3s/registries.yaml
