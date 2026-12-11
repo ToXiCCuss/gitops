@@ -74,7 +74,18 @@
       "groupName": "netbird"
     },
     {
-      "description": "Merge digest and patch updates of these images by themselves, wherever they are used: alpine shares one branch across docker/ and the CronJobs in kubernetes/, and Renovate only automerges a branch when every update in it may. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the ubi8 base of the AVP containers in kubernetes/argocd-values.yaml only reaches the cluster with the next manual helm upgrade. Every other image stays a manual review.",
+      "description": "Merge digest updates of every pinned image by themselves: a digest update only picks up a rebuild of the same tag. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the images in kubernetes/argocd-values.yaml (argocd, ubi8 base of the AVP containers) only reach the cluster with the next manual helm upgrade. Tag, minor and major updates stay a manual review. Keycloak restarts its single pod on merge, which is why the schedule applies.",
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeSchedule": [
+        "after 9am and before 5pm every weekday"
+      ]
+    },
+    {
+      "description": "Merge patch updates of these images by themselves, wherever they are used: alpine shares one branch across docker/ and the CronJobs in kubernetes/, and Renovate only automerges a branch when every update in it may. Every other image stays a manual review.",
       "matchPackageNames": [
         "gcr.io/cadvisor/cadvisor",
         "rclone/rclone",
@@ -82,7 +93,6 @@
         "registry.access.redhat.com/ubi8"
       ],
       "matchUpdateTypes": [
-        "digest",
         "patch"
       ],
       "automerge": true,
