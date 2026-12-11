@@ -6,7 +6,7 @@
 # the address of that app's NetworkResource. That replaces the CNAME per app.
 #
 # The resource has its own group: the policy k8s-users -> kubernetes-services allows
-# TCP 443 only, DNS needs its own policy (UDP and TCP 53, k8s-users -> kubernetes-dns).
+# TCP 443 only, DNS needs its own policy (UDP and TCP 53, k8s-dns-clients -> kubernetes-dns).
 apiVersion: netbird.io/v1alpha1
 kind: NetworkResource
 metadata:

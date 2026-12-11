@@ -60,8 +60,8 @@ By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/r
 
 Planned replacement of `k8sdev.rjst.de`: instead of a CNAME per app, one nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`. Nothing existing changes; by hand in the dashboard after the sync:
 
-1. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`kubectl -n kube-system get svc kube-dns`, k3s default `10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-users`. Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain
-2. `Access Control > Policies`: UDP and TCP 53, one-way `k8s-users` -> `kubernetes-dns`
+1. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`kubectl -n kube-system get svc kube-dns`, k3s default `10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-dns-clients` (group from Git, members by hand: your devices and `docker01`; **not** the k3s node `k8sdev01` and not the routing peer pods, their resolver would send every unrewritten name straight back to the cluster DNS and CoreDNS loops until it is OOM killed, seen 2026-12-11). Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain
+2. `Access Control > Policies`: UDP and TCP 53, one-way `k8s-dns-clients` -> `kubernetes-dns`
 3. Test from a peer in `k8s-users`: `nslookup vault.pcloud.rjst.de` (answer = ClusterIP of `gw-vault`), then `curl -kI https://vault.pcloud.rjst.de` (`-k`: the wildcard certificate for the new domain does not exist yet; the Gateway still answers only for the old host, so a TLS or 404 answer from the gateway proves the route). Check every platform that is used (Windows, macOS, Linux, Android, iOS) and `docker01` (`docker exec` into a container of the network `shared`)
 4. Not working on a platform: remove the nameserver group, nothing else depends on it
 

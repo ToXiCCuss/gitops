@@ -4,7 +4,10 @@
 #
 #   k8s-users           peers/users that may reach every app (policy -> kubernetes-services)
 #   kubernetes-services every app NetworkResource is in this group
-#   kubernetes-dns      the NetworkResource of kube-dns (policy k8s-users -> kubernetes-dns, UDP/TCP 53)
+#   kubernetes-dns      the NetworkResource of kube-dns (policy k8s-dns-clients -> kubernetes-dns, UDP/TCP 53)
+#   k8s-dns-clients     peers that use the nameserver group for pcloud.rjst.de: your devices and docker01.
+#                       NOT the k3s node and not the routing peer pods: their resolver would send the names
+#                       straight back to the cluster DNS (loop). Members are added by hand in the dashboard.
 apiVersion: netbird.io/v1alpha1
 kind: Group
 metadata:
@@ -26,6 +29,18 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
 spec:
   name: kubernetes-dns
+
+---
+
+apiVersion: netbird.io/v1alpha1
+kind: Group
+metadata:
+  name: kubernetes-dns-clients
+  namespace: netbird
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  name: k8s-dns-clients
 
 ---
 

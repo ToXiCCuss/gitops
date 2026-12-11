@@ -32,5 +32,15 @@ data:
     rewrite stop name regex ^([a-z0-9-]+)\.k8sdev\.rjst\.de\.$ gw-{1}.istio-internal.svc.cluster.local. answer auto
   # Same rewrite for the new domain pcloud.rjst.de. NetBird peers reach it as nameserver
   # (match domain pcloud.rjst.de -> ClusterIP of kube-dns, kube-netbird-dns.yaml), so no CNAME per app is needed.
+  # Everything else under pcloud.rjst.de (the domain itself, deeper names) is answered with NXDOMAIN here and never
+  # forwarded: a peer with the nameserver group (the k3s node, if it is in the group) sends the forwarded query straight
+  # back to this CoreDNS, which loops until CoreDNS is OOM killed. The rewrite runs before the template, so the app names
+  # are not caught by it. Names with a leading underscore are not caught either: cert-manager checks the DNS-01 record
+  # _acme-challenge.pcloud.rjst.de through this CoreDNS and needs the real answer from the public DNS.
   pcloud.override: |
     rewrite stop name regex ^([a-z0-9-]+)\.pcloud\.rjst\.de\.$ gw-{1}.istio-internal.svc.cluster.local. answer auto
+    template ANY ANY {
+        match ^([a-z0-9-]+\.)*pcloud\.rjst\.de\.$
+        rcode NXDOMAIN
+        fallthrough
+    }
