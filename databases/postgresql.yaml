@@ -31,4 +31,5 @@ databases:
   harbor: {}
   keycloak: {}
   edgerunner: {}
+  edgerunner_dev: {}
 people: {}
