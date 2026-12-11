@@ -110,9 +110,8 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | `arcane` | `ghcr.io/getarcaneapp/manager:v3.2.1` | Docker-Management-UI, `arcane.proxy.rjst.de` |
 | `cadvisor` | `gcr.io/cadvisor/cadvisor:v0.55.1` | Container-Metriken |
 | `vhserver` | `ghcr.io/gameservermanagers/gameserver:vh` | Valheim-Gameserver (`/srv/gameservers/vhserver`) |
-| `pokelit-bot` | `toxiccuss/plbot` (Docker Hub) | eigener Bot, Tag = Commit des Bots, Release mit `npm run release` |
 
-Alle Images außer NetBird und `pokelit-bot` (eigenes Image, Tag = Commit) sind per Digest gepinnt. Konfiguration: `default.env` (Git) + `override.env` (nur auf dem Server) + Secrets aus Vault (`vault.env.example` als Vorlage).
+Alle Images außer NetBird sind per Digest gepinnt. Konfiguration: `default.env` (Git) + `override.env` (nur auf dem Server) + Secrets aus Vault (`vault.env.example` als Vorlage).
 
 ### Keycloak-Clients (Realm `rjst`)
 

@@ -9,17 +9,16 @@ Compose projects in `docker/`, deployed by `scripts/docker/deploy.sh` on `docker
 | `vhserver` | Valheim server (LinuxGSM), files over SFTP, see [ansible.md](ansible.md#game-server-access) |
 | `arcane` | Docker web UI, see [Arcane](#arcane) |
 | `cadvisor` | container metrics |
-| `pokelit-bot` | game bot, see [Pokelit bot](#pokelit-bot) |
 
-- Every service has the label `gitops.type`: `gameserver`, `backup`, `infra` or `app` (own application, `pokelit-bot`). A new service gets one too, on every service of a project with several (list style `- gitops.type=infra` where the labels are a list, as in `netbird`). The label sorts containers (`docker ps --filter label=gitops.type=backup`); nothing else reads it yet
+- Every service has the label `gitops.type`: `gameserver`, `backup` or `infra`. A new service gets one too, on every service of a project with several (list style `- gitops.type=infra` where the labels are a list, as in `netbird`). The label sorts containers (`docker ps --filter label=gitops.type=backup`); nothing else reads it yet
 - Compose recreates a container only when its own configuration changed, never when the content of a mounted file did. A project that mounts a script (`restic-backup`: `backup.sh`, `offsite-sync`: `sync.sh`) therefore has the label `gitops.files-hash: "${GITOPS_FILES_HASH:-}"`: `deploy.sh` sets the variable to a checksum of the files of the project folder, so a changed script recreates the container (a running backup of `restic-backup` stops with it, the nightly run is at 04:00 local time, the deploy window 08:00-20:00). Use `deploy.sh` for such projects, a bare `docker compose up -d` sets an empty hash and recreates the container. Another project that mounts files and should be recreated on a change gets the same label
-- Images pinned by digest, updated by Renovate ([updates.md](updates.md)). Exceptions: `netbird` (plain tags) and `pokelit-bot` (own image, the tag is the bot's commit)
+- Images pinned by digest, updated by Renovate ([updates.md](updates.md)). Exception: `netbird` (plain tags)
 - Per project: `default.env` (all variables, empty secrets; the secret file projects list no secrets there), `vault.env.example` (keys from Vault; `NAME=` required, `#NAME=` optional)
 - Projects with secrets: `rustfs`, `restic-backup`, `offsite-sync`, `arcane`, `netbird`
 
 ## Network
 
-- Projects with one container (`cadvisor`, `offsite-sync`, `restic-backup`, `rustfs`, `pokelit-bot`, `arcane`, `vhserver`) share the network `shared` (`172.28.0.0/24`). `deploy.sh` creates it when it is missing; the compose files declare it `external`. Containers reach each other by container name
+- Projects with one container (`cadvisor`, `offsite-sync`, `restic-backup`, `rustfs`, `arcane`, `vhserver`) share the network `shared` (`172.28.0.0/24`). `deploy.sh` creates it when it is missing; the compose files declare it `external`. Containers reach each other by container name
 - Their access to the host (PostgreSQL, MariaDB, S3) goes through `host.docker.internal`; Keycloak is no longer on this host: it runs in the cluster ([keycloak.md](keycloak.md)). The UFW rules allow `172.16.0.0/12`: a network outside of it (Docker takes `192.168.x` when `172.16.0.0/12` is used up) would lose that access
 - `netbird` (fixed subnet `172.30.0.0/24`, Traefik `172.30.0.10`) stays as it is
 - After the first deploy the old networks (`cadvisor_default`, `offsite-sync_default`, `restic-backup_default`, `rustfs_default`, `keycloak`) are empty: `scripts/docker/cleanup.sh` lists them, remove by hand with `docker network rm <name>`
@@ -35,53 +34,6 @@ Arcane can inspect running containers and work with named Docker volumes through
 5. For the initial setup and recovery, sign in as `arcane` with the initial password from `/app/data/initial-admin-password` in the container and set a new password. Then test a Keycloak login with a user that has the role.
 
 Before the first deploy with the bind mount, including a fresh install, create the data directory on `docker01` with `sudo install -d -m 0700 -o 65532 -g 65532 /root/docker/arcane/data`. When moving from `arcane_data`, start with this directory empty and follow step 5. Keep `arcane_data` for rollback until the new instance is healthy and Keycloak login works.
-
-## Pokelit bot
-
-Own Node.js app with a headed Chromium (not a Spring app, so not built by Jenkins). The source is **not** in this repository: the image is built from `github.com/ToXiCCuss/pokelit-bot` with `npm run release` (on a developer machine) and pushed to the public Docker Hub repository `toxiccuss/plbot`, tagged with the bot's commit; `docker01` pulls it without a login. The image holds the bot code but no credentials: the game login comes from Vault at runtime. The project is in `ALL_PROJECTS`: the timer deploys a new tag like any other change.
-
-- Login of the game account (`BOT_LOGIN_NAME`, `BOT_LOGIN_PASSWORD`) is in Vault `docker/pokelit-bot`; `BOT_REGION` is in `default.env`
-- **New code:** in the bot repository `npm run release`, then set the printed tag in `docker/pokelit-bot/docker-compose.yml` and merge. Push the image **before** the merge, or the next timer run fails on `pokelit-bot` (`DockerDeployFailed`). Rollback: `git revert` of the tag change
-- The Chromium profile lives in `/root/docker/pokelit-bot/profile`, the logs in `/root/docker/pokelit-bot/logs`
-- Every release leaves a tagged image on `docker01`; `cleanup.sh` lists the old ones, remove them by hand with `docker rmi toxiccuss/plbot:<tag>`
-- Renovate leaves the image alone (`renovate.json`): its tags are commits without an order, a new one comes only from a release
-- Look into the bot's browser (e.g. to set the partner): on `docker01` start VNC with `sudo docker exec pokelit-bot x11vnc -display :99 -forever -nopw -rfbport 5900 -bg`, tunnel it with `ssh -L 5900:localhost:5900 <user>@docker01` and connect a VNC client to `localhost:5900`. Stop it afterwards with `sudo docker exec pokelit-bot pkill x11vnc`. The port is bound to `127.0.0.1` only, because VNC runs without a password
-
-### Move from the image built on the host
-
-Once, on `docker01`, before the first deploy with the Docker Hub image. Keep the old image until the bot runs:
-
-```bash
-sudo install -d -m 0700 /root/docker/pokelit-bot
-sudo mv -T --no-clobber /opt/pokelit-bot/logs /root/docker/pokelit-bot/logs
-cd /root/gitops && sudo scripts/docker/deploy.sh --pull pokelit-bot
-sudo docker logs --tail 50 pokelit-bot
-```
-
-Then `/opt/pokelit-bot` and the image `pokelit-bot-pokelit-bot` are no longer used: remove them with `sudo rm -rf /opt/pokelit-bot` and `sudo docker rmi pokelit-bot-pokelit-bot`. Rollback before that: revert the compose change, move the logs back and deploy `pokelit-bot` again; the old image is still on the host.
-
-### Move an existing Pokelit profile
-
-On `docker01`, prepare the profile before the first deploy with the bind mount. This copies the complete directory from the stopped container with its ownership and permissions. The final rename publishes the copy only after it succeeds.
-
-```bash
-(
-  set -euo pipefail
-  base=/root/docker/pokelit-bot
-  sudo test ! -e "$base/profile"
-  sudo test ! -L "$base/profile"
-  mount=$(sudo docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/profile"}}{{.Type}}:{{.Name}}{{end}}{{end}}' pokelit-bot)
-  test "$mount" = volume:pokelit-bot_pokelit-profile
-  sudo install -d -m 0700 "$base"
-  stage=$(sudo mktemp -d -- "$base/.profile.XXXXXX")
-  sudo docker stop --time 40 pokelit-bot
-  sudo docker cp -a pokelit-bot:/app/profile "$stage/"
-  sudo mv -T --no-clobber -- "$stage/profile" "$base/profile"
-  sudo rmdir -- "$stage"
-)
-```
-
-Then deploy from the updated Git checkout with `sudo scripts/docker/deploy.sh pokelit-bot` and verify that the bot can use its existing login. If the copy fails before deployment, start the previous container with `sudo docker start pokelit-bot`. Keep the named volume for rollback. After deployment, rollback for either project means reverting the Compose change in Git and deploying that project again. Any data written to the bind mount after switching stays in the host directory.
 
 ## Deploy
 
@@ -131,7 +83,7 @@ sudo systemctl stop gitops-deploy.timer     # pause, e.g. while editing /root/gi
 
 ## Memory limits
 
-`deploy.resources.limits.memory` in the compose files under `docker/` caps each long-running container of the compose projects in this repo, so a leak in one of them cannot starve the host. Other workloads on docker01 that are not deployed from here have no limit from this repo, and several containers growing at once can still exhaust the host RAM. Exception: the limit of `cadvisor` (256M) predates this rule. Each value is the 7-day peak of the container times 1.5 (times 2 for `pokelit-bot` and `vhserver`, their memory grows with load: browser pages and players), rounded up to 64M, at least 128M (measured 2026-12). Re-measure when an alert fires and raise the limit if the new peak is legitimate:
+`deploy.resources.limits.memory` in the compose files under `docker/` caps each long-running container of the compose projects in this repo, so a leak in one of them cannot starve the host. Other workloads on docker01 that are not deployed from here have no limit from this repo, and several containers growing at once can still exhaust the host RAM. Exception: the limit of `cadvisor` (256M) predates this rule. Each value is the 7-day peak of the container times 1.5 (times 2 for `vhserver`, its memory grows with load: players), rounded up to 64M, at least 128M (measured 2026-12). Re-measure when an alert fires and raise the limit if the new peak is legitimate:
 
 ```promql
 max_over_time(container_memory_working_set_bytes{job="cadvisor-docker"}[7d])
