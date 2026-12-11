@@ -33,12 +33,19 @@ data:
   # Everything else under pcloud.rjst.de (the domain itself, deeper names) is answered with NXDOMAIN here and never
   # forwarded: a peer with the nameserver group (the k3s node, if it is in the group) sends the forwarded query straight
   # back to this CoreDNS, which loops until CoreDNS is OOM killed. The rewrite runs before the template, so the app names
-  # are not caught by it. Names with a leading underscore are not caught either: cert-manager checks the DNS-01 record
-  # _acme-challenge.pcloud.rjst.de through this CoreDNS and needs the real answer from the public DNS.
+  # are not caught by it. The one exception is _acme-challenge.pcloud.rjst.de, which has its own server block
+  # (acme.server) and goes to the public DNS.
   pcloud.override: |
     rewrite stop name regex ^([a-z0-9-]+)\.pcloud\.rjst\.de\.$ gw-{1}.istio-internal.svc.cluster.local. answer auto
-    template ANY ANY {
-        match ^([a-z0-9-]+\.)*pcloud\.rjst\.de\.$
+    template ANY ANY pcloud.rjst.de {
         rcode NXDOMAIN
-        fallthrough
+    }
+  # cert-manager checks the DNS-01 record _acme-challenge.pcloud.rjst.de through this CoreDNS and needs the real answer
+  # from the public DNS. The more specific zone wins over the guard above. It forwards to public resolvers directly,
+  # never to the node resolver, so it cannot loop through the NetBird nameserver group.
+  acme.server: |
+    _acme-challenge.pcloud.rjst.de:53 {
+        errors
+        cache 30
+        forward . 1.1.1.1 9.9.9.9
     }
