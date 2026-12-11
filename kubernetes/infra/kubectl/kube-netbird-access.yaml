@@ -3,7 +3,8 @@
 # docs/netbird.md, Configuration for Kubernetes.
 #
 #   k8s-users           peers/users that may reach every app (policy -> kubernetes-services)
-#   kubernetes-services every NetworkResource is in this group
+#   kubernetes-services every app NetworkResource is in this group
+#   kubernetes-dns      the NetworkResource of kube-dns (policy k8s-users -> kubernetes-dns, UDP/TCP 53)
 apiVersion: netbird.io/v1alpha1
 kind: Group
 metadata:
@@ -13,6 +14,18 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
 spec:
   name: kubernetes-services
+
+---
+
+apiVersion: netbird.io/v1alpha1
+kind: Group
+metadata:
+  name: kubernetes-dns
+  namespace: netbird
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  name: kubernetes-dns
 
 ---
 

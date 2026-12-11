@@ -1,0 +1,24 @@
+# Cluster DNS as NetBird nameserver for pcloud.rjst.de.
+#
+# The NetBird nameserver group (dashboard, docs/netbird.md) sends every query for
+# *.pcloud.rjst.de to the ClusterIP of kube-dns. CoreDNS answers it with the rewrite
+# in kube-coredns-custom.yaml (<app>.pcloud.rjst.de -> ClusterIP of gw-<app>), which is
+# the address of that app's NetworkResource. That replaces the CNAME per app.
+#
+# The resource has its own group: the policy k8s-users -> kubernetes-services allows
+# TCP 443 only, DNS needs its own policy (UDP and TCP 53, k8s-users -> kubernetes-dns).
+apiVersion: netbird.io/v1alpha1
+kind: NetworkResource
+metadata:
+  name: kube-dns
+  namespace: kube-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  networkRouterRef:
+    name: proxy
+    namespace: netbird
+  serviceRef:
+    name: kube-dns
+  groups:
+    - name: kubernetes-dns

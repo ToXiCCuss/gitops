@@ -30,3 +30,7 @@ data:
   # NetBird zone (gw-<app>.istio-internal.k8sdev.rjst.de) are left alone.
   k8sdev.override: |
     rewrite stop name regex ^([a-z0-9-]+)\.k8sdev\.rjst\.de\.$ gw-{1}.istio-internal.svc.cluster.local. answer auto
+  # Same rewrite for the new domain pcloud.rjst.de. NetBird peers reach it as nameserver
+  # (match domain pcloud.rjst.de -> ClusterIP of kube-dns, kube-netbird-dns.yaml), so no CNAME per app is needed.
+  pcloud.override: |
+    rewrite stop name regex ^([a-z0-9-]+)\.pcloud\.rjst\.de\.$ gw-{1}.istio-internal.svc.cluster.local. answer auto
