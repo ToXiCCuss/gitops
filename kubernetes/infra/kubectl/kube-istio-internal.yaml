@@ -28,6 +28,25 @@ spec:
 
 ---
 
+# Wildcard for the new internal domain, issued before the switch from k8sdev.rjst.de
+# so the gateways have a valid certificate the moment they move.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: pcloud-wildcard
+  namespace: istio-internal
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  secretName: pcloud-wildcard-tls
+  dnsNames:
+    - "*.pcloud.rjst.de"
+  issuerRef:
+    name: letsencrypt
+    kind: ClusterIssuer
+
+---
+
 apiVersion: networking.istio.io/v1
 kind: Gateway
 metadata:
