@@ -288,6 +288,7 @@ ensure_databases() {
   local database
   for database in "${DECLARED_DATABASES[@]}"; do
     run_step db_create "$database"
+    log ""
   done
 }
 
@@ -365,6 +366,7 @@ ensure_schemas() {
     if database_ready "$database" "schema $schema of $database"; then
       run_step schema_create "$database" "$schema"
     fi
+    log ""
   done
 }
 
@@ -375,6 +377,7 @@ ensure_logins() {
     if database_ready "$database" "login ${database}_$name"; then
       run_step user_create "$database" "$name" "$role"
     fi
+    log ""
   done
 }
 
