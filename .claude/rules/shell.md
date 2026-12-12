@@ -20,7 +20,7 @@ paths:
 - Clean up temporary files with `trap cleanup EXIT`; temporary paths only via `mktemp`.
 
 ## Rules
-- Quote every expansion (`"$var"`, `"$@"`), use `[[ ]]` instead of `[ ]` and `$(...)` instead of backticks. Never parse `ls` output; iterate globs or use `find -print0`.
+- Use `[[ ]]` instead of `[ ]`; quoting, `$(...)` and the rest of the syntax rules are left to `shellcheck`.
 - Logs and errors go to stderr (`log() { echo "$*" >&2; }`), data goes to stdout. Errors end with a non-zero exit code, never silently.
 - Never print or log secrets; read them from environment variables or files, not from arguments (they show up in the process list).
 
