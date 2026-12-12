@@ -72,12 +72,14 @@
       "pinDigests": false
     },
     {
-      "description": "Server, proxy and dashboard of NetBird go up together: a proxy newer than the server loses functions.",
+      "description": "Server, proxy and dashboard of NetBird go up together: a proxy newer than the server loses functions. Traefik and CrowdSec are part of the same stack and are validated together with it.",
       "matchFileNames": [
         "docker/netbird/docker-compose.yml"
       ],
       "matchPackageNames": [
-        "netbirdio/*"
+        "netbirdio/*",
+        "traefik",
+        "crowdsecurity/crowdsec"
       ],
       "groupName": "netbird"
     },
