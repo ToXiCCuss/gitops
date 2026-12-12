@@ -48,6 +48,13 @@
   ],
   "packageRules": [
     {
+      "description": "All minor updates in one PR (merged by hand). Rules further down with their own groupName (prometheus-operator, netbird) win over this one.",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "groupName": "minor updates"
+    },
+    {
       "description": "The CRD chart and kube-prometheus-stack must ship the same prometheus-operator version, so they are raised in one PR, also when one of them is a major and the other a minor update. Compare the appVersion of both charts before merging.",
       "matchPackageNames": [
         "kube-prometheus-stack",
@@ -74,26 +81,9 @@
       "groupName": "netbird"
     },
     {
-      "description": "Merge digest updates of every pinned image by themselves: a digest update only picks up a rebuild of the same tag. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the images in kubernetes/argocd-values.yaml (argocd, ubi8 base of the AVP containers) only reach the cluster with the next manual helm upgrade. Tag, minor and major updates stay a manual review. Keycloak restarts its single pod on merge, which is why the schedule applies.",
+      "description": "Merge digest updates of everything by themselves: a digest update only picks up a rebuild of the same tag. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the images in kubernetes/argocd-values.yaml (argocd, ubi8 base of the AVP containers) only reach the cluster with the next manual helm upgrade. Patch, minor and major updates stay a manual review.",
       "matchUpdateTypes": [
         "digest"
-      ],
-      "automerge": true,
-      "automergeType": "pr",
-      "automergeSchedule": [
-        "after 9am and before 5pm every weekday"
-      ]
-    },
-    {
-      "description": "Merge patch updates of these images by themselves, wherever they are used: alpine shares one branch across docker/ and the CronJobs in kubernetes/, and Renovate only automerges a branch when every update in it may. Every other image stays a manual review.",
-      "matchPackageNames": [
-        "gcr.io/cadvisor/cadvisor",
-        "rclone/rclone",
-        "alpine",
-        "registry.access.redhat.com/ubi8"
-      ],
-      "matchUpdateTypes": [
-        "patch"
       ],
       "automerge": true,
       "automergeType": "pr",
