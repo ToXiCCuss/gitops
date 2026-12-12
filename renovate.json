@@ -49,19 +49,22 @@
   ],
   "packageRules": [
     {
-      "description": "All minor updates in one PR (merged by hand), major updates stay single PRs. Rules further down with their own groupName (prometheus-operator, netbird) win over this one.",
+      "description": "All minor updates in one PR (merged by hand), major updates stay single PRs. Rules further down with their own groupName (monitoring, netbird) win over this one.",
       "matchUpdateTypes": [
         "minor"
       ],
       "groupName": "minor updates"
     },
     {
-      "description": "The CRD chart and kube-prometheus-stack must ship the same prometheus-operator version, so they are raised in one PR, also when one of them is a major and the other a minor update. Compare the appVersion of both charts before merging.",
+      "description": "The charts of the monitoring stack go up in one PR, also major updates. The CRD chart and kube-prometheus-stack must ship the same prometheus-operator version: compare the appVersion of both charts before merging.",
       "matchPackageNames": [
         "kube-prometheus-stack",
-        "prometheus-operator-crds"
+        "prometheus-operator-crds",
+        "loki",
+        "tempo",
+        "alloy"
       ],
-      "groupName": "prometheus-operator",
+      "groupName": "monitoring",
       "separateMajorMinor": false
     },
     {
