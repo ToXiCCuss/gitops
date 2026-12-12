@@ -16,7 +16,7 @@ spec:
     # Istio retired istio-release.storage.googleapis.com (403 since Dec 2026);
     # charts now live at blob.istio.io (OCI: ghcr.io/istio/release/charts).
     repoURL: https://blob.istio.io/istio-release/charts
-    targetRevision: 1.30.9
+    targetRevision: 1.32.1
     chart: gateway
     plugin:
       env:
