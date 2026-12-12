@@ -10,4 +10,4 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 | NetBird images | plain tags without digest (`netbird_rollback.sh` needs that); server, proxy, dashboard in one PR | merging changes nothing on the host, upgrade stays manual ([netbird.md](netbird.md#server)); check the validated Traefik/CrowdSec versions first |
 | Istio (`istioctl`), Traefik bouncer plugin in `docker/netbird/docker-compose.yml` (`--experimental.plugins.bouncer.version`) | not tracked | by hand |
 
-- Digest updates are merged for everything, patch updates are reviewed by hand, minor updates come as one grouped PR ("minor updates", prometheus-operator and netbird keep their own), major updates as single PRs
+- Digest updates are merged for everything, patch updates are reviewed by hand, minor and major updates come as single PRs (only prometheus-operator and netbird are grouped)
