@@ -76,7 +76,7 @@ Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpo
 - **Not in the file:** users, passwords, group membership (created in the UI, live in the database)
 - Permissions per app via client roles (Grafana: `admin`, `editor`, `viewer`); assign under **Users > Role mapping > Client roles**, or via a group (roles inherited). A user without an app's role is refused by that app only
 - A role change is effective at the next login. A mapper puts the roles into the token as claim `roles`; the app maps them (Grafana: `role_attribute_path` in `kubernetes/monitoring/helm/prometheus.yaml`). Apps create their user at first login
-- Client secrets: the Secret `keycloak-config` (`kubernetes/secrets/keycloak.yaml`) takes each one **from the app's own Vault secret** (explicit AVP path), so there is nothing to copy. The file refers to `$(env:GRAFANA_CLIENT_SECRET)`; the variable is required: without it the import stops. Only `rustfs` and `arcane` run outside the cluster and keep theirs in `argocd/data/keycloak`
+- Client secrets: the Secret `keycloak-config` (`kubernetes/secrets/keycloak.yaml`) takes each one **from the app's own Vault secret** (explicit AVP path), so there is nothing to copy. The file refers to `$(env:GRAFANA_CLIENT_SECRET)`; the variable is required: without it the import stops. Only `rustfs` and `arcane` (outside the cluster) and `rt-games-admin-frontend` (one client for its dev and prod instance) keep theirs in `argocd/data/keycloak`
 
 | App | Secret source in Vault | Variable in the Secret `keycloak-config` |
 |---|---|---|
@@ -90,6 +90,7 @@ Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpo
 | Developer Portal catalog sync | `argocd/data/developer-portal#keycloak_sync.client_secret` | `DEVELOPER_PORTAL_CATALOG_CLIENT_SECRET` |
 | Arcane | `argocd/data/keycloak#arcane.client_secret` (`docker/arcane` takes it over) | `ARCANE_CLIENT_SECRET` |
 | RustFS | `argocd/data/keycloak#rustfs.client_secret` (`docker/rustfs` takes it over) | `RUSTFS_CLIENT_SECRET` |
+| RT Games admin | `argocd/data/keycloak#rt_games_admin_frontend.client_secret` (copied to `dev` and `prod/data/rt-games-admin-frontend`) | `RT_GAMES_ADMIN_FRONTEND_CLIENT_SECRET` |
 
 New app: add a client block with roles and mapper to the realm file, a line in the Secret `keycloak-config` with the path of the app's client secret, then merge. All keys must exist in Vault before the merge: a missing key drops the whole Secret.
 

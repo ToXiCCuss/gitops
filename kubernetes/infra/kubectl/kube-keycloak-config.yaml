@@ -87,6 +87,15 @@ data:
             description: Developer Portal administrator
           - name: user
             description: Developer Portal user
+        # Internal admin frontend of RT Games. Each role includes the ones after it (the app sees to that); a user without
+        # a role gets no access.
+        rt-games-admin-frontend:
+          - name: admin
+            description: RT Games admin, everything including deleting builds, announcing releases and ending sessions
+          - name: moderator
+            description: RT Games moderator, sets the status of feedback
+          - name: viewer
+            description: RT Games viewer, read only
         # admin becomes role_admin in Arcane (ARCANE_OIDC_ROLE_MAPPINGS in docker/arcane/default.env). Arcane gives a user
         # without a mapped role no permissions. Arcane controls the Docker socket: grant admin only to people who may be root on docker01.
         arcane:
@@ -376,6 +385,35 @@ data:
             protocolMapper: oidc-usermodel-client-role-mapper
             config:
               usermodel.clientRoleMapping.clientId: arcane
+              claim.name: roles
+              jsonType.label: String
+              multivalued: "true"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+
+      # Login in the backend of the app (server session, no token in the browser). One client for the dev and the prod
+      # instance. No post logout URI: the backend ends the session with the refresh token.
+      - clientId: rt-games-admin-frontend
+        name: RT Games admin
+        protocol: openid-connect
+        enabled: true
+        publicClient: false
+        secret: $(env:RT_GAMES_ADMIN_FRONTEND_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        redirectUris:
+          - https://rt-games-admin-frontend-dev.pcloud.rjst.de/login/oauth2/code/keycloak
+          - https://rt-games-admin-frontend-prod.pcloud.rjst.de/login/oauth2/code/keycloak
+        attributes:
+          pkce.code.challenge.method: S256
+        protocolMappers:
+          - name: rt-games-admin-frontend-roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            config:
+              usermodel.clientRoleMapping.clientId: rt-games-admin-frontend
               claim.name: roles
               jsonType.label: String
               multivalued: "true"
