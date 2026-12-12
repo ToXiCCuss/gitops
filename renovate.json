@@ -6,6 +6,7 @@
     ":prHourlyLimitNone"
   ],
   "timezone": "Europe/Berlin",
+  "minimumReleaseAge": "3 days",
   "argocd": {
     "managerFilePatterns": [
       "/^kubernetes/[^/]+/helm/.+\\.yaml$/",
@@ -81,7 +82,8 @@
       "groupName": "netbird"
     },
     {
-      "description": "Merge digest updates of everything by themselves: a digest update only picks up a rebuild of the same tag. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the images in kubernetes/argocd-values.yaml (argocd, ubi8 base of the AVP containers) only reach the cluster with the next manual helm upgrade. Patch, minor and major updates stay a manual review.",
+      "description": "Merge digest updates of everything by themselves: a digest update only picks up a rebuild of the same tag. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the images in kubernetes/argocd-values.yaml (argocd, ubi8 base of the AVP containers) only reach the cluster with the next manual helm upgrade. Patch, minor and major updates stay a manual review. Digests are exempt from minimumReleaseAge: the registry gives no release date for a rebuild.",
+      "minimumReleaseAge": null,
       "matchUpdateTypes": [
         "digest"
       ],

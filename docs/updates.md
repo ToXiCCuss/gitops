@@ -11,3 +11,4 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 | Istio (`istioctl`), Traefik bouncer plugin in `docker/netbird/docker-compose.yml` (`--experimental.plugins.bouncer.version`) | not tracked | by hand |
 
 - Digest updates are merged for everything, patch updates are reviewed by hand, minor updates come as one grouped PR ("minor updates"; prometheus-operator and netbird keep their own groups), major updates as single PRs
+- Renovate waits 3 days after a release (`minimumReleaseAge`) before it opens a PR for a new version; digest updates are exempt
