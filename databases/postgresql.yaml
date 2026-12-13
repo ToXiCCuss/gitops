@@ -28,6 +28,8 @@ databases:
   forgejo: {}
   harbor: {}
   keycloak: {}
-  edgerunner: {}
-  edgerunner_dev: {}
+  edgerunner:
+    logins: {app: rw}
+  edgerunner_dev:
+    logins: {app: rw}
 people: {}
