@@ -18,7 +18,7 @@
 #
 # The state of docker01 as exported on 2026-11-01, plus the database of the Developer Portal.
 removed:
-  databases: [fw_chaos,fw_chaos_dev]
+  databases: []
 databases:
   er_launcher: {}
   er_launcher_dev: {}
