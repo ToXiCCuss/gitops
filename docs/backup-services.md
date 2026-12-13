@@ -81,6 +81,8 @@ Nightly `rclone sync` of the S3 to pCloud (05:00 UTC, `SYNC_HOUR`) followed by `
 
 Buckets, users and policies come from `docker/rustfs/identities.json` (names and buckets, no keys); keys live in Vault `docker/s3/<name>`.
 
+CORS: `RUSTFS_CORS_ALLOWED_ORIGINS` in `docker/rustfs/default.env` lists the origins whose pages may call the S3 API from a browser (the two instances of `rt-games-admin-frontend`, which upload game builds with presigned links). It grants no access by itself: every request still needs a signature.
+
 1. Keys: `setup-rustfs.sh` (step 7) generates missing keys itself and never changes an existing one (the loop in [vault.md](vault.md#secrets) does the same by hand). Read: `vault kv get -field=secret_key docker/s3/<name>`
 2. Vault secret `docker/rustfs` (names in `docker/rustfs/vault.env.example`): `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` (root login, not `rustfsadmin`), `RUSTFS_IDENTITY_OPENID_CLIENT_SECRET` (= `argocd/keycloak#rustfs.client_secret`)
 3. Firewall rule for port 9000 from the Docker networks is in `ansible/group_vars/all/main.yml`
