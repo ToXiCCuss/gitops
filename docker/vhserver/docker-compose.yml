@@ -1,7 +1,7 @@
 services:
   vhserver:
     # LinuxGSM Valheim server. The tag is vh (not vhserver), see https://linuxgsm.com/servers/vhserver/
-    image: ghcr.io/gameservermanagers/gameserver:vh@sha256:3216f8ce592c03255d411b43c72bdb2211e6fc662daa92e7878c70d8070c2070
+    image: ghcr.io/gameservermanagers/gameserver:vh@sha256:0cb01679b2555ff316d96abcccd0a823772b0d3b97ec39364abc86a610fc0339
     container_name: vhserver
     env_file:
       - default.env
