@@ -75,6 +75,7 @@ Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpo
 - Image is built for Keycloak 26.5.5, the server is newer (26.8.x): if an import fails, look there first
 - **Not in the file:** users, passwords, group membership (created in the UI, live in the database)
 - Permissions per app via client roles (Grafana: `admin`, `editor`, `viewer`); assign under **Users > Role mapping > Client roles**, or via a group (roles inherited). A user without an app's role is refused by that app only
+- **Session lifetime:** a new login every morning. SSO and offline sessions (`offline_access`, Argo CD) end 16 h after the login at the latest, also when used; "Remember me" keeps the login across a browser restart within that time. Apps with their own session can stay signed in until that session ends
 - A role change is effective at the next login. A mapper puts the roles into the token as claim `roles`; the app maps them (Grafana: `role_attribute_path` in `kubernetes/monitoring/helm/prometheus.yaml`). Apps create their user at first login
 - Client secrets: the Secret `keycloak-config` (`kubernetes/secrets/keycloak.yaml`) takes each one **from the app's own Vault secret** (explicit AVP path), so there is nothing to copy. The file refers to `$(env:GRAFANA_CLIENT_SECRET)`; the variable is required: without it the import stops. Only `rustfs` and `arcane` (outside the cluster) and `rt-games-admin-frontend` (one client for its dev and prod instance) keep theirs in `argocd/data/keycloak`
 

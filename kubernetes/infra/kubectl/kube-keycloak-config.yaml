@@ -27,6 +27,16 @@ data:
     bruteForceProtected: true
     sslRequired: external
 
+    # A new login every morning: a session ends 16 h after the login, so it lasts the working day but not the night
+    # (Keycloak's defaults are 30 min idle, 10 h max).
+    ssoSessionIdleTimeout: 57600
+    ssoSessionMaxLifespan: 57600
+    # Keeps the login across a restart of the browser for whoever ticks it, with the lifespans above.
+    rememberMe: true
+    # The same limit for offline_access (Argo CD): without it such a login would never end while it is used.
+    offlineSessionMaxLifespanEnabled: true
+    offlineSessionMaxLifespan: 57600
+
     # The permissions are set per app: every app has its own client roles, a user gets the roles of the apps he may use
     # (UI: Users > Role mapping > Client roles, or a group that carries the roles). A user without a role of an app
     # is refused by that app. The roles of a client end up in its token as the claim "roles" (mapper of the client).
