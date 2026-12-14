@@ -24,3 +24,32 @@ spec:
               - "www.rt-games.de"
               # every public app with `istio.public: true`, see kube-istio-public.yaml
               - "*.cloud.rjst.de"
+
+---
+
+# Operator and service endpoints of public prod apps. They are called inside the cluster (http://<app>.prod:8080), never
+# through the public gateway, so the internet does not reach them even with a valid token. DENY wins over the ALLOW
+# policy above. A new public app with such endpoints has to be listed here.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ingress-deny-public-internal
+  namespace: istio-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  selector:
+    matchLabels:
+      app: istio-ingressgateway
+  action: DENY
+  rules:
+    - to:
+        - operation:
+            hosts:
+              - "edgerunner-service-prod.cloud.rjst.de"
+              - "edgerunner-service-prod.cloud.rjst.de:*"
+              - "er-launcher-service-prod.cloud.rjst.de"
+              - "er-launcher-service-prod.cloud.rjst.de:*"
+            paths:
+              - "/internal"
+              - "/internal/*"
