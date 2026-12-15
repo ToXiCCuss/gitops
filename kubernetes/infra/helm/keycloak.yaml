@@ -30,8 +30,8 @@ spec:
               # not taken from the chart. The digest wins over the tag in the chart; the tag documents it and feeds Renovate
               # (customManager in renovate.json: keep this comment, tag and digest in this order).
               # renovate: image
-              tag: "26.8.2"
-              digest: "sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406"
+              tag: "26.8.3"
+              digest: "sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222"
             # The image has no default command that starts the server
             command: ["/opt/keycloak/bin/kc.sh"]
             args: ["start"]
