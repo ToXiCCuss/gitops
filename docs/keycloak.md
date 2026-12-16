@@ -31,16 +31,9 @@ Group `keycloak` in `kubernetes/monitoring/kubectl/alert-rules.yaml` (to Discord
 - `KeycloakNearMemoryLimit` (warning, 15 min above 90 %): raise the limit in `infra/helm/keycloak.yaml`. An OOM kill has its own rule (`ContainerOOMKilled`)
 - The generic `PodNotReady` skips the namespace `keycloak` (it would repeat `KeycloakNotReady` after 15 minutes), `ArgoAppUnhealthy` and `WorkloadIncomplete` still apply
 
-## Dashboard
+## Metrics
 
-Dashboard **Keycloak** in the Grafana folder Infrastructure (`kubernetes/monitoring/kubectl/dashboard-keycloak.yaml`). Metrics: the ServiceMonitor of the chart scrapes the management port 9000 (job `keycloak-http`, every 30 s), the pod values come from kube-state-metrics and cAdvisor.
-
-- **Overview:** status, ready pods, uptime, restarts, requests per second, share of 5xx answers, wrong passwords in the last hour, firing Keycloak alerts
-- **Logins and requests:** password checks per minute (valid / invalid), requests by result and by endpoint, response time, open connections
-- **JVM and database:** heap against its maximum, garbage collection, threads, the connection pool to PostgreSQL on `docker01` (a non-zero "waiting for one" means the pool is too small or the database is slow)
-- **Pod resources:** memory against the limit, CPU against request and limit
-- The login rate is the password check counter (`keycloak_credentials_password_hashing_validations_total`): a login that reuses an SSO session or a token refresh checks no password and is not counted. Per-client login counts would need `event-metrics-user-enabled` in Keycloak (not on: it needs a restart, so decide before switching it on)
-- Keycloak exports no latency histogram here, so the response time panel shows the average and the slowest recent request
+No dashboard of its own. The ServiceMonitor of the chart scrapes the management port 9000 (job `keycloak-http`, every 30 s). Requests, JVM and CPU are in the dashboard **Spring Boot Overview** (namespace `keycloak`), memory and CPU against the limits in **Resources**. The Database row stays empty there: Keycloak uses Agroal (`agroal_*`), not HikariCP. Password checks (`keycloak_credentials_password_hashing_validations_total`) are only in Explore.
 
 ## Setup (fresh install)
 
