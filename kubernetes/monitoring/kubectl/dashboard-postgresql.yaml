@@ -70,7 +70,6 @@ data:
             "sort": 1,
             "multi": true,
             "includeAll": true,
-            "allValue": ".+",
             "current": {
               "text": "All",
               "value": "$__all"
