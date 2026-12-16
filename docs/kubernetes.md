@@ -126,7 +126,7 @@ helm upgrade argocd argo/argo-cd -n argocd --values argocd-values.yaml
 
 Argo CD is not part of GitOps: a change of `argocd-values.yaml` only takes effect with `helm upgrade` (controller restarts briefly, Applications keep running).
 
-Its metrics are scraped by the PodMonitor `monitoring/kubectl/argocd-metrics.yaml` (port `metrics` of every component, so the chart's ServiceMonitors stay off); dashboard **Argo CD** in folder Infrastructure (`dashboard-argocd.yaml`). Alerts to Discord (`alert-rules.yaml`, group `argocd`): `ArgoAppOutOfSync` (30 min), `ArgoAppUnhealthy` (Degraded, Missing or Unknown for 15 min), `ArgoAppProgressingTooLong` (1 h).
+The PodMonitor `monitoring/kubectl/argocd-metrics.yaml` keeps only `argocd_app_info` of the application controller, for the alerts (the chart's ServiceMonitors stay off, no dashboard). Alerts to Discord (`alert-rules.yaml`, group `argocd`): `ArgoAppOutOfSync` (30 min), `ArgoAppUnhealthy` (Degraded, Missing or Unknown for 15 min), `ArgoAppProgressingTooLong` (1 h).
 
 Both AVP plugins fail the whole render as soon as one step fails (sealed Vault after a reboot, missing Vault key), so Argo CD keeps the live state and syncs nothing. A partial render would be pruned against: that deleted the namespaces of `secrets/namespaces.yaml` on 2026-12-05, which therefore also carry `Prune=false`.
 

@@ -243,7 +243,7 @@ spec:
           annotations:
             summary: "The {{ $labels.dbms }}-apply timer on docker01 never reported a successful run"
 ---
-# State of the Argo CD Applications (metrics from the PodMonitor in argocd-metrics.yaml, dashboard "Argo CD").
+# State of the Argo CD Applications (metrics from the PodMonitor in argocd-metrics.yaml).
 # Every Application syncs automatically with selfHeal, so one that stays out of sync means its sync fails or it
 # cannot be rendered, and the cluster differs from Git. argocd_app_info has one series per Application, value 1.
 # A controller that is not scraped any more is TargetDown. Not covered: a Secret that AVP drops because a Vault key

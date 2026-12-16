@@ -1,7 +1,7 @@
-# Metrics of Argo CD (application controller, repo-server, server, ApplicationSet controller) for the dashboard in
-# dashboard-argocd.yaml. A PodMonitor instead of the ServiceMonitors of the chart: Argo CD itself is installed by hand
+# State of the Argo CD Applications for the alerts of the group argocd in alert-rules.yaml. Only argocd_app_info of the
+# application controller is kept, nothing else of Argo CD is stored. A PodMonitor instead of the ServiceMonitors of the chart: Argo CD itself is installed by hand
 # (kubernetes/argocd-values.yaml, helm upgrade), this way the scrape config stays in Git and needs no upgrade.
-# Every component already exposes its metrics on a container port named metrics, and the network policies of the
+# The controller already exposes its metrics on a container port named metrics, and the network policies of the
 # chart allow that port from all namespaces.
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
@@ -15,14 +15,13 @@ spec:
     matchNames:
       - argocd
   selector:
-    matchExpressions:
-      - key: app.kubernetes.io/name
-        operator: In
-        values:
-          - argocd-application-controller
-          - argocd-repo-server
-          - argocd-server
-          - argocd-applicationset-controller
+    matchLabels:
+      app.kubernetes.io/name: argocd-application-controller
   podMetricsEndpoints:
     - port: metrics
       interval: 30s
+      metricRelabelings:
+        - action: keep
+          sourceLabels:
+            - __name__
+          regex: argocd_app_info
