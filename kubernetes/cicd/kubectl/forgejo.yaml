@@ -1,4 +1,5 @@
 # forgejo: https://forgejo.pcloud.rjst.de -> forgejo-http.forgejo:3000
+#          ssh://git@forgejo.pcloud.rjst.de:22 -> forgejo-ssh.forgejo:22 (listener 8455, plain TCP)
 # Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
 apiVersion: networking.istio.io/v1
 kind: Gateway
@@ -20,6 +21,13 @@ spec:
       tls:
         mode: SIMPLE
         credentialName: pcloud-wildcard-tls
+    # SSH has no SNI: the listener cannot check the host, only the own Service gw-forgejo leads to it
+    - port:
+        number: 8455
+        name: tcp-forgejo-ssh
+        protocol: TCP
+      hosts:
+        - forgejo.pcloud.rjst.de
 
 ---
 
@@ -39,6 +47,9 @@ spec:
     - name: https
       port: 443
       targetPort: 8453
+    - name: tcp-ssh
+      port: 22
+      targetPort: 8455
 
 ---
 
@@ -65,6 +76,14 @@ spec:
             host: forgejo-http.forgejo.svc.cluster.local
             port:
               number: 3000
+  tcp:
+    - match:
+        - port: 8455
+      route:
+        - destination:
+            host: forgejo-ssh.forgejo.svc.cluster.local
+            port:
+              number: 22
 
 ---
 
