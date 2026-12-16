@@ -135,7 +135,7 @@ Der NetBird-Join (Setup-Key) ist ein manueller Schritt; Ansible enthält keine S
 ## Datenbanken (`docker01`)
 
 PostgreSQL 18, deklariert in `databases/postgresql.yaml` (Export vom 2026-11-01 + Developer Portal):
-`er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `fw_chaos`, `fw_chaos_dev`, `harbor`, `keycloak`. Personen-Logins: noch keine (`people:` nicht gesetzt).
+`er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `fw_chaos`, `fw_chaos_dev`, `keycloak`. Personen-Logins: noch keine (`people:` nicht gesetzt).
 
 MariaDB ist auf `docker01` seit 2026-12-09 nicht mehr deployed (sie wurde nie benutzt: keine Datenbanken, keine Personen-Logins). Rollen, Skripte und `databases/mariadb.yaml` bleiben im Repo; Monitoring (Scrape-Job, Alert, Dashboard) ist abgebaut.
 

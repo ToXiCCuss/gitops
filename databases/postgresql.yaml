@@ -18,7 +18,7 @@
 #
 # The state of docker01 as exported on 2026-11-01, plus the database of the Developer Portal.
 removed:
-  databases: []
+  databases: [harbor]
 databases:
   er_launcher: {}
   er_launcher_dev: {}
@@ -26,7 +26,6 @@ databases:
     # Backstage creates one schema per plugin (backend.database.ensureSchemaExists) and the catalog uses temporary tables
     ownerPrivileges: [create, temporary]
   forgejo: {}
-  harbor: {}
   keycloak: {}
   edgerunner: {}
   edgerunner_dev: {}
