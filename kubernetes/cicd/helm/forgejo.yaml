@@ -60,12 +60,17 @@ spec:
                   # Encrypts the secrets in the database (2FA, the client secret of the auth source): never change it
                   SECRET_KEY: <path:argocd/data/forgejo#security.secret_key>
                   INTERNAL_TOKEN: <path:argocd/data/forgejo#security.internal_token>
-                # No registration form and no anonymous access: an account is created at the first login with Keycloak
+                # No registration form: an account is created at the first login with Keycloak.
+                # Anonymous read of public content: Forgejo is reachable only via VPN, so Jenkins (helm dependency
+                # build) and the cluster pull the public packages of RJST without credentials or pull secrets.
                 service:
                   DISABLE_REGISTRATION: false
                   ALLOW_ONLY_EXTERNAL_REGISTRATION: true
                   SHOW_REGISTRATION_BUTTON: false
-                  REQUIRE_SIGNIN_VIEW: true
+                  REQUIRE_SIGNIN_VIEW: false
+                # New repositories start private, so opening anonymous read does not expose them by accident
+                repository:
+                  DEFAULT_PRIVATE: private
                 openid:
                   ENABLE_OPENID_SIGNIN: false
                   ENABLE_OPENID_SIGNUP: false
