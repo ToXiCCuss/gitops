@@ -1,5 +1,7 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
-# dotdc/grafana-dashboards-kubernetes v3.0.8 (commit e4faf59e), unchanged.
+# dotdc/grafana-dashboards-kubernetes v3.0.8 (commit e4faf59e), changed: the variables datasource, cluster,
+# resolution and job are hidden (they have one useful value here, the queries still need them), the annotations terraform
+# and oncall are removed.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -81,42 +83,6 @@ data:
               "type": "dashboard"
             },
             "type": "dashboard"
-          },
-          {
-            "datasource": {
-              "type": "datasource",
-              "uid": "grafana"
-            },
-            "enable": true,
-            "hide": false,
-            "iconColor": "#5c4ee5",
-            "name": "terraform",
-            "target": {
-              "limit": 100,
-              "matchAny": false,
-              "tags": [
-                "terraform"
-              ],
-              "type": "tags"
-            }
-          },
-          {
-            "datasource": {
-              "type": "datasource",
-              "uid": "grafana"
-            },
-            "enable": true,
-            "hide": false,
-            "iconColor": "red",
-            "name": "oncall",
-            "target": {
-              "limit": 100,
-              "matchAny": false,
-              "tags": [
-                "oncall"
-              ],
-              "type": "tags"
-            }
           }
         ]
       },
@@ -2853,7 +2819,8 @@ data:
             "query": "prometheus",
             "refresh": 1,
             "regex": "",
-            "type": "datasource"
+            "type": "datasource",
+            "hide": 2
           },
           {
             "current": {
@@ -2876,7 +2843,8 @@ data:
             "refresh": 1,
             "regex": "",
             "sort": 1,
-            "type": "query"
+            "type": "query",
+            "hide": 2
           },
           {
             "current": {
@@ -2966,7 +2934,8 @@ data:
               }
             ],
             "query": "1s, 15s, 30s, 1m, 3m, 5m",
-            "type": "custom"
+            "type": "custom",
+            "hide": 2
           },
           {
             "current": {
@@ -2991,7 +2960,8 @@ data:
             "refresh": 1,
             "regex": "",
             "sort": 1,
-            "type": "query"
+            "type": "query",
+            "hide": 2
           }
         ]
       },
