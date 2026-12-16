@@ -19,7 +19,7 @@ spec:
       env:
         - name: HELM_VALUES
           value: |
-            # Package registry of the own libraries (Maven, npm, OCI, Helm ...). Git stays on GitHub: no SSH, no Actions.
+            # Package registry of the own libraries (Maven, npm, OCI, Helm ...) and Git over HTTPS and SSH, no Actions.
             # The users come from Keycloak only, localadmin is the emergency login.
             gitea:
               admin:
@@ -45,8 +45,10 @@ spec:
                   # Part of every package URL (Maven <repository>), choose it once
                   ROOT_URL: https://forgejo.pcloud.rjst.de/
                   DOMAIN: forgejo.pcloud.rjst.de
-                  DISABLE_SSH: true
-                  START_SSH_SERVER: false
+                  # Built-in SSH server of the rootless image on 2222, Service forgejo-ssh:22. Reached through the
+                  # internal gateway (kubectl/forgejo.yaml): git@forgejo.pcloud.rjst.de:<owner>/<repo>.git
+                  DISABLE_SSH: false
+                  START_SSH_SERVER: true
                 database:
                   DB_TYPE: postgres
                   HOST: docker01.server.lan:5432

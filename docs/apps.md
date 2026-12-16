@@ -45,7 +45,7 @@ In **Administration → Clean Up → Garbage Collection**, enable **Allow garbag
 
 ## Forgejo
 
-`cicd/helm/forgejo.yaml`: Forgejo (LTS, rootless) as package registry for own libraries (Maven; npm/Helm if needed). Container images stay in Harbor, Git stays on GitHub: SSH and Actions are off. The chart recreates config, the local admin `localadmin` (emergency login, password from Vault) and auth source `keycloak` at every start. Keycloak login only, no registration, no anonymous access.
+`cicd/helm/forgejo.yaml`: Forgejo (LTS, rootless) as package registry for own libraries (Maven; npm/Helm if needed). Container images stay in Harbor. Git over HTTPS and SSH (`git@forgejo.pcloud.rjst.de:<owner>/<repo>.git`, built-in SSH server, internal gateway listener 8455, needs TCP 22 in the NetBird policy, see [netbird.md](netbird.md#internal-apps)); Actions are off. The chart recreates config, the local admin `localadmin` (emergency login, password from Vault) and auth source `keycloak` at every start. Keycloak login only, no registration, no anonymous access.
 
 - **Before the first sync:** `forgejo` is declared in `databases/postgresql.yaml` (the timer `postgresql-apply` creates it), then `Generate-Secrets.ps1 -Mount argocd` creates `argocd/data/forgejo` (`admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`), last block copies DB user and password. **Never change `security.secret_key`** (encrypts auth-source secret, 2FA)
 - **Keycloak:** client `forgejo`, secret `FORGEJO_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/forgejo`). Client role `forgejo` `user` or `admin` (`admin` = site admin); a user without one is refused. First login creates the user (claim `nickname`)
