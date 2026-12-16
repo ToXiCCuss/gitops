@@ -10,7 +10,7 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 | Database | PostgreSQL on `docker01` (`docker01.server.lan:5432`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
 | Realm | `rjst` as code in `kube-keycloak-config.yaml`, applied by a PostSync Job |
 | Secrets | `kubernetes/secrets/keycloak.yaml` from Vault `argocd/data/keycloak` ([vault.md](vault.md#secrets)) |
-| Emergency logins | every app keeps a local one (Argo CD `admin`, Jenkins admin, Harbor `admin`, Vault root token, Grafana admin) |
+| Emergency logins | every app keeps a local one (Argo CD `admin`, Jenkins admin, Forgejo `localadmin`, Vault root token, Grafana admin) |
 
 Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart 7.4.0):
 
@@ -54,9 +54,7 @@ Dashboard **Keycloak** in the Grafana folder Infrastructure (`kubernetes/monitor
 
 Keycloak ran on `docker01` as `https://auth.proxy.rjst.de` and moved to the cluster in December 2026. The database (on `docker01`) and the realm stayed, the issuer changed to `https://auth.k8sdev.rjst.de/realms/rjst`, so every client switched at once and all sessions ended. The old containers on `docker01` were removed.
 
-In December 2026 the internal domain changed from `k8sdev.rjst.de` to `pcloud.rjst.de` (no CNAME per app any more, [netbird.md](netbird.md#configuration-for-kubernetes)). The issuer changed again to `https://auth.pcloud.rjst.de/realms/rjst`, every client switched at once and all sessions ended. Harbor needed the `subiss` rewrite below with `<old issuer>` = `https://auth.k8sdev.rjst.de/realms/rjst` and `<new issuer>` = `https://auth.pcloud.rjst.de/realms/rjst`.
-
-Worth remembering if the issuer ever changes again: Harbor links an OIDC login to its user through `oidc_user.subiss` (Keycloak user ID + issuer). With a new issuer Harbor sees a new user and fails with `user <name> or email <mail> already exists`. Rewrite the issuer in that table on `docker01` (back it up first: `sudo -u postgres pg_dump -d harbor -t oidc_user > /root/oidc_user-backup.sql`; `BEGIN; UPDATE oidc_user SET subiss = replace(subiss, '<old issuer>', '<new issuer>') WHERE subiss LIKE '%<old issuer>'; COMMIT;` with `sudo -u postgres psql -d harbor`, it must report `UPDATE <number of OIDC users>`). Users, project memberships and admin rights stay. If the login still goes to the old URL after the sync, set the endpoint in the Harbor UI (**Administration > Configuration > Authentication**).
+In December 2026 the internal domain changed from `k8sdev.rjst.de` to `pcloud.rjst.de` (no CNAME per app any more, [netbird.md](netbird.md#configuration-for-kubernetes)). The issuer changed again to `https://auth.pcloud.rjst.de/realms/rjst`, every client switched at once and all sessions ended.
 
 ## Containers on docker01
 
@@ -82,7 +80,6 @@ Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpo
 | App | Secret source in Vault | Variable in the Secret `keycloak-config` |
 |---|---|---|
 | Grafana | `argocd/data/prometheus#oidc.client_secret` | `GRAFANA_CLIENT_SECRET` |
-| Harbor | `argocd/data/harbor#oidc.client_secret` | `HARBOR_CLIENT_SECRET` |
 | Jenkins | `argocd/data/jenkins#oidc.client_secret` | `JENKINS_CLIENT_SECRET` |
 | Argo CD | `argocd/data/argocd#oidc.client_secret` | `ARGOCD_CLIENT_SECRET` |
 | Vault | `argocd/data/vault#oidc.client_secret` | `VAULT_CLIENT_SECRET` |

@@ -49,12 +49,6 @@ data:
             description: Grafana Editor
           - name: viewer
             description: Grafana Viewer
-        # admin makes a Harbor admin. developer arrives as a group, its role per project is set in Harbor.
-        harbor:
-          - name: admin
-            description: Harbor system admin
-          - name: developer
-            description: Harbor group developer
         # Vault: admin may do everything, developer may read and write the secrets in dev/ and prod/. The roles are external groups
         # with a policy each in Vault (kubernetes/infra/kubectl/kube-vault-config-oidc.yaml).
         vault:
@@ -139,34 +133,6 @@ data:
             protocolMapper: oidc-usermodel-client-role-mapper
             config:
               usermodel.clientRoleMapping.clientId: grafana
-              claim.name: roles
-              jsonType.label: String
-              multivalued: "true"
-              id.token.claim: "true"
-              access.token.claim: "true"
-              userinfo.token.claim: "true"
-
-      - clientId: harbor
-        name: Harbor
-        protocol: openid-connect
-        enabled: true
-        publicClient: false
-        secret: $(env:HARBOR_CLIENT_SECRET)
-        standardFlowEnabled: true
-        directAccessGrantsEnabled: false
-        serviceAccountsEnabled: false
-        fullScopeAllowed: false
-        rootUrl: https://harbor.pcloud.rjst.de
-        redirectUris:
-          - https://harbor.pcloud.rjst.de/c/oidc/callback
-        webOrigins:
-          - https://harbor.pcloud.rjst.de
-        protocolMappers:
-          - name: harbor-roles
-            protocol: openid-connect
-            protocolMapper: oidc-usermodel-client-role-mapper
-            config:
-              usermodel.clientRoleMapping.clientId: harbor
               claim.name: roles
               jsonType.label: String
               multivalued: "true"

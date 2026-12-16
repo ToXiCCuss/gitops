@@ -41,7 +41,7 @@ kubectl -n jenkins rollout restart statefulset jenkins
 
 ### Package cleanup
 
-Cleanup rules live in the database, not in this repository: org `RJST` → **Settings → Packages → Cleanup rules**. Only one rule per package type; check it with **Preview** before enabling. The daily cron task `cleanup_packages` applies the rules and frees the blobs no version references any more (the counterpart of Harbor's garbage collection). Patterns are case-insensitive and must match the whole version, because Forgejo anchors them (`\A…\z`); wrap alternatives in parentheses, otherwise the anchors bind to one side of `|` only. [Forgejo package cleanup](https://forgejo.org/docs/latest/user/packages/)
+Cleanup rules live in the database, not in this repository: org `RJST` → **Settings → Packages → Cleanup rules**. Only one rule per package type; check it with **Preview** before enabling. The daily cron task `cleanup_packages` applies the rules and frees the blobs no version references any more. Patterns are case-insensitive and must match the whole version, because Forgejo anchors them (`\A…\z`); wrap alternatives in parentheses, otherwise the anchors bind to one side of `|` only. [Forgejo package cleanup](https://forgejo.org/docs/latest/user/packages/)
 
 | Type | Keep most recent | Remove older than | Remove matching | Effect |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ kubectl -n forgejo create job forgejo-restore-$(date +%s) --from=cronjob/forgejo
 
 ## Developer Portal
 
-Backstage as our own build (repository `developer-portal` in RJST-DEVELOP), deployed by Jenkins like the Spring apps: build image, push to Harbor, `helm upgrade --install developer-portal` of chart `ghcr.io/backstage/charts/backstage` into namespace `developer-portal`. Replaces the Portal step by step (both run side by side). This repo holds only the frame:
+Backstage as our own build (repository `developer-portal` in RJST-DEVELOP), deployed by Jenkins like the Spring apps: build image, push to Forgejo, `helm upgrade --install developer-portal` of chart `ghcr.io/backstage/charts/backstage` into namespace `developer-portal`. Replaces the Portal step by step (both run side by side). This repo holds only the frame:
 
 | File | Content |
 |---|---|

@@ -43,7 +43,6 @@ Deployment-Wege:
 | infra | valkey | `valkey-io/valkey` (OCI) | 1.1.0 | `valkey` |
 | infra | vault-config-operator | `vault-config-operator` | v1.0.7 | `vault-config-operator` |
 | infra | vault-unsealer | `vault-unsealer` | 0.5.0 | `vault` |
-| cicd | harbor | `goharbor/harbor` | 1.19.4 | `harbor` |
 | cicd | jenkins | `jenkins/jenkins` | 5.14.8 | `jenkins` |
 | cicd | forgejo | `forgejo-helm/forgejo` (OCI) | 17.3.3 | `forgejo` |
 | monitoring | prometheus | `kube-prometheus-stack` | 94.4.0 | `prometheus` |
@@ -66,7 +65,6 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | 8443 | `vault.pcloud.rjst.de` | Vault (:8200) |
 | 8444 | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` |
 | 8445 | `grafana.pcloud.rjst.de` | Grafana |
-| 8446 | `harbor.pcloud.rjst.de` | `harbor.harbor:80` |
 | 8447 | `jenkins.pcloud.rjst.de` | `jenkins.jenkins:8080` |
 | 8448 | `developer-portal.pcloud.rjst.de` | `developer-portal:7007` (Release von Jenkins) |
 | 8452 | `prometheus.pcloud.rjst.de` | Prometheus |
@@ -115,7 +113,7 @@ Alle Images außer NetBird sind per Digest gepinnt. Konfiguration: `default.env`
 
 ### Keycloak-Clients (Realm `rjst`)
 
-`grafana`, `harbor`, `jenkins`, `vault`, `rustfs`, `forgejo`, `argocd`, `developer-portal`, `arcane`.
+`grafana`, `jenkins`, `vault`, `rustfs`, `forgejo`, `argocd`, `developer-portal`, `arcane`.
 
 ## Ansible (Hosts)
 

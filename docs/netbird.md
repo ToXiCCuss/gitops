@@ -56,7 +56,7 @@ By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/r
 1. `DNS > Zones > Add Zone`: domain `nb.pcloud.rjst.de` (only holds the records the operator creates, `gw-<app>.istio-internal.nb.pcloud.rjst.de`; nobody uses them). Distribution group `k8s-users`. The zone must exist before the `NetworkRouter` syncs. Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain and would answer `NXDOMAIN` for every name it does not hold
 2. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`kubectl -n kube-system get svc kube-dns`, k3s default `10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-dns-clients` (members by hand: your devices and `docker01`; **not** the k3s node `k8sdev01` and not the routing peer pods, their resolver would send every name the rewrite does not handle straight back to the cluster DNS and CoreDNS loops until it is OOM killed, seen 2026-12-11. CoreDNS also answers such names with `NXDOMAIN` itself, but keep the group clean)
 3. `Access Control > Policies`: TCP 443 and 22 (Forgejo SSH), one-way `k8s-users` -> `kubernetes-services`, and UDP + TCP 53, one-way `k8s-dns-clients` -> `kubernetes-dns` (deny-by-default; the operator's `NBPolicy` creates nothing for `NetworkResource`s, deliberately unused)
-4. `Peers`: put each peer/user into `k8s-users`. Machines too: k3s nodes (Harbor pull) and `docker01` (Vault). The devices and `docker01` also go into `k8s-dns-clients`
+4. `Peers`: put each peer/user into `k8s-users`. Machines too: k3s nodes (image pull from Forgejo) and `docker01` (Vault). The devices and `docker01` also go into `k8s-dns-clients`
 
 Test from a peer in `k8s-dns-clients`: `Resolve-DnsName vault.pcloud.rjst.de` (PowerShell; `nslookup` asks the router directly on Windows and bypasses the NetBird rules) must return the ClusterIP of `gw-vault`, then `curl.exe -I https://vault.pcloud.rjst.de`. If a platform does not use the match domain (Android and iOS are not documented), the name stays unreachable there; on `docker01` test from a container of the network `shared`.
 
@@ -75,7 +75,6 @@ NetBird separates access per destination, not per hostname, so every app has its
 | Argo CD | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` | 8444 |
 | Vault | `vault.pcloud.rjst.de` | `vault.vault:8200` | 8443 |
 | Grafana | `grafana.pcloud.rjst.de` | `grafana.prometheus:80` | 8445 |
-| Harbor | `harbor.pcloud.rjst.de` | `harbor.harbor:80` | 8446 |
 | Jenkins | `jenkins.pcloud.rjst.de` | `jenkins.jenkins:8080` | 8447 |
 | Developer Portal | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
 | Prometheus | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
@@ -84,7 +83,7 @@ NetBird separates access per destination, not per hostname, so every app has its
 | Keycloak | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
 
 - Ports 8443-8455 serve platform apps here; 8456 is free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`)
-- Nodes pull from Harbor through NetBird: valid certificate, no insecure-registry setting; put the node peers into `k8s-users`
+- Nodes pull from Forgejo through NetBird: valid certificate, no insecure-registry setting; put the node peers into `k8s-users`
 
 ## kubectl through NetBird
 

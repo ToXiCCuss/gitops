@@ -178,7 +178,6 @@ Database logins come from `databases/postgresql.yaml` and `databases/mariadb.yam
 ```bash
 kv_set -mount=argocd forgejo database.username=forgejo_owner "database.password=$(vault kv get -mount=databases -field=password postgresql/forgejo_owner)"
 kv_set -mount=argocd developer-portal database.username=developer_portal_owner "database.password=$(vault kv get -mount=databases -field=password postgresql/developer_portal_owner)"
-kv_set -mount=argocd harbor database.username=<owner> "database.password=$(vault kv get -mount=databases -field=password postgresql/<owner>)"
 ```
 
 | Vault path | Keys |
@@ -186,7 +185,6 @@ kv_set -mount=argocd harbor database.username=<owner> "database.password=$(vault
 | `argocd/data/hetzner` | `token` (Hetzner Cloud API token, DNS read/write) |
 | `argocd/data/netbird` | `api_key` (NetBird Management API token) |
 | `argocd/data/prometheus` | `password` (Grafana admin), `oidc.client_secret` (Keycloak client `grafana`), `discord_webhook_url` (Alertmanager, see [backups.md](backups.md#backup-age-alerts)) |
-| `argocd/data/harbor` | `admin.password`, `database.username`, `database.password` |
 | `argocd/data/jenkins` | `password` (admin), `github_app_private_key` (PKCS#8 PEM of the GitHub App) |
 | `argocd/data/argocd` | `oidc.client_secret` (client `argocd`) |
 | `argocd/data/vault` | `oidc.client_secret` (client `vault`) |
