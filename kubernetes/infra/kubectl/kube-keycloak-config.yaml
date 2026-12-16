@@ -112,6 +112,9 @@ data:
           - name: admin
             description: Arcane administrator
 
+    # Every client has fullScopeAllowed: false (the switch is deprecated, Keycloak warns at every token otherwise): a token
+    # then only carries the client's own roles, the roles of the requested client scopes (offline_access for Argo CD) and
+    # the scope mappings under clientScopeMappings below.
     clients:
       - clientId: grafana
         name: Grafana
@@ -122,6 +125,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://grafana.pcloud.rjst.de
         redirectUris:
           - https://grafana.pcloud.rjst.de/login/generic_oauth
@@ -151,6 +155,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://harbor.pcloud.rjst.de
         redirectUris:
           - https://harbor.pcloud.rjst.de/c/oidc/callback
@@ -178,6 +183,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://jenkins.pcloud.rjst.de
         redirectUris:
           - https://jenkins.pcloud.rjst.de/securityRealm/finishLogin
@@ -208,6 +214,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://vault.pcloud.rjst.de
         redirectUris:
           # The UI and the command line (vault login -method=oidc)
@@ -237,6 +244,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://s3-admin.proxy.rjst.de
         redirectUris:
           - https://s3-admin.proxy.rjst.de/rustfs/admin/v3/oidc/callback/default
@@ -266,6 +274,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://forgejo.pcloud.rjst.de
         redirectUris:
           # The path ends in the name of the auth source in Forgejo (keycloak)
@@ -306,6 +315,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://argocd.pcloud.rjst.de
         redirectUris:
           - https://argocd.pcloud.rjst.de/auth/callback
@@ -333,6 +343,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://developer-portal.pcloud.rjst.de
         redirectUris:
           - https://developer-portal.pcloud.rjst.de/api/auth/oidc/handler/frame
@@ -362,6 +373,7 @@ data:
         standardFlowEnabled: false
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: true
+        fullScopeAllowed: false
         # Since Keycloak 26.8.2 the admin API only accepts a token with the scope kc-admin-api (a 401 otherwise, even with the
         # roles of realm-management). The list replaces the default scopes of the client, so it repeats the ones Keycloak gives
         # a new client with a service account.
@@ -384,6 +396,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         rootUrl: https://arcane.proxy.rjst.de
         redirectUris:
           - https://arcane.proxy.rjst.de/auth/oidc/callback
@@ -413,6 +426,7 @@ data:
         standardFlowEnabled: true
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
+        fullScopeAllowed: false
         redirectUris:
           - https://rt-games-admin-frontend-dev.pcloud.rjst.de/login/oauth2/code/keycloak
           - https://rt-games-admin-frontend-prod.pcloud.rjst.de/login/oauth2/code/keycloak
@@ -430,6 +444,16 @@ data:
               id.token.claim: "true"
               access.token.claim: "true"
               userinfo.token.claim: "true"
+
+    # Without full scope the token of developer-portal-catalog only carries the roles of realm-management mapped here, so
+    # this list must match the clientRoles of its service account below.
+    clientScopeMappings:
+      realm-management:
+        - client: developer-portal-catalog
+          roles:
+            - query-groups
+            - query-users
+            - view-users
 
     # The service account of that client may only look at users and groups (roles of the built-in client realm-management)
     users:

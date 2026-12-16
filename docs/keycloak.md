@@ -101,7 +101,7 @@ The catalog of the Developer Portal reads the teams once an hour: every group be
 in the portal, and a member owns what the team owns (`spec.owner: group:default/<team>`). The group name becomes the team name (lowercase, `a-z0-9-`, e.g. `/teams/platform`).
 
 - Create the group in the UI (**Groups**, a group `teams` and the teams below it) and add the people; groups and membership are not in the realm file
-- The portal reads with the client `developer-portal-catalog` (service account, roles `query-groups`, `query-users`, `view-users` of `realm-management`); it cannot change anything; it also needs the default client scope `kc-admin-api`, without it the admin API answers 401 since Keycloak 26.8.2
+- The portal reads with the client `developer-portal-catalog` (service account, roles `query-groups`, `query-users`, `view-users` of `realm-management`); it cannot change anything; it also needs the default client scope `kc-admin-api`, without it the admin API answers 401 since Keycloak 26.8.2. Like every client it has no full scope: the three roles are also its scope mappings (`clientScopeMappings` in the realm file), without them the token lacks them and the admin API answers 403
 - Its secret: `scripts/vault/Generate-Secrets.ps1` creates `argocd/developer-portal#keycloak_sync.client_secret` (line in `scripts/vault/generated-secrets.txt`); the Job `keycloak-config` reads it from there. Run it **before** the merge: a missing key drops the whole Secret `developer-portal`
 - A team shows up in the portal within the hour after the group exists; a new person is a member after the next run and after the next login
 
