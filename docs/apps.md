@@ -30,19 +30,6 @@ rm <downloaded>.pem
 kubectl -n jenkins rollout restart statefulset jenkins
 ```
 
-## Harbor
-
-In each Harbor project that receives builds, open **Policy → Tag Retention** and add these rules. Both use **Repositories matching** `**` and retain the 5 most recently pushed artifacts per repository. Leave **Untagged artifacts** unchecked in both rules.
-
-| Builds | Tag filter |
-|---|---|
-| Snapshots | **matching** `*SNAPSHOT*` |
-| Releases | **excluding** `*SNAPSHOT*` |
-
-Run **Dry Run** and review the affected artifacts before enabling a schedule. Harbor keeps every tag on a retained digest. To retain multiple snapshot builds, push each build with a distinct tag containing `SNAPSHOT`. [Harbor retention rules](https://goharbor.io/docs/2.15.0/working-with-projects/working-with-images/create-tag-retention-rules/)
-
-In **Administration → Clean Up → Garbage Collection**, enable **Allow garbage collection on untagged artifacts** and run **Dry Run** before scheduling collection. Garbage collection applies to the whole registry and frees storage used by unreferenced blobs. [Harbor garbage collection](https://goharbor.io/docs/2.15.0/administration/garbage-collection/)
-
 ## Forgejo
 
 `cicd/helm/forgejo.yaml`: Forgejo (LTS, rootless) as package registry for own libraries (Maven), container images and Helm charts (org `RJST`). Git over HTTPS and SSH (`git@forgejo.pcloud.rjst.de:<owner>/<repo>.git`, built-in SSH server, internal gateway listener 8455, needs TCP 22 in the NetBird policy, see [netbird.md](netbird.md#internal-apps)); Actions are off. The chart recreates config, the local admin `localadmin` (emergency login, password from Vault) and auth source `keycloak` at every start. Keycloak login only, no registration. Public content (the packages of `RJST`) is readable anonymously, so Jenkins and the cluster pull without credentials; new repositories start private.
@@ -51,6 +38,17 @@ In **Administration → Clean Up → Garbage Collection**, enable **Allow garbag
 - **Keycloak:** client `forgejo`, secret `FORGEJO_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/forgejo`). Client role `forgejo` `user` or `admin` (`admin` = site admin); a user without one is refused. First login creates the user (claim `nickname`)
 - **NetBird:** nothing by hand (nameserver group)
 - **Maven:** packages belong to a user or organization (e.g. `rjst`). URL `https://forgejo.pcloud.rjst.de/api/packages/<owner>/maven` for `<distributionManagement>` (releases and snapshots) and `<repositories>`. Login with the Forgejo username + access token with scope `package` (**Settings > Applications**) in a `<server>` of `settings.xml`, never the Keycloak password. Pods reach the URL through the CoreDNS rewrite to the internal gateway
+
+### Package cleanup
+
+Cleanup rules live in the database, not in this repository: org `RJST` → **Settings → Packages → Cleanup rules**. Only one rule per package type; check it with **Preview** before enabling. The daily cron task `cleanup_packages` applies the rules and frees the blobs no version references any more (the counterpart of Harbor's garbage collection). Patterns are case-insensitive and must match the whole version, because Forgejo anchors them (`\A…\z`); wrap alternatives in parentheses, otherwise the anchors bind to one side of `|` only. [Forgejo package cleanup](https://forgejo.org/docs/latest/user/packages/)
+
+| Type | Keep most recent | Remove older than | Remove matching | Effect |
+|---|---|---|---|---|
+| `container` (images and Helm charts, both OCI) | 5 | 14 days | `(.*-SNAPSHOT.*\|.*-RC\d+)` | snapshot and RC builds go, releases stay for `VERSION` deploys (rollback) |
+| `maven` | 5 | 30 days | `.*-RC\d+` | only RCs go; never remove library releases, consumers would break |
+
+The data volume has 10Gi (`persistence.size`): releases are kept without limit, so watch its use and grow it when needed.
 
 ### Backup and restore
 
