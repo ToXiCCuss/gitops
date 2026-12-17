@@ -86,6 +86,7 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots`, **not backed up** |
 | UFW | `k8sdev01` allows pod CIDR `10.42.0.0/16` and service CIDR `10.43.0.0/16`; rest closed |
 | Istio | installed by hand, see [kubernetes.md](kubernetes.md#istio-installation) |
+| Disabled | `traefik` (Istio is the ingress) and `servicelb`: a Service of type `LoadBalancer` stays `<pending>` instead of being published on the public IP past UFW. Several server nodes need the same `disable` list |
 
 - Change a flag: edit `k3s_config`, `--tags k3s` (k3s restarts once, pods keep running)
 - Upgrade: change `k3s_version`, dry run (`--tags k3s --check --diff`), then apply. Renovate only raises the version

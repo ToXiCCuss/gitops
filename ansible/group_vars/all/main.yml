@@ -127,6 +127,9 @@ host_config:
       flannel-backend: wireguard-native
       disable:
         - traefik
+        # A Service of type LoadBalancer would be published on the node's public IP, past UFW. Nothing uses it:
+        # the public Istio gateway binds 80/443 by hostPort, the internal one is a ClusterIP (docs/kubernetes.md)
+        - servicelb
       kube-controller-manager-arg:
         - bind-address=0.0.0.0
       kube-proxy-arg:
