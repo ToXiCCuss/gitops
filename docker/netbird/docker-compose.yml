@@ -16,12 +16,15 @@ services:
     networks:
       netbird:
         ipv4_address: 172.30.0.10
+      socket-proxy:
     command:
       # Logging
       - "--log.level=INFO"
       - "--accesslog=true"
       # Docker provider
       - "--providers.docker=true"
+      # Not the socket itself: Traefik faces the Internet, and the socket is root on the host
+      - "--providers.docker.endpoint=tcp://socket-proxy:2375"
       - "--providers.docker.exposedbydefault=false"
       - "--providers.docker.network=netbird_netbird"
       # Entrypoints
@@ -51,13 +54,53 @@ services:
     depends_on:
       crowdsec:
         condition: service_healthy
+      socket-proxy:
+        condition: service_healthy
     ports:
       - '443:443'
       - '80:80'
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - netbird_traefik_letsencrypt:/letsencrypt
       - /root/netbird/traefik-dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "500m"
+        max-file: "2"
+
+  # Read-only view of the Docker API for the Docker provider of Traefik: only Traefik may connect, only GET of the
+  # container list, a container's details and the events (no logs, no file copies out of containers, no exec)
+  socket-proxy:
+    image: wollomatic/socket-proxy:1.14.0
+    container_name: netbird-socket-proxy
+    restart: unless-stopped
+    # Not measured yet: 128M is the minimum of docs/docker.md
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    networks: [socket-proxy]
+    # Stays root (owner of the socket) but without capabilities, so it needs no GID of the docker group
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - "-loglevel=info"
+      - "-listenip=0.0.0.0"
+      - "-allowfrom=traefik"
+      - "-allowGET=/v1\\.[0-9]{1,2}/(version|events|containers/json|containers/[^/]+/json)"
+      # Traefik >= 3.6.1 asks the API version with HEAD /_ping
+      - "-allowHEAD=/_ping"
+      - "-allowhealthcheck"
+    volumes:
+      # Restarted after every start of dockerd (docker_socket_containers, Ansible role docker)
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "./healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     logging:
       driver: "json-file"
       options:
@@ -231,3 +274,7 @@ networks:
       config:
         - subnet: 172.30.0.0/24
           gateway: 172.30.0.1
+  # Only Traefik and the socket proxy, without a way out of the host
+  socket-proxy:
+    driver: bridge
+    internal: true

@@ -13,6 +13,7 @@ NetBird is the VPN and reverse proxy: every internal app and both hosts are reac
 
 - Not in `ALL_PROJECTS`: **the deploy timer never touches it** (SSH and Vault run through NetBird; a broken merge must not lock you out)
 - `pre-deploy.sh` installs the project files to `/root/netbird` and renders `config.yaml`, `proxy.env`, `crowdsec.env`, `traefik-dynamic.yaml` (mode 600) with the keys of Vault `docker/netbird`. They **stay on the host** (the server cannot read secrets from the environment; `/run` is empty after a reboot; NetBird must start without Vault)
+- Traefik has no Docker socket: its Docker provider reads through `socket-proxy` (`wollomatic/socket-proxy`, network `socket-proxy` with only these two, `internal`). Allowed is only `GET` of the container list, a container's details, `version` and `events`, plus `HEAD /_ping`: no logs, no file copies out of containers, nothing that writes. Traefik answering `404` for every route after an update means the proxy blocks a call it needs: `docker logs netbird-socket-proxy` shows the blocked path, extend `-allowGET`
 - Named volumes and `crowdsec/` are not in Git, only `crowdsec/acquis.d/appsec.yaml` is installed
 - Keys: `docker/netbird/vault.env.example`. A new server is restored with `netbird_restore.sh` (no Vault needed)
 

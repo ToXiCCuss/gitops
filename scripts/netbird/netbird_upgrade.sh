@@ -10,7 +10,8 @@
 #      a full backup is made with netbird_backup.sh (restic, tag pre-upgrade)
 #      and its data is kept locally in $BACKUP_DIR/rollback/<ts>
 #   4. recreates the containers with the new images (NetBird first, then
-#      CrowdSec and Traefik one at a time with --no-deps)
+#      services new in the compose file, then CrowdSec, the socket proxy and
+#      Traefik one at a time with --no-deps)
 #   5. health check - on failure offers (or with --auto-rollback runs)
 #      netbird_rollback.sh
 #
@@ -66,7 +67,7 @@ HEALTH_URL="${HEALTH_URL:-}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-120}"
 ROLLBACK_KEEP="${ROLLBACK_KEEP:-3}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EDGE_SERVICE_NAMES=(crowdsec traefik)
+EDGE_SERVICE_NAMES=(crowdsec socket-proxy traefik)
 COMPOSE_FILE_NAME="docker-compose.yml"
 UPGRADE_COMPOSE_NAME="docker-compose.upgrade.yml"
 
@@ -243,10 +244,24 @@ create_rollback_point() {
 }
 
 # ── 4. Upgrade ────────────────────────────────────────────────────────────────
+# Services that only the new docker-compose.yml has (e.g. socket-proxy) were not detected, so the
+# --no-deps runs would never start them. Started before the edge services, which may depend on them.
+start_new_services() {
+    local svc new_services=()
+    while read -r svc; do
+        [[ " ${SERVICES[*]} " == *" $svc "* ]] || new_services+=("$svc")
+    done < <(docker compose config --services)
+    if [[ ${#new_services[@]} -gt 0 ]]; then
+        info "Starting new services: ${new_services[*]}"
+        docker compose up -d --no-deps --wait "${new_services[@]}"
+    fi
+}
+
 upgrade() {
     step "Recreating containers with new images"
     docker compose config --quiet
     docker compose up -d --no-deps --force-recreate "${NETBIRD_SERVICES[@]}"
+    start_new_services
 
     # One at a time, so a broken component is visible before the next one is touched
     for svc in "${EDGE_SERVICES[@]}"; do
