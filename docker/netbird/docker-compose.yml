@@ -80,7 +80,9 @@ services:
         limits:
           memory: 128M
     networks: [socket-proxy]
-    # Stays root (owner of the socket) but without capabilities, so it needs no GID of the docker group
+    # The image runs as 65534, which may not open the socket (root:docker 660). Root as its owner without
+    # capabilities instead, so the compose file needs no host-specific GID of the docker group
+    user: "0:0"
     read_only: true
     cap_drop: [ALL]
     security_opt:

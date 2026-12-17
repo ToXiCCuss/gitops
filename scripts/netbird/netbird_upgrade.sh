@@ -253,7 +253,10 @@ start_new_services() {
     done < <(docker compose config --services)
     if [[ ${#new_services[@]} -gt 0 ]]; then
         info "Starting new services: ${new_services[*]}"
-        docker compose up -d --no-deps --wait "${new_services[@]}"
+        # Not fatal: an exit here would skip the health check and with it the rollback
+        if ! docker compose up -d --no-deps --wait "${new_services[@]}"; then
+            warn "New services not healthy: ${new_services[*]} - the health check decides about the rollback"
+        fi
     fi
 }
 
