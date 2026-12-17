@@ -3,9 +3,14 @@
 gitops_deploy_repository_dir: /root/gitops
 
 # When the runs start (systemd calendar event, local time of the host): every 3 hours from 08:00 to 20:00.
-# There is no run at night and none after a boot outside this window. The DockerDeployStale alert
+# There is no scheduled run at night. The DockerDeployStale alert
 # (kubernetes/monitoring/kubectl/alert-rules.yaml) knows this window, change both together.
 gitops_deploy_calendar: "*-*-* 08,11,14,17,20:00:00"
+
+# One extra run this long after every boot, at any time of day. The secrets of the containers live in /run (RAM)
+# and only deploy.sh writes them, so without this run the containers stay down after a reboot until the next
+# window (a reboot at 20:05 missed the offsite sync at 05:00 UTC, 2026-12-17).
+gitops_deploy_boot_delay: 3min
 
 # Textfile collector directory of the node_exporter (the same as node_exporter_textfile_dir in the
 # node_exporter role). deploy.sh leaves the result of every run there, Prometheus alerts on it.

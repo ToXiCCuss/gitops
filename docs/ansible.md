@@ -154,7 +154,7 @@ All systemd timers set up by Ansible (no cron):
 
 | Timer | Host | When | What |
 |---|---|---|---|
-| `gitops-deploy.timer` | `docker01` | every 3 hours 08:00-20:00 (`gitops_deploy_calendar`) | `deploy.sh --pull --metrics-file ...`, see [docker.md](docker.md#automatic-deploy) |
+| `gitops-deploy.timer` | `docker01` | every 3 hours 08:00-20:00 (`gitops_deploy_calendar`) and 3 minutes after every boot (`gitops_deploy_boot_delay`) | `deploy.sh --pull --metrics-file ...`, see [docker.md](docker.md#automatic-deploy) |
 | `postgresql-apply.timer` | `docker01` | every 3 hours 08:30-20:30 (`postgresql_apply_calendar`) | `apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
 | `mariadb-apply.timer` | none (not deployed) | every 3 hours 08:45-20:45 (`mariadb_apply_calendar`) | `scripts/mariadb/apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
 | `gameserver-backup-<server>.timer` | `docker01` | 02:30 UTC (`gameserver_backup_calendar`) | `gameserver-backup.sh <server> ...`, see [backup-services.md](backup-services.md#game-servers) |

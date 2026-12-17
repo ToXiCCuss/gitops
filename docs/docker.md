@@ -60,7 +60,7 @@ sudo scripts/docker/deploy.sh --list
 
 ## Automatic deploy
 
-Timer `gitops-deploy.timer` (role `gitops_deploy`) runs `deploy.sh --pull --metrics-file ...` in `/root/gitops` every 3 hours 08:00-20:00 (`gitops_deploy_calendar`), not at night. Only projects whose compose file, image or Vault secret changed are recreated. **Rollback = `git revert` on `master`.**
+Timer `gitops-deploy.timer` (role `gitops_deploy`) runs `deploy.sh --pull --metrics-file ...` in `/root/gitops` every 3 hours 08:00-20:00 (`gitops_deploy_calendar`), not at night, plus once 3 minutes after every boot (`gitops_deploy_boot_delay`): the secrets of the containers live in `/run` (RAM), so after a reboot the containers only come back through this run. Only projects whose compose file, image or Vault secret changed are recreated. **Rollback = `git revert` on `master`.**
 
 ```bash
 sudo ansible-playbook -i inventory.ini site.yml --tags gitops_deploy --check --diff   # in /root/gitops/ansible
