@@ -42,6 +42,8 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 - Rules: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip` optional (no port = all ports for `from_ip`)
 - Default: deny incoming
 - UFW only filters host processes (sshd, PostgreSQL, node_exporter, NetBird client); **Docker-published ports bypass it** (FORWARD chain)
+- So on hosts in `docker_hosts` the role also writes the chain `DOCKER-USER` into `/etc/ufw/after.rules`: from the public interface (`firewall_public_interface`, default the interface of the default route) only the ports of the rules **with `port` and without `from_ip`** reach a container, every other published port is dropped. NetBird (`wt0`) and the Docker bridges are not filtered, so the NetBird reverse proxy, Prometheus and the Forgejo backup still reach Arcane, cAdvisor and RustFS. A new public container port needs an entry in `firewall_rules`
+- Check from outside NetBird: `curl -m5 http://<public IP>:3552` must time out, `curl -I https://proxy.rjst.de` must answer; on the host `iptables -L DOCKER-USER -n -v`
 - No SSH rule: hosts are reached through NetBird, port 22 is closed
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
 - Removing an entry from `firewall_rules` does not delete the rule: move it to `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it. Drop the entry once it has run on the host

@@ -1,7 +1,7 @@
 ---
 # UFW only filters traffic to host processes (sshd, PostgreSQL, node_exporter, the
 # NetBird client). Ports published by Docker go through the FORWARD chain and are
-# not affected by these rules.
+# not affected by these rules: see the DOCKER-USER task below.
 - name: Allow the configured ports
   community.general.ufw:
     rule: allow
@@ -52,6 +52,17 @@
   ansible.builtin.debug:
     msg: "NetBird is not connected, so UFW is neither set to deny nor enabled. Join NetBird, then run the playbook again."
   when: not firewall_can_be_enabled
+
+# Docker DNATs published ports before filtering, so they pass FORWARD instead of INPUT and
+# Docker accepts them there. DOCKER-USER runs first and Docker never changes it. UFW loads
+# after.rules on every start, and declaring the chain there flushes it, so a reload stays idempotent.
+- name: Limit the published Docker ports the Internet reaches
+  ansible.builtin.blockinfile:
+    path: /etc/ufw/after.rules
+    marker: "# {mark} DOCKER-USER (Ansible role firewall)"
+    block: "{{ lookup('ansible.builtin.template', 'docker-user.rules.j2') }}"
+  notify: reload ufw
+  when: ansible_hostname in docker_hosts
 
 - name: Deny all other incoming traffic
   community.general.ufw:

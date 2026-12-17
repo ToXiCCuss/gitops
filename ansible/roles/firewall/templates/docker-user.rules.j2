@@ -1,0 +1,11 @@
+{% set public_rules = firewall_rules | selectattr('port', 'defined') | rejectattr('from_ip', 'defined') | list %}
+*filter
+:DOCKER-USER - [0:0]
+-A DOCKER-USER -i {{ firewall_public_interface }} -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+{% for rule in public_rules %}
+{% for protocol in ([rule.proto] if rule.proto is defined else ['tcp', 'udp']) %}
+-A DOCKER-USER -i {{ firewall_public_interface }} -p {{ protocol }} -m conntrack --ctorigdstport {{ rule.port }} -j RETURN
+{% endfor %}
+{% endfor %}
+-A DOCKER-USER -i {{ firewall_public_interface }} -j DROP
+COMMIT
