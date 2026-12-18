@@ -1,0 +1,100 @@
+# testcontainers: the containers of the Jenkins integration tests (Testcontainers) run here as plain pods.
+# kubedock, a sidecar of the pipeline pod (cicd-library), speaks the Docker API and creates them with the token of
+# the pipeline pod, so the ServiceAccounts of the pipeline pods in jenkins get the Role below. No Docker-in-Docker.
+#
+# Pod Security baseline: no privileged pods, no hostPath, no host network. Not in the Istio mesh (no injection label),
+# the pipeline pod reaches the test pods directly through their Services.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: testcontainers
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: baseline
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+
+---
+
+# Minimal rights from the kubedock README (no leases: one kubedock per pipeline pod, no --lock;
+# no pods/portforward: it uses --reverse-proxy).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubedock
+  namespace: testcontainers
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps"]
+    verbs: ["create", "get", "list", "delete"]
+
+---
+
+# default: every pipeline pod; helm-deployer: pipeline pods that also deploy (integration tests and deploy share a pod).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubedock
+  namespace: testcontainers
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kubedock
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: jenkins
+  - kind: ServiceAccount
+    name: helm-deployer
+    namespace: jenkins
+
+---
+
+# Caps all test pods together so parallel builds cannot starve the node.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: testcontainers
+  namespace: testcontainers
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  hard:
+    pods: "30"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+
+---
+
+# Defaults for test pods without own resources; the quota rejects pods without requests and limits otherwise.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: testcontainers
+  namespace: testcontainers
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 256Mi
+      default:
+        cpu: "1"
+        memory: 2Gi
