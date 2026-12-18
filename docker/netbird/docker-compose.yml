@@ -5,7 +5,7 @@
 services:
   # Traefik reverse proxy (automatic TLS via Let's Encrypt)
   traefik:
-    image: traefik:v3.8.1
+    image: traefik:v3.8.3
     container_name: netbird-traefik
     restart: unless-stopped
     # 7-day peak 194 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
@@ -111,7 +111,7 @@ services:
 
   # UI dashboard
   dashboard:
-    image: netbirdio/dashboard:v2.101.0
+    image: netbirdio/dashboard:v2.103.1
     container_name: netbird-dashboard
     restart: unless-stopped
     # 7-day peak 42 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
@@ -141,7 +141,7 @@ services:
 
   # Combined server (Management + Signal + Relay + STUN)
   netbird-server:
-    image: netbirdio/netbird-server:0.85.0
+    image: netbirdio/netbird-server:0.85.2
     container_name: netbird-server
     restart: unless-stopped
     # 7-day peak 160 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
@@ -193,7 +193,7 @@ services:
 
   # NetBird Proxy - exposes internal resources to the internet
   proxy:
-    image: netbirdio/reverse-proxy:0.85.0
+    image: netbirdio/reverse-proxy:0.85.2
     container_name: netbird-proxy
     ports:
       - 51820:51820/udp
