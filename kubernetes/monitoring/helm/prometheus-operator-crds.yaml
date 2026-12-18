@@ -16,7 +16,7 @@ spec:
     chart: prometheus-operator-crds
     # Keep this in step with kube-prometheus-stack: both charts must ship the same prometheus-operator
     # appVersion (Renovate raises them together, see renovate.json).
-    targetRevision: 33.0.2
+    targetRevision: 34.0.0
   syncPolicy:
     automated:
       prune: true
