@@ -14,6 +14,7 @@ Infrastructure as code for two servers: a Docker host (`docker01`) and a k3s nod
 | `databases/` | declared PostgreSQL access of `docker01` | [databases.md](docs/databases.md) |
 | `scripts/` | `docker`, `postgresql`, `mariadb`, `netbird`, `vault`, `lib` | per topic |
 | `istio/` | `IstioOperator` for the manual `istioctl install` (not synced by Argo CD) | [kubernetes.md](docs/kubernetes.md#istio-installation) |
+| `docs/concepts/` | concepts for larger changes before they are built | [podman-rootless.md](docs/concepts/podman-rootless.md) |
 
 ## Architecture
 
