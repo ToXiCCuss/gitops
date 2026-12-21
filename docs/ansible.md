@@ -56,6 +56,27 @@ host_config:
       - { port: 9000, proto: tcp, from_ip: 172.16.0.0/12, comment: "RustFS S3 from the Docker networks" }
 ```
 
+### Firewall of the hoster
+
+Second layer in front of UFW, **maintained by hand** in the panel of the hoster. UFW stays active: it is versioned here, and it loads the chain `DOCKER-USER`, without which every published Docker port is open.
+
+Incoming, source any, everything else dropped; outgoing all allowed:
+
+| Host | Port | Protocol | Purpose |
+|---|---|---|---|
+| `docker01` | 80, 443 | TCP | NetBird server and reverse proxy |
+| `docker01` | 3478 | UDP | NetBird STUN |
+| `docker01` | 51820 | UDP | NetBird reverse proxy (WireGuard) |
+| `docker01` | 2456-2457 | UDP | Valheim |
+| `k8sdev01` | 80, 443 | TCP | public Istio gateway |
+| both | 51821 | UDP | NetBird client (`netbird_wireguard_port`) |
+| both | - | ICMP | ping, path MTU |
+
+- A public port needs an entry in both places: `firewall_rules` and the panel. Rules with `from_ip` (Docker, pod and service networks) stay out of the panel, that traffic never leaves the host
+- Before enabling: check that the firewall is stateful (a stateless one also drops the replies to outgoing connections: DNS, image pulls, Let's Encrypt), that it covers IPv6 if the host has a public IPv6 address, and that the console of the hoster works (port 22 is closed)
+- Start with `k8sdev01`: the NetBird server, and with it the access to both hosts, runs on `docker01`
+- Check: from outside NetBird `curl -I https://proxy.rjst.de` and `curl -I https://rt-games.de`, on each host `curl -I https://github.com`, on your machine `netbird status -d` shows `P2P` for both hosts
+
 ## NetBird client
 
 - Role installs the client from the NetBird repo
