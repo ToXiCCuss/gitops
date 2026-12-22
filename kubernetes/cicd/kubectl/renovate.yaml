@@ -17,6 +17,7 @@ data:
       onboarding: false,
       requireConfig: 'optional',
       globalExtends: ['config:recommended', 'customManagers:mavenPropertyVersions'],
+      dependencyDashboard: false,
       // Use the npm of the init container: installing tools itself needs the API of github.com and a token
       binarySource: 'global',
       // Release notes would need a token for github.com
