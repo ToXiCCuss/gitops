@@ -58,6 +58,21 @@ Replaces Jenkins step by step, see [forgejo-actions.md](concepts/forgejo-actions
 - A new image gets a new tag here, the pods do not pull an existing tag again
 - Replace the token: write the new one to Vault, Hard Refresh of the Application `secrets`, delete the old one in Forgejo
 
+### Move a repository
+
+From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the repository on GitHub keeps the state of the move.
+
+1. Merge or close the open pull requests on GitHub, they do not move
+2. Forgejo: new **empty** private repository with the same name in `RJST` (no README, default branch `master`)
+3. Push all branches and tags. The commit that adds `.forgejo/workflows/` also removes the `Jenkinsfile`
+4. Compare: `git ls-remote` shows the same branches and tags in both places, except for the new commit
+5. Every checkout: `git remote set-url origin ssh://git@forgejo.pcloud.rjst.de/RJST/<repo>.git`
+6. Do not start the old job in Jenkins any more: the `Jenkinsfile` is still on GitHub, a build would overwrite the package with the old state
+
+- `kubernetes-values`: until the last app has left Jenkins, push every change to GitHub as well, Jenkins reads it there
+- `kubernetes-values` is private: `jenkins-bot` needs read access to it and its token the scope `read:repository`, otherwise `deploy` jobs cannot check it out
+- Way back: push the commits made since the move to GitHub, restore the `Jenkinsfile` and set the checkouts back
+
 ### Package cleanup
 
 Cleanup rules live in the database, not in this repository: org `RJST` → **Settings → Packages → Cleanup rules**. Only one rule per package type; check it with **Preview** before enabling. The daily cron task `cleanup_packages` applies the rules and frees the blobs no version references any more. Patterns are case-insensitive and must match the whole version, because Forgejo anchors them (`\A…\z`); wrap alternatives in parentheses, otherwise the anchors bind to one side of `|` only. [Forgejo package cleanup](https://forgejo.org/docs/latest/user/packages/)

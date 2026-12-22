@@ -1,6 +1,6 @@
 # Concept: Forgejo Actions instead of Jenkins
 
-Status: decided (2026-12-22), step 1 of the [migration](#migration) is prepared on the branch `feature/forgejo-actions`. Nothing runs in the cluster yet. The core was tried locally (see [Local test](#local-test)); everything still marked **verify** must be proven in the pilot before it is relied on.
+Status: decided (2026-12-22), step 1 of the [migration](#migration) is live, together with the runners `buildpacks` and `deploy`; the small Spring app `RJST/forgejo-example` is built, released and deployed to `dev` with them. Step 2 is prepared. Everything still marked **verify** must be proven in the pilot before it is relied on.
 
 ## Context
 
@@ -10,7 +10,7 @@ Status: decided (2026-12-22), step 1 of the [migration](#migration) is prepared 
 
 ## Goal
 
-- Forgejo hosts the code of `RJST-DEVELOP` and runs its pipelines, GitHub keeps an automatic copy of the code; Jenkins, its GitHub App, Keycloak client and plugins are gone
+- Forgejo hosts the code of `RJST-DEVELOP` and runs its pipelines, GitHub is no longer used for it; Jenkins, its GitHub App, Keycloak client and plugins are gone
 - Same security level as today: one fresh pod per job, no Docker-in-Docker, no privileged pods, only deploying jobs get the `helm-deployer` token
 - Same behavior for the applications: branches, versions, image names, chart and values stay as they are
 
@@ -26,7 +26,7 @@ Status: decided (2026-12-22), step 1 of the [migration](#migration) is prepared 
 | Decision | Proposal | Reason |
 |---|---|---|
 | Code hosting | repositories of `RJST-DEVELOP` move to the Forgejo organization `RJST` | Actions needs the repository and its events in Forgejo |
-| GitHub | stays as backup: Forgejo pushes every repository there (push mirror), in this direction only | the code survives the loss of the server and the way back stays short |
+| GitHub | the moved repositories stay there as they were on the day of the move, without a mirror | one place for the code; the nightly backup with its offsite copy covers the loss of the server |
 | Runner | one ephemeral pod per job: `forgejo-runner one-job`, label type `host`, started by a KEDA `ScaledJob` | the runner has no Kubernetes backend, and `host` in a long-lived pod has no isolation between jobs |
 | Tools | one image per runner label instead of one container per tool | a `host` job runs in exactly one container |
 | Library | `cicd-library` keeps its name and holds reusable workflows, composite actions and shell scripts | the applications keep one short file, like the Jenkinsfile today |
@@ -150,29 +150,13 @@ The Unity steps exist only on branches or without a pipeline on `master` and are
 
 ### Move of the repositories
 
-- Forgejo migration per repository with history, tags and LFS; then the push mirror to the GitHub repository is set up ([GitHub as backup](#github-as-backup))
-- **`kubernetes-values`:** both systems read it while they run side by side, so it needs one source. It moves before pilot 2, its push mirror also keeps the GitHub copy current for Jenkins. From then on changes go only to Forgejo: the portal templates that open pull requests for it on GitHub are paused until step 5, the mirror would overwrite them
+- Per repository: an empty repository in Forgejo, push of all branches and tags; steps in [apps.md](../apps.md#move-a-repository). Pull requests and issues stay on GitHub
+- **`spring-boot-chart`:** only `master` publishes. Jenkins also published `feature/*`, always as version `1.0.0`, and so replaced the chart of all apps with an unfinished one
+- **`kubernetes-values`:** both systems read it while they run side by side. It moves together with `spring-boot-chart`, before pilot 2. Until the last `sbPipeline` application has moved, every change is pushed to Forgejo **and** GitHub, otherwise Jenkins deploys with old values. The portal templates that open pull requests for it on GitHub (new Spring app, new full stack app, remove app) must not be used until step 5, their changes would be missing in Forgejo
 - **`cicd-library`:** Jenkins keeps loading the Groovy code from GitHub until step 6, the workflows are developed in the Forgejo repository. The Groovy code is frozen except for fixes
 - **Developer Portal:** the largest follow-up. Catalog provider, the scaffolder templates (`publish:github`, `publish:github:pull-request`) and the annotation `github.com/project-slug` rely on GitHub. The templates for database access keep GitHub, because `gitops` stays there
-- **Renovate:** the moved repositories need a self-hosted Renovate against Forgejo (CronJob, bot token) and are switched off in the Renovate of GitHub, the mirror would delete its branches. `gitops` stays as it is
+- **Renovate:** the moved repositories need a self-hosted Renovate against Forgejo (CronJob, bot token) and are switched off in the Renovate of GitHub. `gitops` stays as it is
 - **Backup:** the nightly backup already contains the data volume; test a restore before the first repository moves
-
-### GitHub as backup
-
-Every moved repository gets a push mirror in Forgejo (**Settings > Repository > Mirror settings**, with **Sync when new commits are pushed**). It runs `git push --mirror`.
-
-| Content | On GitHub | Otherwise in |
-|---|---|---|
-| Commits, branches, tags | yes | nightly backup |
-| Git LFS files | only over HTTPS | nightly backup |
-| Pull requests, issues, Actions logs | no | nightly backup |
-| Images, charts, Maven packages | no | nightly backup |
-
-- **No replacement for the nightly backup:** the mirror also copies deletions and force pushes. It covers the loss of the server, the backup covers mistakes
-- **Read-only:** a commit made on GitHub is overwritten by the next push. While Forgejo is down, work can go on there, but the commits must be fetched into Forgejo before the mirror runs again
-- **Not archived:** GitHub refuses pushes to an archived repository
-- **Login:** SSH with the key pair that Forgejo creates per mirror, its public key becomes a deploy key with write access. It does not expire and opens one repository. Forgejo cannot send LFS files over SSH: a repository with LFS uses HTTPS and a fine-grained token limited to it, whose expiry must be watched
-- **verify** in pilot 1: outgoing SSH to GitHub from the Forgejo pod, and that a failed mirror is noticed (Forgejo shows the last error in the settings of the repository)
 
 ## Local test
 
@@ -213,7 +197,7 @@ Needs an explicit confirmation, because `prune` deletes data:
 
 ## Rollback
 
-- Until step 6, per repository: switch off the push mirror and restore the Jenkinsfile on GitHub, the code there is current. Permissions of Jenkins are untouched
+- Until step 6, per repository: push the commits made since the move back to GitHub and restore the Jenkinsfile. Permissions of Jenkins are untouched
 - Base: `git revert`; Forgejo keeps working as registry without Actions
 - After step 6: `git revert` brings Jenkins back empty; the job `RJST-DEVELOP` and the plugins `oic-auth` and `matrix-auth` are set up by hand again ([apps.md](../apps.md#jenkins))
 
@@ -221,7 +205,7 @@ Needs an explicit confirmation, because `prune` deletes data:
 
 | Risk | Answer |
 |---|---|
-| Forgejo becomes a single point of failure for code, packages and pipelines | push mirror to GitHub for the code, tested restore for everything else |
+| Forgejo becomes a single point of failure for code, packages and pipelines | nightly backup with offsite copy, tested restore before the first application moves |
 | The runner design depends on KEDA, one-job mode and own images working together | proven in steps 1 to 3 before any other repository moves |
 | Splitting into jobs starts more pods and copies artifacts | measure in pilot 2 against the Jenkins build time |
 | Shell scripts replace tested Groovy classes | version logic (`nextSnapshotVersion`, RC numbering) gets its own script with tests |
@@ -230,10 +214,9 @@ Needs an explicit confirmation, because `prune` deletes data:
 
 - Does the Developer Portal use the same GitHub App (`1161269`) as Jenkins?
 - Are there repositories in `RJST-DEVELOP` that use `mavenLibrary`, `docker`, `dotnetPipeline` or `sftp`?
-- Which repositories use Git LFS? They need the token instead of the deploy key
 
 ## Sources
 
-- Forgejo 15: [Actions reference](https://forgejo.org/docs/v15.0/user/actions/reference/), [runner registration](https://forgejo.org/docs/v15.0/admin/actions/registration/), [security](https://forgejo.org/docs/v15.0/admin/actions/security/), [release notes](https://forgejo.org/2026-04-release-v15-0/), [push mirror](https://forgejo.org/docs/v15.0/user/repo-mirror/)
+- Forgejo 15: [Actions reference](https://forgejo.org/docs/v15.0/user/actions/reference/), [runner registration](https://forgejo.org/docs/v15.0/admin/actions/registration/), [security](https://forgejo.org/docs/v15.0/admin/actions/security/), [release notes](https://forgejo.org/2026-04-release-v15-0/)
 - Kubernetes backend: [closed pull request](https://code.forgejo.org/forgejo/runner/pulls/1472), [runner 13.1 with plugins](https://forgejo.org/2026-09-runner-release-v131)
 - [KEDA scaler for Forgejo](https://keda.sh/docs/2.21/scalers/forgejo/), [autoscaling with one-job](https://aahlenst-dev.pages.dev/blog/autoscaling-forgejo-runner)
