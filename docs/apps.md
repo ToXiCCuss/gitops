@@ -70,7 +70,8 @@ From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the reposi
 6. Do not start the old job in Jenkins any more: the `Jenkinsfile` is still on GitHub, a build would overwrite the package with the old state
 
 - `kubernetes-values`: until the last app has left Jenkins, push every change to GitHub as well, Jenkins reads it there
-- `kubernetes-values` is private: `jenkins-bot` needs read access to it and its token the scope `read:repository`, otherwise `deploy` jobs cannot check it out
+- **Bot `cicd`:** one user for all automation, one token per purpose with only the scopes it needs. `FORGEJO_USERNAME` in Vault `jenkins/jenkins` has the same name
+- `kubernetes-values` is private: `cicd` needs read access to it and its token the scope `read:repository`, otherwise `deploy` jobs cannot check it out
 - Way back: push the commits made since the move to GitHub, restore the `Jenkinsfile` and set the checkouts back
 
 ### Package cleanup
@@ -128,12 +129,18 @@ Backstage as our own build (repository `developer-portal` in RJST-DEVELOP), depl
 | File | Content |
 |---|---|
 | `management/kubectl/developer-portal.yaml` | Gateway (8448), Service, VirtualService, NetBird resource. VirtualService targets `developer-portal:7007`; chart default is `<release>-backstage`, so the pipeline sets `fullnameOverride: developer-portal` |
-| `secrets/namespaces.yaml`, `secrets/developer-portal.yaml` | namespace and environment (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `AUTH_OIDC_CLIENT_SECRET`, `BACKEND_SECRET`, `GITHUB_APP_*`); chart reads it with `extraEnvVarsSecrets` |
+| `secrets/namespaces.yaml`, `secrets/developer-portal.yaml` | namespace and environment (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `AUTH_OIDC_CLIENT_SECRET`, `BACKEND_SECRET`, `FORGEJO_TOKEN`, `GITHUB_APP_*`); chart reads it with `extraEnvVarsSecrets` |
 | `cicd/kubectl/helm-deployer.yaml` | Role of `helm-deployer` in `developer-portal`, namespaced, no RBAC |
 
 Before the first deploy:
 
 - **Database:** `developer_portal` is declared in `databases/postgresql.yaml` (created by the timer `postgresql-apply`; underscores only), then `Generate-Secrets.ps1 -Mount argocd` creates `argocd/data/developer-portal` (`oidc.client_secret`, `backend.secret`), last block copies DB user and password. Backstage creates a database per plugin unless `backend.database.pluginDivisionMode` is `schema`: set it, else the login needs the right to create databases. The chart's PostgreSQL subchart stays off
+- **Forgejo:** the bot `cicd` with a token of its own for the portal (reads the catalog, creates repositories and pull requests for the templates). Its team in `RJST` needs access to all repositories, write access to code and pull requests and the right to create repositories. The token `developer-portal` (scopes `repository` and `organization`, read and write) goes to Vault **before the merge**, without it the whole `secrets` app cannot render:
+
+  ```bash
+  read -rsp 'Forgejo token of developer-portal: ' token; echo; kv_set -mount=argocd developer-portal forgejo.token="$token"
+  ```
+
 - **Keycloak:** client `developer-portal` with roles `admin` and `user`; a user without one is refused: assign in the UI (**Users > Role mapping**) before the first login. Secret `DEVELOPER_PORTAL_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/developer-portal`) before the merge
 - **NetBird:** nothing by hand (nameserver group)
 - **Order:** Gateway and VirtualService exist after the merge; the app answers once Jenkins deployed the release.

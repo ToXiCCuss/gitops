@@ -52,7 +52,7 @@ Status: decided (2026-12-22), step 1 of the [migration](#migration) is live, tog
 - `actions.ENABLED: true`, logs are kept for 60 days and artifacts for 3: both land on the 10 Gi volume and in the nightly backup
 - Raise the memory limit (512Mi) and the volume after measuring; Git repositories, logs and artifacts are new load
 - Organization `RJST` (exists, holds the packages): `cicd-library` is **public**, all other repositories private. Forgejo only allows reusable workflows from another repository if that one is public. Public means readable without login for everybody in the VPN, so it must hold no secrets
-- Bot user `jenkins-bot` with an access token in Vault, scopes `package` (read and write) and `repository` (read): for the registry and for `kubernetes-values`, which the automatic job token cannot read. Releases push with the job token: its pushes start no workflow, the build of `master` is started by an API call
+- Bot user `cicd` with an access token in Vault, scopes `package` (read and write) and `repository` (read): for the registry and for `kubernetes-values`, which the automatic job token cannot read. Releases push with the job token: its pushes start no workflow, the build of `master` is started by an API call
 - The nightly backup (02:00 UTC) stops Forgejo for 1-2 minutes. **verify** that a running job survives it
 
 ### Runner
