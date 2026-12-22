@@ -217,7 +217,7 @@ spec:
           # Docker API for Testcontainers, creates the containers as pods in testcontainers. Native sidecar (restartPolicy):
           # it starts before the runner and ends with it, otherwise the pod would never complete
           - name: kubedock
-            image: joyrex2001/kubedock:0.23.0
+            image: joyrex2001/kubedock:0.24.0@sha256:30417901c006f4ed9044cf4d7ce3acbf328534da4dddb256130d71cf3d2a6025
             restartPolicy: Always
             args:
               - server
