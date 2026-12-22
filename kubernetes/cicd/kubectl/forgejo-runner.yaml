@@ -178,6 +178,7 @@ spec:
   jobTargetRef:
     backoffLimit: 0
     activeDeadlineSeconds: 3600
+    ttlSecondsAfterFinished: 3600
     template:
       metadata:
         labels:
@@ -308,6 +309,7 @@ spec:
   jobTargetRef:
     backoffLimit: 0
     activeDeadlineSeconds: 3600
+    ttlSecondsAfterFinished: 3600
     template:
       metadata:
         labels:
@@ -407,6 +409,7 @@ spec:
   jobTargetRef:
     backoffLimit: 0
     activeDeadlineSeconds: 3600
+    ttlSecondsAfterFinished: 3600
     template:
       metadata:
         labels:
@@ -508,6 +511,7 @@ spec:
   jobTargetRef:
     backoffLimit: 0
     activeDeadlineSeconds: 3600
+    ttlSecondsAfterFinished: 3600
     template:
       metadata:
         labels:
