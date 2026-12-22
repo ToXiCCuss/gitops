@@ -76,14 +76,13 @@ NetBird separates access per destination, not per hostname, so every app has its
 | Argo CD | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` | 8444 |
 | Vault | `vault.pcloud.rjst.de` | `vault.vault:8200` | 8443 |
 | Grafana | `grafana.pcloud.rjst.de` | `grafana.prometheus:80` | 8445 |
-| Jenkins | `jenkins.pcloud.rjst.de` | `jenkins.jenkins:8080` | 8447 |
 | Developer Portal | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
 | Prometheus | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
 | Forgejo | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
 | Forgejo SSH | `forgejo.pcloud.rjst.de:22` | `forgejo-ssh.forgejo:22` | 8455 (TCP, same Service `gw-forgejo`) |
 | Keycloak | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
 
-- Ports 8443-8455 serve platform apps here; 8456 is free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`)
+- Ports 8443-8455 serve platform apps here; 8447 and 8456 are free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`)
 - Nodes pull from Forgejo through NetBird: valid certificate, no insecure-registry setting; put the node peers into `k8s-users`
 
 ## kubectl through NetBird

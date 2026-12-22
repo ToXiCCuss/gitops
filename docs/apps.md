@@ -9,32 +9,9 @@ Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak l
 | Keycloak client | `kubernetes/infra/kubectl/kube-keycloak-config.yaml` (realm file), a line for the client secret in `kubernetes/secrets/keycloak.yaml` (`keycloak-config`) **before the merge**; the Job applies it after the sync ([keycloak.md](keycloak.md#realm-as-code)) |
 | NetBird | nothing by hand: the nameserver group for `pcloud.rjst.de` and the CoreDNS rewrite answer every `<app>` ([netbird.md](netbird.md#configuration-for-kubernetes)) |
 
-## Jenkins
-
-Builds nothing any more since 2026-12-22, all repositories moved to [Forgejo Actions](#actions). It stays until it is [removed](concepts/forgejo-actions.md#removing-jenkins).
-
-`cicd/helm/jenkins.yaml` configures Jenkins as code; a new pod or fresh volume needs no UI setup except one job.
-
-| Part | Detail |
-|---|---|
-| Plugins | `controller.additionalPlugins` |
-| Credential `github-app` | JCasC in its own ConfigMap `kubernetes/cicd/kubectl/jenkins-casc.yaml` (sidecar loads ConfigMaps labelled `jenkins-jenkins-config`); App ID `1161269`. Private key from Vault `argocd/data/jenkins#github_app_private_key` -> Secret `jenkins-github-app` (`kubernetes/secrets/jenkins-github-app.yaml`), mounted as a file, read with `readFile` |
-| Shared library | `cicd-library` (`https://github.com/RJST-DEVELOP/cicd-library.git`, `master`, not implicit, credential `github-app`) |
-| By hand, once | job `RJST-DEVELOP`: New Item, GitHub Organization, owner `RJST-DEVELOP`, credentials `github-app` |
-| Build history | only in the Jenkins volume, not backed up |
-
-- **No `$` in the Helm values of Jenkins** (`HELM_VALUES`): Argo CD replaces `$NAME`/`${NAME}` in plugin env values and an unknown name becomes an empty string (JCasC placeholders arrive as `""`)
-- New private key (e.g. old file lost): generate in the GitHub App settings (**Generate a private key**, several can coexist, no API), convert to unencrypted PKCS#8 PEM, write to Vault (other keys stay), delete the file, restart Jenkins (it does not notice a changed Secret while running). `kv_set` is defined in [vault.md](vault.md#secrets):
-
-```bash
-openssl pkcs8 -topk8 -nocrypt -in <downloaded>.pem | kv_set -mount=argocd jenkins github_app_private_key=-
-rm <downloaded>.pem
-kubectl -n jenkins rollout restart statefulset jenkins
-```
-
 ## Forgejo
 
-`cicd/helm/forgejo.yaml`: Forgejo (LTS, rootless) as package registry for own libraries (Maven), container images and Helm charts (org `RJST`) and with [Actions](#actions) as the successor of Jenkins. Git over HTTPS and SSH (`git@forgejo.pcloud.rjst.de:<owner>/<repo>.git`, built-in SSH server, internal gateway listener 8455, needs TCP 22 in the NetBird policy, see [netbird.md](netbird.md#internal-apps)). The chart recreates config, the local admin `localadmin` (emergency login, password from Vault) and auth source `keycloak` at every start. Keycloak login only, no registration. Public content (the packages of `RJST`) is readable anonymously, so Jenkins and the cluster pull without credentials; new repositories start private.
+`cicd/helm/forgejo.yaml`: Forgejo (LTS, rootless) as package registry for own libraries (Maven), container images and Helm charts (org `RJST`) and with [Actions](#actions). Git over HTTPS and SSH (`git@forgejo.pcloud.rjst.de:<owner>/<repo>.git`, built-in SSH server, internal gateway listener 8455, needs TCP 22 in the NetBird policy, see [netbird.md](netbird.md#internal-apps)). The chart recreates config, the local admin `localadmin` (emergency login, password from Vault) and auth source `keycloak` at every start. Keycloak login only, no registration. Public content (the packages of `RJST`) is readable anonymously, so the pipelines and the cluster pull without credentials; new repositories start private.
 
 - **Before the first sync:** `forgejo` is declared in `databases/postgresql.yaml` (the timer `postgresql-apply` creates it), then `Generate-Secrets.ps1 -Mount argocd` creates `argocd/data/forgejo` (`admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`), last block copies DB user and password. **Never change `security.secret_key`** (encrypts auth-source secret, 2FA)
 - **Keycloak:** client `forgejo`, secret `FORGEJO_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/forgejo`). Client role `forgejo` `user` or `admin` (`admin` = site admin); a user without one is refused. First login creates the user (claim `nickname`)
@@ -43,7 +20,7 @@ kubectl -n jenkins rollout restart statefulset jenkins
 
 ### Actions
 
-Builds and deploys all own applications in place of Jenkins, see [forgejo-actions.md](concepts/forgejo-actions.md). KEDA (`cicd/helm/keda.yaml`) starts one pod per waiting job in the namespace `forgejo-runner` (`cicd/kubectl/forgejo-runner.yaml`), Forgejo deletes the runner after the job. `runs-on` picks the image and the rights: `maven`, `buildpacks`, `buildkit` and `helm` run as `pipeline`, only `deploy` runs as `helm-deployer`, `tauri` gets no token at all; at most 3 pods (1 for `tauri`) per label run at once, further jobs wait. A job logs in to Vault with role `ci` and reads the same secrets as Jenkins.
+Builds and deploys all own applications, see [forgejo-actions.md](concepts/forgejo-actions.md). KEDA (`cicd/helm/keda.yaml`) starts one pod per waiting job in the namespace `forgejo-runner` (`cicd/kubectl/forgejo-runner.yaml`), Forgejo deletes the runner after the job. `runs-on` picks the image and the rights: `maven`, `buildpacks`, `buildkit` and `helm` run as `pipeline`, only `deploy` runs as `helm-deployer`, `tauri` gets no token at all; at most 3 pods (1 for `tauri`) per label run at once, further jobs wait. A job logs in to Vault with role `ci` and reads the KV engine `jenkins/` (the name is older than Forgejo Actions).
 
 **Before the merge**, by hand:
 
@@ -69,13 +46,11 @@ From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the reposi
 3. Push all branches and tags, the default branch first, and check it in **Settings**. The commit that adds `.forgejo/workflows/` also removes the `Jenkinsfile`
 4. Compare: `git ls-remote` shows the same branches and tags in both places, except for the new commit
 5. Every checkout: `git remote set-url origin ssh://git@forgejo.pcloud.rjst.de/RJST/<repo>.git`
-6. Disable the old job in Jenkins: the `Jenkinsfile` is still on GitHub, a build would overwrite the package with the old state
-7. Updates: add the repository to Renovate ([updates.md](updates.md#repositories-in-forgejo))
+6. Updates: add the repository to Renovate ([updates.md](updates.md#repositories-in-forgejo))
 
 - All repositories in use have moved (2026-12-22), except `gitops` and `gitops-prod`, which stay on GitHub. `kubernetes-values` is only pushed to Forgejo
 - **Bot `cicd`:** one user for all automation, one token per purpose with only the scopes it needs. `FORGEJO_USERNAME` in Vault `jenkins/jenkins` has the same name
 - `kubernetes-values` is private: `cicd` needs read access to it and its token the scope `read:repository`, otherwise `deploy` jobs cannot check it out
-- Way back: push the commits made since the move (and those of `kubernetes-values`) to GitHub, restore the `Jenkinsfile` and set the checkouts back
 
 ### Package cleanup
 

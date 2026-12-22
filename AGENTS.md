@@ -3,7 +3,7 @@
 Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`). Fill in project-specific details at the bottom.
 
 ## Scope
-- This repo is only for **external (third-party) apps**, deployed via Argo CD (Kubernetes: Vault, Forgejo, Jenkins, Prometheus, cert-manager, NetBird, Argo itself), Ansible (hosts) or Docker Compose (Docker host).
+- This repo is only for **external (third-party) apps**, deployed via Argo CD (Kubernetes: Vault, Forgejo, Prometheus, cert-manager, NetBird, Argo itself), Ansible (hosts) or Docker Compose (Docker host).
 - **Own Spring applications** are never deployed from here: Forgejo Actions deploys them with Helm (Forgejo organization `RJST`, repos `cicd-library`, `kubernetes-values`, `spring-boot-chart`). Only the deployer's permissions live here (`kubernetes/spring/kubectl/helm-deployer.yaml`).
 - The **Developer Portal** (Backstage) is our own build and is deployed by Forgejo Actions the same way. Only its frame lives here: Gateway/VirtualService/NetBird (`kubernetes/management/kubectl/developer-portal.yaml`), Secret, namespace, Keycloak client and the Role of the deployer in the namespace `developer-portal`.
 - Layout: `kubernetes/` (Argo CD), `ansible/` (hosts, roles), `docker/` (Compose projects), `databases/` (declared PostgreSQL access of docker01), `scripts/`, `docs/` (documentation per topic, entry point `README.md`), `istio/` (input for a manual `istioctl install`, not synced by Argo CD).

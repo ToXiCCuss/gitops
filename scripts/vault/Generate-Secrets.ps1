@@ -4,7 +4,7 @@ Creates the random secrets of all apps in Vault (KV engines argocd, docker, dev 
 
 .DESCRIPTION
 Reads scripts\vault\generated-secrets.txt (<mount> <secret> <key> <length or =<mount>/<secret>#<key>>, one key per line) and creates
-every key that is missing in <mount>/<secret>, for example argocd/jenkins or prod/er-launcher-service. A key that exists is never
+every key that is missing in <mount>/<secret>, for example argocd/forgejo or prod/er-launcher-service. A key that exists is never
 changed. A random value has the given length and consists of A-Z, a-z and 0-9 (each kind at least once), like
 openssl rand -base64 96 | tr -dc 'A-Za-z0-9' | head -c 64. A line with =<mount>/<secret>#<key> takes the value of that other key when
 its own key is missing (the OIDC client secrets that Keycloak and the app have to share).

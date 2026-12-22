@@ -43,7 +43,6 @@ Deployment-Wege:
 | infra | valkey | `valkey-io/valkey` (OCI) | 1.1.0 | `valkey` |
 | infra | vault-config-operator | `vault-config-operator` | v1.0.7 | `vault-config-operator` |
 | infra | vault-unsealer | `vault-unsealer` | 0.5.0 | `vault` |
-| cicd | jenkins | `jenkins/jenkins` | 5.14.8 | `jenkins` |
 | cicd | forgejo | `forgejo-helm/forgejo` (OCI) | 17.3.3 | `forgejo` |
 | cicd | keda | `kedacore/keda` | 2.21.2 | `keda` |
 | monitoring | prometheus | `kube-prometheus-stack` | 94.4.0 | `prometheus` |
@@ -66,7 +65,6 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | 8443 | `vault.pcloud.rjst.de` | Vault (:8200) |
 | 8444 | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` |
 | 8445 | `grafana.pcloud.rjst.de` | Grafana |
-| 8447 | `jenkins.pcloud.rjst.de` | `jenkins.jenkins:8080` |
 | 8448 | `developer-portal.pcloud.rjst.de` | `developer-portal:7007` (Release von Forgejo Actions) |
 | 8452 | `prometheus.pcloud.rjst.de` | Prometheus |
 | 8453 | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` |
@@ -83,7 +81,6 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 - **Vault-Konfiguration als Code:** `kube-vault-config.yaml`, OIDC-Login über Keycloak (`kube-vault-config-oidc.yaml`)
 - **Valkey:** `valkey.valkey.svc.cluster.local:6379`, ohne Volume (reiner Cache), `maxmemory 192mb`, noch ohne NetworkPolicy/TLS
 - **Spring-Namespaces:** `dev` und `prod` mit ServiceAccount `spring`; Pipeline-Deployer `helm-deployer` mit namespaced Rollen (`spring/kubectl/helm-deployer.yaml`, `cicd/kubectl/helm-deployer.yaml` für `developer-portal`)
-- **Jenkins** (baut nichts mehr, wird entfernt): JCasC, GitHub-App-Credential (`github-app`), Shared Library `cicd-library`
 - **Forgejo:** Package-Registry, Git über HTTPS und SSH, Actions mit einem Pod pro Job (KEDA, Namespace `forgejo-runner`), Login nur via Keycloak
 
 ### Monitoring
@@ -96,7 +93,7 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 
 ### Secrets in Kubernetes
 
-`kubernetes/secrets/` enthält nur Manifeste mit AVP-Platzhaltern (Werte in Vault): `argocd-oidc`, `cert-manager`/`hetzner-secret`, `developer-portal`, `forgejo`, `forgejo-backup`, `forgejo-registration`, `jenkins`, `jenkins-github-app`, `jenkins-oidc`, `netbird`/`netbird-mgmt-api-key`, `valkey`/`valkey-users`, `vault-backup`, `vault-oidc` sowie `namespaces.yaml`.
+`kubernetes/secrets/` enthält nur Manifeste mit AVP-Platzhaltern (Werte in Vault): `argocd-oidc`, `cert-manager`/`hetzner-secret`, `developer-portal`, `forgejo`, `forgejo-backup`, `forgejo-registration`, `netbird`/`netbird-mgmt-api-key`, `valkey`/`valkey-users`, `vault-backup`, `vault-oidc` sowie `namespaces.yaml`.
 
 ## Docker (`docker01`)
 
@@ -114,7 +111,7 @@ Alle Images außer NetBird sind per Digest gepinnt. Konfiguration: `default.env`
 
 ### Keycloak-Clients (Realm `rjst`)
 
-`grafana`, `jenkins`, `vault`, `rustfs`, `forgejo`, `argocd`, `developer-portal`, `arcane`.
+`grafana`, `vault`, `rustfs`, `forgejo`, `argocd`, `developer-portal`, `arcane`.
 
 ## Ansible (Hosts)
 
@@ -151,7 +148,7 @@ MariaDB ist auf `docker01` seit 2026-12-09 nicht mehr deployed (sie wurde nie be
 | 05:00 | `offsite-sync` + `rclone check` | pCloud |
 | von Hand / vor Upgrade | `netbird_backup.sh` | `netbird` |
 
-Nicht gesichert: Kubernetes-PVCs außer Forgejo, etcd-Snapshots, Jenkins-Build-History, Loki-Logs, Traces. Details: [backups.md](backups.md).
+Nicht gesichert: Kubernetes-PVCs außer Forgejo, etcd-Snapshots, Loki-Logs, Traces. Details: [backups.md](backups.md).
 
 ## Zu prüfen (nur live möglich)
 

@@ -1,7 +1,7 @@
 # Developer Portal: https://developer-portal.pcloud.rjst.de - the catalog of all apps and services (Backstage).
 #
 # This file only holds the frame around the app. The app itself is our own build (repository developer-portal in
-# RJST-DEVELOP) and is deployed by Jenkins like the Spring apps: the pipeline builds the image, pushes it to Forgejo
+# RJST) and is deployed by Forgejo Actions like the Spring apps: the pipeline builds the image, pushes it to Forgejo
 # and runs `helm upgrade --install developer-portal` of the chart ghcr.io/backstage/charts/backstage into the namespace
 # developer-portal (kubernetes/secrets/namespaces.yaml) with the ServiceAccount helm-deployer
 # (Role in kubernetes/cicd/kubectl/helm-deployer.yaml). The Service must be called developer-portal and listen on 7007:

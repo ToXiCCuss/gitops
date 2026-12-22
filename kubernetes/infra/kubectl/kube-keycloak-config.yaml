@@ -56,12 +56,6 @@ data:
             description: Vault administrator
           - name: developer
             description: Vault developer, reads and writes dev/ and prod/
-        # admin may administer Jenkins, user may look at jobs and build them (the matrix in kubernetes/cicd/helm/jenkins.yaml)
-        jenkins:
-          - name: admin
-            description: Jenkins administrator
-          - name: user
-            description: Jenkins user, looks at jobs and builds them
         # The role names are the policies of RustFS: consoleAdmin may do everything, readwrite and readonly work on the buckets
         rustfs:
           - name: consoleAdmin
@@ -133,37 +127,6 @@ data:
             protocolMapper: oidc-usermodel-client-role-mapper
             config:
               usermodel.clientRoleMapping.clientId: grafana
-              claim.name: roles
-              jsonType.label: String
-              multivalued: "true"
-              id.token.claim: "true"
-              access.token.claim: "true"
-              userinfo.token.claim: "true"
-
-      - clientId: jenkins
-        name: Jenkins
-        protocol: openid-connect
-        enabled: true
-        publicClient: false
-        secret: $(env:JENKINS_CLIENT_SECRET)
-        standardFlowEnabled: true
-        directAccessGrantsEnabled: false
-        serviceAccountsEnabled: false
-        fullScopeAllowed: false
-        rootUrl: https://jenkins.pcloud.rjst.de
-        redirectUris:
-          - https://jenkins.pcloud.rjst.de/securityRealm/finishLogin
-        webOrigins:
-          - https://jenkins.pcloud.rjst.de
-        attributes:
-          # Where Keycloak may send the user after the logout of Jenkins
-          post.logout.redirect.uris: https://jenkins.pcloud.rjst.de/*
-        protocolMappers:
-          - name: jenkins-roles
-            protocol: openid-connect
-            protocolMapper: oidc-usermodel-client-role-mapper
-            config:
-              usermodel.clientRoleMapping.clientId: jenkins
               claim.name: roles
               jsonType.label: String
               multivalued: "true"

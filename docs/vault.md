@@ -7,7 +7,6 @@ flowchart LR
   subgraph cluster["Kubernetes (k8sdev01)"]
     vault[("Vault")]
     avp["Argo CD + AVP plugin"] -->|"k8s auth, role argocd, reads argocd/"| vault
-    jenkins["Jenkins pipelines"] -->|"k8s auth, role jenkins, reads jenkins/"| vault
     runner["Forgejo Actions jobs"] -->|"k8s auth, role ci, reads jenkins/"| vault
     vco["Vault Config Operator"] -->|"k8s auth, role vault-config"| vault
     unsealer["vault-unsealer"] -->|unseal| vault
@@ -25,7 +24,7 @@ flowchart LR
 | Engine | Content | Reader |
 |---|---|---|
 | `argocd` | secrets of the Kubernetes apps (`argocd/data/<app>`) | Argo CD AVP plugin |
-| `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Jenkins, Forgejo Actions, Spring apps |
+| `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Forgejo Actions, Spring apps |
 | `docker` | secrets of Docker projects (`docker/<project>`) and S3 keys (`docker/s3/<identity>`) | `deploy.sh` (AppRole `docker01`) |
 | `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the host (AppRole `dbadmin`) |
 
@@ -81,8 +80,7 @@ EOF
 vault write auth/kubernetes/role/argocd bound_service_account_names=argocd-repo-server bound_service_account_namespaces=argocd policies=argocd ttl=24h audience=https://kubernetes.default.svc.cluster.local
 ```
 
-- Jenkins reads `jenkins/data/jenkins` in every pipeline: `cicd-library` logs in via role `jenkins` with the pipeline pod's token. The role accepts ServiceAccounts `default` and `helm-deployer` (`cicd/kubectl/helm-deployer.yaml`; helm needs no kubeconfig)
-- The jobs of Forgejo Actions read the same path via role `ci` (ServiceAccounts `pipeline` and `helm-deployer` in `forgejo-runner`)
+- The jobs of Forgejo Actions read `jenkins/data/jenkins` via role `ci` with the token of the job pod (ServiceAccounts `pipeline` and `helm-deployer` in `forgejo-runner`; helm needs no kubeconfig). Engine and policy keep the name `jenkins` from the time before Forgejo Actions: **do not delete them**
 - Spring apps do not read Vault at runtime yet (Vault Agent / Spring Cloud Vault is a later step, app by app)
 
 ## Secrets
@@ -187,7 +185,6 @@ kv_set -mount=argocd developer-portal database.username=developer_portal_owner "
 | `argocd/data/hetzner` | `token` (Hetzner Cloud API token, DNS read/write) |
 | `argocd/data/netbird` | `api_key` (NetBird Management API token) |
 | `argocd/data/prometheus` | `password` (Grafana admin), `oidc.client_secret` (Keycloak client `grafana`), `discord_webhook_url` (Alertmanager, see [backups.md](backups.md#backup-age-alerts)) |
-| `argocd/data/jenkins` | `password` (admin), `github_app_private_key` (PKCS#8 PEM of the GitHub App) |
 | `argocd/data/argocd` | `oidc.client_secret` (client `argocd`) |
 | `argocd/data/vault` | `oidc.client_secret` (client `vault`) |
 | `argocd/data/forgejo` | `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.*`, `backup.*`, `runner.registration_token` (typed, see [apps.md](apps.md#actions)) |
@@ -202,7 +199,7 @@ The [vault-config-operator](https://github.com/redhat-cop/vault-config-operator)
 
 | In Git (operator) | By hand |
 |---|---|
-| policies + roles `argocd`, `jenkins`, `spring_dev`, `spring_prod`; role `ci`; AppRoles `docker01`, `dbadmin` with policies; policy `vault_snapshot`; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, `secret_id`s, tokens, every secret value |
+| policies + roles `argocd`, `spring_dev`, `spring_prod`; role `ci` with policy `jenkins`; AppRoles `docker01`, `dbadmin` with policies; policy `vault_snapshot`; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, `secret_id`s, tokens, every secret value |
 
 Every resource names ServiceAccount `vault/vault-config` and Vault role `vault-config`. Create the role once, **before the first sync**, with an admin token inside the Vault pod (`kubectl -n vault exec -it vault-0 -- sh`, then `vault login`). The policy is as powerful as an admin (the operator may create policies):
 

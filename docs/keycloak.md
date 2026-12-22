@@ -10,7 +10,7 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 | Database | PostgreSQL on `docker01` (`docker01.server.lan:5432`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
 | Realm | `rjst` as code in `kube-keycloak-config.yaml`, applied by a PostSync Job |
 | Secrets | `kubernetes/secrets/keycloak.yaml` from Vault `argocd/data/keycloak` ([vault.md](vault.md#secrets)) |
-| Emergency logins | every app keeps a local one (Argo CD `admin`, Jenkins admin, Forgejo `localadmin`, Vault root token, Grafana admin) |
+| Emergency logins | every app keeps a local one (Argo CD `admin`, Forgejo `localadmin`, Vault root token, Grafana admin) |
 
 Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart 7.4.0):
 
@@ -73,7 +73,6 @@ Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpo
 | App | Secret source in Vault | Variable in the Secret `keycloak-config` |
 |---|---|---|
 | Grafana | `argocd/data/prometheus#oidc.client_secret` | `GRAFANA_CLIENT_SECRET` |
-| Jenkins | `argocd/data/jenkins#oidc.client_secret` | `JENKINS_CLIENT_SECRET` |
 | Argo CD | `argocd/data/argocd#oidc.client_secret` | `ARGOCD_CLIENT_SECRET` |
 | Vault | `argocd/data/vault#oidc.client_secret` | `VAULT_CLIENT_SECRET` |
 | Forgejo | `argocd/data/forgejo#oidc.client_secret` | `FORGEJO_CLIENT_SECRET` |

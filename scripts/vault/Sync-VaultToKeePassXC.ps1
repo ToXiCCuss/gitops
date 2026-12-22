@@ -6,7 +6,7 @@ Syncs the KV secrets of Vault with a group of a KeePassXC database, in both dire
 Every key of every secret is one KeePassXC entry. The group path is <Group>/<mount>/<secret path>, the title is the key, the
 password is the value:
 
-    Vault/argocd/jenkins/password             <->   argocd/jenkins, key password
+    Vault/argocd/forgejo/admin.password       <->   argocd/forgejo, key admin.password
     Vault/prod/er-launcher-service/launcher.auth.publisher-token   <->   prod/er-launcher-service, key launcher.auth.publisher-token
 
 The first run loads everything from Vault into KeePassXC. After that:

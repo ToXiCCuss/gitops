@@ -1,21 +1,11 @@
-# ServiceAccount the Jenkins pipelines use to `helm upgrade` the Spring apps
-# (cicd-library: HelmInstallStep, HelmUpstreamInstallStep). The pod of a pipeline that deploys runs as this
-# ServiceAccount and helm logs in with the token of the pod: no kubeconfig and no long-lived token.
-# The Vault role jenkins must accept this ServiceAccount, the pipeline reads its secrets with the token of the pod.
+# ServiceAccount the pipelines (Forgejo Actions, forgejo-runner.yaml) use to `helm upgrade` the own apps. The pod of a
+# job with the label deploy runs as this ServiceAccount and helm logs in with the token of the pod: no kubeconfig and no
+# long-lived token. The Vault role ci accepts it, the job reads its secrets with the same token.
 #
 # Instead of a personal admin kubeconfig it only has namespaced Roles:
 #   - dev / prod (Roles live in kubernetes/spring/kubectl/helm-deployer.yaml)
 #   - the few platform namespaces the spring-boot chart writes into (this file)
 # It cannot touch RBAC, nodes, namespaces or anything cluster-scoped.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: helm-deployer
-  namespace: jenkins
-
----
-
-# The same for the jobs of Forgejo Actions that deploy (forgejo-runner.yaml), Vault role ci
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -49,9 +39,6 @@ roleRef:
   kind: Role
   name: helm-deployer
 subjects:
-  - kind: ServiceAccount
-    name: helm-deployer
-    namespace: jenkins
   - kind: ServiceAccount
     name: helm-deployer
     namespace: forgejo-runner
@@ -91,15 +78,12 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: helm-deployer
-    namespace: jenkins
-  - kind: ServiceAccount
-    name: helm-deployer
     namespace: forgejo-runner
 
 
 ---
 
-# developer-portal: the release of the chart ghcr.io/backstage/charts/backstage (Jenkins pipeline of the repository
+# developer-portal: the release of the chart ghcr.io/backstage/charts/backstage (pipeline of the repository
 # developer-portal). The namespace and the Secret developer-portal come from kubernetes/secrets, the Gateway and the
 # VirtualService from kubernetes/management/kubectl/developer-portal.yaml. The chart's PostgreSQL subchart stays off, the database is on docker01.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -133,9 +117,6 @@ roleRef:
   kind: Role
   name: helm-deployer
 subjects:
-  - kind: ServiceAccount
-    name: helm-deployer
-    namespace: jenkins
   - kind: ServiceAccount
     name: helm-deployer
     namespace: forgejo-runner

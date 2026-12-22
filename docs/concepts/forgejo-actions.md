@@ -1,6 +1,6 @@
 # Concept: Forgejo Actions instead of Jenkins
 
-Status: decided and live (2026-12-22). Steps 1 to 6 of the [migration](#migration) are done, all repositories in use are built by Forgejo Actions. Open: the first deploy to `prod` through Forgejo and step 7, removing Jenkins. What is still marked **verify** has not been proven yet.
+Status: decided and live (2026-12-22). All repositories in use are built by Forgejo Actions, Jenkins is removed from Git (2026-12-23). Open: the first deploy to `prod` through Forgejo and the steps by hand in [Removing Jenkins](#removing-jenkins). What is still marked **verify** has not been proven yet.
 
 ## Context
 
@@ -79,16 +79,16 @@ New namespace `forgejo-runner` (`kubernetes/cicd/kubectl/forgejo-runner.yaml`), 
 - **Runner version:** newer than 12.8, pinned
 - **Maven cache:** new volume, not the old one (it is bound to the namespace `jenkins`). `ReadWriteOnce` is fine on one node; in the HA cluster it ties all `maven` pods to one node
 
-**Known limit:** a runner cannot be restricted to branches. Whoever can push to a repository of `RJST` can write a workflow with `runs-on: deploy`. This is the same trust as today, where every Jenkinsfile can request `helm-deployer`.
+**Known limit:** a runner cannot be restricted to branches. Whoever can push to a repository of `RJST` can write a workflow with `runs-on: deploy`. This is the same trust as before, where every Jenkinsfile could request `helm-deployer`.
 
 ### Permissions
 
-Added in parallel to the subjects of `jenkins`, which are removed at the end:
+Added in parallel to the subjects of `jenkins`, which were removed at the end:
 
 - `kubernetes/cicd/kubectl/helm-deployer.yaml`: ServiceAccount `helm-deployer` in `forgejo-runner`, subjects for `istio-system`, `istio-internal`, `developer-portal`
 - `kubernetes/spring/kubectl/helm-deployer.yaml`: subject in `dev` and `prod`
 - `kubernetes/cicd/kubectl/testcontainers.yaml`: subject `pipeline` for the Role `kubedock`
-- `kubernetes/infra/kubectl/kube-vault-config.yaml`: Kubernetes auth role `ci` for `forgejo-runner` (`pipeline`, `helm-deployer`) with the existing policy `jenkins`. The mount `jenkins/` stays until Jenkins is gone; renaming it is optional
+- `kubernetes/infra/kubectl/kube-vault-config.yaml`: Kubernetes auth role `ci` for `forgejo-runner` (`pipeline`, `helm-deployer`) with the existing policy `jenkins`. The mount `jenkins/` and the policy outlive Jenkins, the jobs read them; renaming is optional
 - `kubernetes/secrets/`: namespace `forgejo-runner` and the Secret with the registration token
 
 Later improvement, not part of this concept: Forgejo 15 issues OIDC tokens per job with repository and branch. Vault could then give production secrets only to `master`.
@@ -176,7 +176,7 @@ A restart of the node fails the running jobs (seen in the test), they are starte
 
 ## Migration
 
-Steps 1 to 6 were done on 2026-12-22. Until step 7 Jenkins and Forgejo run side by side. A repository is built by exactly one of them: its Jenkinsfile is removed in the same commit that adds the workflows.
+Steps 1 to 6 were done on 2026-12-22. Until step 7 Jenkins and Forgejo ran side by side. A repository was built by exactly one of them: its Jenkinsfile was removed in the same commit that adds the workflows.
 
 1. **Base:** Actions on, KEDA, namespace, permissions, runner `maven` and `helm`; the steps by hand are in [apps.md](../apps.md#actions). Done when a test workflow runs in a fresh pod and logs in to Vault
 2. **Pilot 1, `spring-boot-chart`:** no image and no deploy, proves runner, library and registry
@@ -184,25 +184,24 @@ Steps 1 to 6 were done on 2026-12-22. Until step 7 Jenkins and Forgejo run side 
 4. **Remaining `sbPipeline` applications,** one at a time: `er-launcher-service`, `rt-games-frontend`, `rt-games-admin-frontend`
 5. **`catalog-systems`, then `developer-portal`,** all templates tested except the pull requests in `gitops`. Needed a Forgejo user and token ([apps.md](../apps.md#developer-portal))
 6. **`rt-games-launcher`,** independent of the others: no secrets and no deploy. `master` builds the Windows exe, which is an artifact of the run for 30 days
-7. **Remove Jenkins** after two weeks without a build there (next section). The last build was on 2026-12-22, so on 2027-01-05 at the earliest
+7. **Remove Jenkins** (next section). Planned for two weeks after the last build (2026-12-22), decided earlier on 2026-12-23
 
 ### Removing Jenkins
 
-Needs an explicit confirmation, because `prune` deletes data:
+The merge removes the Application, Gateway, NetBird resource, Secrets, Keycloak client, Vault role `jenkins`, the permissions of the namespace `jenkins` and the Maven cache (`maven-repo-pvc`). Port 8447 is free.
 
-- `kubernetes/cicd/helm/jenkins.yaml`, `kubernetes/cicd/kubectl/jenkins.yaml`, `jenkins-casc.yaml`: deletes the Jenkins home (build history, not backed up) and the Maven cache
-- `kubernetes/secrets/jenkins-github-app.yaml`, `jenkins-oidc.yaml`, `JENKINS_CLIENT_SECRET` in `keycloak.yaml`, the Keycloak client and roles in `kube-keycloak-config.yaml`
-- Subjects of the namespace `jenkins` in the permissions above, Vault role `jenkins`
-- Namespace `jenkins`: carries `Prune=false`, so it must be deleted by hand
-- Outside Git: the GitHub App if the portal does not use the same one, `argocd/data/jenkins` in Vault
-- Port 8447 becomes free
-- Docs: `AGENTS.md`, `README.md`, `docs/apps.md`, `docs/setup.md`, `docs/vault.md`, `docs/kubernetes.md`, `docs/keycloak.md`, `docs/netbird.md`, `docs/backups.md`. The same change in `gitops-prod`, including its concept
+**The merge does not stop Jenkins:** the Application has no finalizer, so Argo CD deletes only the Application and leaves the StatefulSet, the Services and the volume with the Jenkins home. The namespace carries `Prune=false`. By hand, after all Applications are synced:
+
+1. `kubectl delete namespace jenkins`: stops Jenkins and deletes its home (jobs, build history), which has no backup. **This cannot be undone**
+2. `vault kv metadata delete -mount=argocd jenkins`, only after the Application `secrets` is synced: a missing key that is still referenced stops its whole render. The entry in KeePassXC goes with `-Prune` ([vault.md](../vault.md))
+3. **Keep** the KV engine `jenkins/` and the policy `jenkins`: every job of Forgejo Actions reads them through the role `ci`
+4. GitHub: delete the App `1161269` of Jenkins (the Developer Portal uses `rjst-developer-portal`; compare the App ID before deleting), archive the moved repositories in `RJST-DEVELOP`
+5. The same change in `gitops-prod`, including its concept
 
 ## Rollback
 
-- Until step 7, per repository: push the commits made since the move back to GitHub and restore the Jenkinsfile. Permissions of Jenkins are untouched
 - Base: `git revert`; Forgejo keeps working as registry without Actions
-- After step 7: `git revert` brings Jenkins back empty; the job `RJST-DEVELOP` and the plugins `oic-auth` and `matrix-auth` are set up by hand again ([apps.md](../apps.md#jenkins))
+- Jenkins: `git revert`. As long as the namespace exists, Jenkins comes back with its home. After that it comes back empty: enter `argocd/data/jenkins` in Vault again **before** the revert, set up the job `RJST-DEVELOP` by hand, push the commits made since the move back to GitHub and restore the Jenkinsfiles
 
 ## Risks
 
@@ -215,7 +214,6 @@ Needs an explicit confirmation, because `prune` deletes data:
 
 ## Open questions
 
-- Does the Developer Portal use the same GitHub App (`1161269`) as Jenkins?
 - Are there repositories in `RJST-DEVELOP` that use `mavenLibrary`, `docker`, `dotnetPipeline` or `sftp`?
 
 ## Sources

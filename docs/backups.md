@@ -30,7 +30,7 @@ flowchart LR
 | Offsite sync | copies the whole S3 to pCloud and verifies | deleted/overwritten files stay 30 days in `Backups-deleted` |
 
 - Everything writes to the S3 only; pCloud is written by the offsite sync alone
-- **Not covered:** Kubernetes PVCs except Forgejo, etcd snapshots, Jenkins build history, Traces and Loki logs are also not covered
+- **Not covered:** Kubernetes PVCs except Forgejo, etcd snapshots, Traces and Loki logs are also not covered
 - MariaDB is only backed up once `MARIADB_PASSWORD` is in the Vault secret `docker/restic-backup`
 
 ## Retention, checks and schedule

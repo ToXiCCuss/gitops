@@ -697,7 +697,7 @@ spec:
 ---
 
 # The only jobs with the rights of helm-deployer (helm-deployer.yaml, kubernetes/spring/kubectl/helm-deployer.yaml).
-# Every repository of RJST can request this label, like every Jenkinsfile can request the ServiceAccount
+# Every repository of RJST can request this label
 apiVersion: keda.sh/v1alpha1
 kind: ScaledJob
 metadata:
