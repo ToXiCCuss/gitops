@@ -596,6 +596,106 @@ spec:
 
 ---
 
+# Checks and builds Tauri desktop apps (Rust and Node). The only runner without a ServiceAccount token: its jobs need no Vault
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: runner-tauri
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  # Not shorter: while the registration fails, every poll starts another failing pod
+  pollingInterval: 15
+  maxReplicaCount: 1
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  # The default deletes the running jobs whenever this ScaledJob changes
+  rollout:
+    strategy: gradual
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 3600
+    ttlSecondsAfterFinished: 3600
+    template:
+      metadata:
+        labels:
+          app: forgejo-runner
+          runner: tauri
+      spec:
+        restartPolicy: Never
+        automountServiceAccountToken: false
+        initContainers:
+          # The only container with the registration token
+          - name: register
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            command: ["sh", "/scripts/register.sh"]
+            env:
+              - name: POD_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 10m, memory: 32Mi}
+              limits: {cpu: 200m, memory: 128Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: registration
+                mountPath: /registration
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        containers:
+          - name: runner
+            image: forgejo.pcloud.rjst.de/rjst/ci-tauri:1.0.0
+            command: ["sh", "/scripts/run.sh"]
+            env:
+              - name: RUNNER_LABEL
+                value: tauri
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 500m, memory: 1Gi}
+              limits: {cpu: "4", memory: 4Gi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        volumes:
+          - name: scripts
+            configMap:
+              name: forgejo-runner-scripts
+          - name: registration
+            secret:
+              secretName: forgejo-registration
+          - name: runner
+            emptyDir: {}
+  triggers:
+    - type: forgejo-runner
+      metadata:
+        # Required by the scaler, but not used
+        name: runner-tauri
+        address: https://forgejo.pcloud.rjst.de
+        org: rjst
+        global: "false"
+        labels: tauri
+      authenticationRef:
+        name: forgejo
+
+---
+
 # The only jobs with the rights of helm-deployer (helm-deployer.yaml, kubernetes/spring/kubectl/helm-deployer.yaml).
 # Every repository of RJST can request this label, like every Jenkinsfile can request the ServiceAccount
 apiVersion: keda.sh/v1alpha1

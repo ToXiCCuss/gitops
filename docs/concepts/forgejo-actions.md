@@ -66,7 +66,7 @@ New namespace `forgejo-runner` (`kubernetes/cicd/kubectl/forgejo-runner.yaml`), 
 | `buildkit` | `moby/buildkit` rootless | uid 1000, seccomp and AppArmor unconfined | `pipeline` |
 | `helm` | `alpine/helm` | none | `pipeline` |
 | `deploy` | same image as `helm` | none | `helm-deployer` |
-| `tauri` | image of today's `tauriPipeline` | none | none (no token, as today) |
+| `tauri` | `rust` (Debian) with Node, the Linux libraries of Tauri and the cross tools for Windows | none | none (no token, as today) |
 
 - **Images:** each adds `forgejo-runner`, Git and Node.js (needed by `actions/checkout` and the artifact actions) to the tool image. The Dockerfiles live in `cicd-library/images/`, Renovate updates the bases.
 - **First build of the images:** with the Jenkins pipeline `docker` while it still exists, later with the workflow `docker`
@@ -153,7 +153,7 @@ The Unity steps exist only on branches or without a pipeline on `master` and are
 - Per repository: an empty repository in Forgejo, push of all branches and tags; steps in [apps.md](../apps.md#move-a-repository). Pull requests and issues stay on GitHub
 - **`spring-boot-chart`:** only `master` publishes. Jenkins also published `feature/*`, always as version `1.0.0`, and so replaced the chart of all apps with an unfinished one
 - **`kubernetes-values`:** both systems read it while they run side by side. It moves together with `spring-boot-chart`, before pilot 2. Until the last `sbPipeline` application has moved, every change is pushed to Forgejo **and** GitHub, otherwise Jenkins deploys with old values. The portal templates that open pull requests for it on GitHub (new Spring app, new full stack app, remove app) must not be used until step 5, their changes would be missing in Forgejo
-- **`cicd-library`:** Jenkins keeps loading the Groovy code from GitHub until step 6, the workflows are developed in the Forgejo repository. The Groovy code is frozen except for fixes
+- **`cicd-library`:** Jenkins keeps loading the Groovy code from GitHub until step 7, the workflows are developed in the Forgejo repository. The Groovy code is frozen except for fixes
 - **Developer Portal:** reads its catalog from Forgejo only (Gitea module of Backstage) and creates repositories and pull requests there; new apps get the four workflows. The annotation `portal.rjst.de/repository` replaces `github.com/project-slug`. The templates for database access keep GitHub, because `gitops` stays there. It goes live **after** the four `sbPipeline` applications and `catalog-systems` have moved: from then on it does not see what is only on GitHub
 - **Renovate:** the moved repositories need a self-hosted Renovate against Forgejo (CronJob, bot token) and are switched off in the Renovate of GitHub. `gitops` stays as it is
 - **Backup:** the nightly backup already contains the data volume; test a restore before the first repository moves
@@ -180,8 +180,9 @@ Jenkins and Forgejo run side by side. A repository is built by exactly one of th
 2. **Pilot 1, `spring-boot-chart`:** no image and no deploy, proves runner, library and registry
 3. **Pilot 2, `edgerunner-service`:** runner `buildpacks` and `deploy`, then the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods
 4. **Remaining `sbPipeline` applications,** one at a time
-5. **`catalog-systems`, then `developer-portal`,** prepared and tested against a local Forgejo on 2026-12-22 (all templates except the pull requests in `gitops`). Before its first build: Forgejo user and token ([apps.md](../apps.md#developer-portal)). Then **`rt-games-launcher`** and Renovate
-6. **Remove Jenkins** after two weeks without a build there (next section)
+5. **`catalog-systems`, then `developer-portal`,** prepared and tested against a local Forgejo on 2026-12-22 (all templates except the pull requests in `gitops`). Before its first build: Forgejo user and token ([apps.md](../apps.md#developer-portal)). Renovate later
+6. **`rt-games-launcher`,** independent of the others: no secrets and no deploy. `master` builds the Windows exe, which is an artifact of the run for 30 days
+7. **Remove Jenkins** after two weeks without a build there (next section)
 
 ### Removing Jenkins
 
@@ -197,9 +198,9 @@ Needs an explicit confirmation, because `prune` deletes data:
 
 ## Rollback
 
-- Until step 6, per repository: push the commits made since the move back to GitHub and restore the Jenkinsfile. Permissions of Jenkins are untouched
+- Until step 7, per repository: push the commits made since the move back to GitHub and restore the Jenkinsfile. Permissions of Jenkins are untouched
 - Base: `git revert`; Forgejo keeps working as registry without Actions
-- After step 6: `git revert` brings Jenkins back empty; the job `RJST-DEVELOP` and the plugins `oic-auth` and `matrix-auth` are set up by hand again ([apps.md](../apps.md#jenkins))
+- After step 7: `git revert` brings Jenkins back empty; the job `RJST-DEVELOP` and the plugins `oic-auth` and `matrix-auth` are set up by hand again ([apps.md](../apps.md#jenkins))
 
 ## Risks
 
