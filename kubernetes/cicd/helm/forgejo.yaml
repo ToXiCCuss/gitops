@@ -19,7 +19,8 @@ spec:
       env:
         - name: HELM_VALUES
           value: |
-            # Package registry of the own libraries (Maven, npm, OCI, Helm ...) and Git over HTTPS and SSH, no Actions.
+            # Package registry of the own libraries (Maven, npm, OCI, Helm ...), Git over HTTPS and SSH and
+            # Actions. The runners are pods started by KEDA (kubectl/forgejo-runner.yaml).
             # The users come from Keycloak only, localadmin is the emergency login.
             gitea:
               admin:
@@ -79,11 +80,15 @@ spec:
                   ENABLE_AUTO_REGISTRATION: true
                   USERNAME: nickname
                   UPDATE_AVATAR: false
-                # Forgejo is no login provider for other apps and runs no CI
+                # Forgejo is no login provider for other apps
                 oauth2:
                   ENABLED: false
+                # Logs and artifacts are on the volume and in the nightly backup. The defaults are 365 and 90 days;
+                # artifacts only pass files between the jobs of a run
                 actions:
-                  ENABLED: false
+                  ENABLED: true
+                  LOG_RETENTION_DAYS: 60
+                  ARTIFACT_RETENTION_DAYS: 3
                 picture:
                   DISABLE_GRAVATAR: true
                 packages:

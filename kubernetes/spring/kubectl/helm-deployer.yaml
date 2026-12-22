@@ -1,4 +1,4 @@
-# What the Jenkins ServiceAccount jenkins/helm-deployer (kubernetes/cicd/kubectl/helm-deployer.yaml)
+# What the ServiceAccounts helm-deployer of Jenkins and Forgejo Actions (kubernetes/cicd/kubectl/helm-deployer.yaml)
 # may do in the app namespaces: everything `helm upgrade --install` of the spring-boot chart
 # needs, namespaced, and nothing else (no RBAC, no cluster-scoped resources).
 #
@@ -50,6 +50,9 @@ subjects:
   - kind: ServiceAccount
     name: helm-deployer
     namespace: jenkins
+  - kind: ServiceAccount
+    name: helm-deployer
+    namespace: forgejo-runner
 
 ---
 
@@ -96,3 +99,6 @@ subjects:
   - kind: ServiceAccount
     name: helm-deployer
     namespace: jenkins
+  - kind: ServiceAccount
+    name: helm-deployer
+    namespace: forgejo-runner

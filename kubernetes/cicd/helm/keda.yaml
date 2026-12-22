@@ -1,0 +1,42 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keda
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  destination:
+    namespace: keda
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    repoURL: https://kedacore.github.io/charts
+    chart: keda
+    targetRevision: 2.21.2
+    plugin:
+      env:
+        - name: HELM_VALUES
+          value: |
+            # Starts one runner pod per waiting job of Forgejo Actions (ScaledJobs in kubectl/forgejo-runner.yaml), nothing else.
+            # Without this value the operator may read every Secret of the cluster
+            watchNamespace: forgejo-runner
+            # They only check ScaledObjects, which are not used here
+            webhooks:
+              enabled: false
+            # Starting values without measurements: check the real use in the Kubernetes dashboards after the sync.
+            resources:
+              operator:
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {cpu: 500m, memory: 512Mi}
+              metricServer:
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {cpu: 500m, memory: 256Mi}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # The CRDs are larger than the annotation of a client-side apply may be
+      - ServerSideApply=true

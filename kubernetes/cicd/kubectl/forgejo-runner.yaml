@@ -1,0 +1,372 @@
+# forgejo-runner: runs the jobs of Forgejo Actions, one fresh pod per job (docs/concepts/forgejo-actions.md). KEDA
+# (helm/keda.yaml) starts a pod when a job with its label waits, Forgejo deletes the runner after the job.
+# The namespace and the Secret forgejo-registration come from kubernetes/secrets.
+#
+# A job runs directly in the container runner (label type host), so its image brings the tools. The images are built from
+# images/ of the repository cicd-library in Forgejo.
+# The ScaledJobs and the volume are in the last wave: without Secret or first job they are not healthy and would hold up
+# every later wave (forgejo-backup).
+#
+# ServiceAccount of every job that does not deploy. Rights: Vault role ci and the Role kubedock (testcontainers.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pipeline
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+
+---
+
+# Caps all runner pods together so parallel builds cannot starve the node. A pod above it waits.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: forgejo-runner
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  hard:
+    pods: "12"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.memory: 24Gi
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forgejo-runner
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+data:
+  FORGEJO_URL: https://forgejo.pcloud.rjst.de
+  FORGEJO_ORGANIZATION: rjst
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forgejo-runner-scripts
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+data:
+  # Creates a runner that Forgejo deletes after one job and passes only its own credentials on to the job container
+  register.sh: |
+    #!/bin/sh
+    set -eu
+
+    readonly RESPONSE_FILE=/tmp/runner.json
+
+    main() {
+        api_token=$(cat /registration/token)
+        curl -sSf -X POST \
+            -H "Authorization: token $api_token" \
+            -H "Content-Type: application/json" \
+            -d "{\"name\":\"$POD_NAME\",\"ephemeral\":true}" \
+            "$FORGEJO_URL/api/v1/orgs/$FORGEJO_ORGANIZATION/actions/runners" >"$RESPONSE_FILE"
+        jq -ej .uuid "$RESPONSE_FILE" >/runner/uuid
+        jq -ej .token "$RESPONSE_FILE" >/runner/token
+    }
+
+    main "$@"
+
+  # Runs one job and ends with its runner
+  run.sh: |
+    #!/bin/sh
+    set -eu
+
+    readonly LOG_FILE=/tmp/runner.log
+    readonly POLL_SECONDS=2
+
+    # Forgejo deletes the runner of a cancelled job without telling it: it would work on and block its label.
+    # A running helm may finish first, a killed one leaves the release in pending-upgrade.
+    is_cancelled() {
+        grep -q 'unregistered runner' "$LOG_FILE" && ! pgrep helm >/dev/null
+    }
+
+    main() {
+        runner_uuid=$(cat /runner/uuid)
+        : >"$LOG_FILE"
+        forgejo-runner one-job --url "$FORGEJO_URL" --uuid "$runner_uuid" --token-url file:///runner/token \
+            --label "$RUNNER_LABEL:host" >"$LOG_FILE" 2>&1 &
+        runner_pid=$!
+        tail -f "$LOG_FILE" &
+
+        while kill -0 "$runner_pid" 2>/dev/null; do
+            if is_cancelled; then
+                echo "The job was cancelled in Forgejo, stopping"
+                kill -9 "$runner_pid"
+                exit 1
+            fi
+            sleep "$POLL_SECONDS"
+        done
+        wait "$runner_pid"
+    }
+
+    main "$@"
+
+---
+
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: forgejo
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  secretTargetRef:
+    - parameter: token
+      name: forgejo-registration
+      key: token
+
+---
+
+# Cache of the Maven dependencies, shared by all maven pods
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maven-repo
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 25Gi
+
+---
+
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: runner-maven
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  # Not shorter: while the registration fails, every poll starts another failing pod
+  pollingInterval: 15
+  maxReplicaCount: 3
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  # The default deletes the running jobs whenever this ScaledJob changes
+  rollout:
+    strategy: gradual
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 3600
+    template:
+      metadata:
+        labels:
+          app: forgejo-runner
+          runner: maven
+      spec:
+        restartPolicy: Never
+        serviceAccountName: pipeline
+        initContainers:
+          # The only container with the registration token
+          - name: register
+            image: forgejo.pcloud.rjst.de/rjst/ci-maven:1.0.0
+            command: ["sh", "/scripts/register.sh"]
+            env:
+              - name: POD_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 10m, memory: 32Mi}
+              limits: {cpu: 200m, memory: 128Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: registration
+                mountPath: /registration
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+          # Docker API for Testcontainers, creates the containers as pods in testcontainers. Native sidecar (restartPolicy):
+          # it starts before the runner and ends with it, otherwise the pod would never complete
+          - name: kubedock
+            image: joyrex2001/kubedock:0.23.0
+            restartPolicy: Always
+            args:
+              - server
+              - --namespace
+              - testcontainers
+              - --reverse-proxy
+              - --pre-archive
+              - --active-deadline-seconds=3600
+            startupProbe:
+              tcpSocket:
+                port: 2475
+              periodSeconds: 1
+              failureThreshold: 60
+            resources:
+              requests: {cpu: 20m, memory: 64Mi}
+              limits: {cpu: 500m, memory: 512Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+        containers:
+          - name: runner
+            image: forgejo.pcloud.rjst.de/rjst/ci-maven:1.0.0
+            command: ["sh", "/scripts/run.sh"]
+            env:
+              - name: RUNNER_LABEL
+                value: maven
+              - name: DOCKER_HOST
+                value: tcp://localhost:2475
+              # Ryuk would need a privileged container, kubedock removes the test pods itself
+              - name: TESTCONTAINERS_RYUK_DISABLED
+                value: "true"
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 500m, memory: 1Gi}
+              limits: {cpu: "4", memory: 4Gi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+              - name: maven-repo
+                mountPath: /root/.m2/repository
+        volumes:
+          - name: scripts
+            configMap:
+              name: forgejo-runner-scripts
+          - name: registration
+            secret:
+              secretName: forgejo-registration
+          - name: runner
+            emptyDir: {}
+          - name: maven-repo
+            persistentVolumeClaim:
+              claimName: maven-repo
+  triggers:
+    - type: forgejo-runner
+      metadata:
+        # Required by the scaler, but not used
+        name: runner-maven
+        address: https://forgejo.pcloud.rjst.de
+        org: rjst
+        global: "false"
+        labels: maven
+      authenticationRef:
+        name: forgejo
+
+---
+
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: runner-helm
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  # Not shorter: while the registration fails, every poll starts another failing pod
+  pollingInterval: 15
+  maxReplicaCount: 3
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  # The default deletes the running jobs whenever this ScaledJob changes
+  rollout:
+    strategy: gradual
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 3600
+    template:
+      metadata:
+        labels:
+          app: forgejo-runner
+          runner: helm
+      spec:
+        restartPolicy: Never
+        serviceAccountName: pipeline
+        initContainers:
+          # The only container with the registration token
+          - name: register
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            command: ["sh", "/scripts/register.sh"]
+            env:
+              - name: POD_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 10m, memory: 32Mi}
+              limits: {cpu: 200m, memory: 128Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: registration
+                mountPath: /registration
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        containers:
+          - name: runner
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            command: ["sh", "/scripts/run.sh"]
+            env:
+              - name: RUNNER_LABEL
+                value: helm
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 100m, memory: 128Mi}
+              limits: {cpu: "1", memory: 512Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        volumes:
+          - name: scripts
+            configMap:
+              name: forgejo-runner-scripts
+          - name: registration
+            secret:
+              secretName: forgejo-registration
+          - name: runner
+            emptyDir: {}
+  triggers:
+    - type: forgejo-runner
+      metadata:
+        # Required by the scaler, but not used
+        name: runner-helm
+        address: https://forgejo.pcloud.rjst.de
+        org: rjst
+        global: "false"
+        labels: helm
+      authenticationRef:
+        name: forgejo

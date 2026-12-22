@@ -48,6 +48,13 @@
   ],
   "packageRules": [
     {
+      "description": "Our own images are in the Forgejo registry, which Renovate cannot reach (VPN only)",
+      "matchPackageNames": [
+        "forgejo.pcloud.rjst.de/**"
+      ],
+      "enabled": false
+    },
+    {
       "description": "The CRD chart and kube-prometheus-stack go up in one PR, also major updates: both must ship the same prometheus-operator version, compare the appVersion of both charts before merging.",
       "matchPackageNames": [
         "kube-prometheus-stack",
