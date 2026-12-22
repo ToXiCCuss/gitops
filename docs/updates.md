@@ -1,5 +1,9 @@
 # Updates (Renovate)
 
+Two instances, because one run of Renovate only works with one platform: the GitHub app for this repository, which stays on GitHub, and a CronJob in the cluster for the repositories in Forgejo.
+
+## This repository
+
 Renovate (GitHub app, `renovate.json`) opens a pull request for every new version as soon as it is released (no minimum release age). It covers Helm charts and manifests of `kubernetes/`, images written as `image: <name>:<tag>@<digest>` in the inline Helm values of `kubernetes/*/helm/`, images of `docker/` and `k3s_version` in `ansible/roles/k3s/defaults/main.yml`.
 
 | What | How it is merged | Then |
@@ -12,3 +16,21 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 
 - Digest updates are merged for everything, patch updates are reviewed by hand, minor and major updates come as single PRs; the exceptions are the groups for monitoring and netbird
 - kube-prometheus-stack and prometheus-operator-crds come in one PR "monitoring", major updates included; compare the prometheus-operator appVersion of both before merging
+
+## Repositories in Forgejo
+
+CronJob `renovate` (`cicd/kubectl/renovate.yaml`, every day at 8:00 and 12:00, Europe/Berlin). It only works on the repositories listed in its ConfigMap and opens the pull requests as `cicd`. The push starts the normal build. No access to the API of github.com: pull requests contain no release notes.
+
+- **Add a repository:** `renovate/**` in the branches of its `.forgejo/workflows/build.yml` (otherwise the pull requests are not built), then the name in `repositories` of the ConfigMap. It needs no `renovate.json`
+- **Groups:** at most two pull requests per repository, one with all minor and patch updates and one with all major updates. The rules are in the ConfigMap and apply to every repository. A `renovate.json` in a repository is only for exceptions: with `config:recommended` in it, the groups of that preset win over these, so delete the old file when you add such a repository
+- **Merge:** minor and patch updates are merged by a later run as soon as the build is green, major updates by hand. A red or missing build is never merged (tested on 2026-12-22 against a local Forgejo 15.0.14). The merge reaches `dev` with the next release. `developer-portal` deploys on every push to its default branch, so it needs a rule with `automerge: false` before it is added
+- **Remove a repository:** take the name out of the list, close its open pull requests by hand
+- **Own workflows and actions** (`cicd-library`) follow `master` and are left out
+- **Run now:** `kubectl -n renovate create job --from=cronjob/renovate renovate-manual`
+
+Set up once, **before the merge** (without the value in Vault the whole `secrets` app cannot render):
+
+1. The user `cicd` needs an email address, it ends up in the commits
+2. Its team in `RJST` has write access to code, issues and pull requests
+3. Access token `renovate` of `cicd`: `repository` and `issue` read and write, `user` and `organization` read
+4. Vault, new secret `argocd/renovate`, key `token`

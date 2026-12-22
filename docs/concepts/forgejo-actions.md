@@ -157,7 +157,7 @@ The Unity steps exist only on branches or without a pipeline on `master` and are
 - **`kubernetes-values`:** both systems read it while they run side by side. It moves together with `spring-boot-chart`, before pilot 2. Until the last `sbPipeline` application has moved, every change is pushed to Forgejo **and** GitHub, otherwise Jenkins deploys with old values. The portal templates that open pull requests for it on GitHub (new Spring app, new full stack app, remove app) must not be used until step 5, their changes would be missing in Forgejo
 - **`cicd-library`:** Jenkins keeps loading the Groovy code from GitHub until step 7, the workflows are developed in the Forgejo repository. The Groovy code is frozen except for fixes
 - **Developer Portal:** reads its catalog from Forgejo only (Gitea module of Backstage) and creates repositories and pull requests there; new apps get the four workflows. The annotation `portal.rjst.de/repository` replaces `github.com/project-slug`. The templates for database access keep GitHub, because `gitops` stays there. It goes live **after** the four `sbPipeline` applications and `catalog-systems` have moved: from then on it does not see what is only on GitHub
-- **Renovate:** the moved repositories need a self-hosted Renovate against Forgejo (CronJob, bot token) and are switched off in the Renovate of GitHub. `gitops` stays as it is
+- **Renovate:** a CronJob against Forgejo with the bot `cicd` ([updates.md](../updates.md#repositories-in-forgejo)). It only works on the repositories listed there, `er-launcher-service` is the first. `gitops` stays with the GitHub app
 - **Backup:** the nightly backup already contains the data volume; test a restore before the first repository moves
 
 ## Local test
@@ -182,7 +182,7 @@ Steps 1 to 6 were done on 2026-12-22. Until step 7 Jenkins and Forgejo run side 
 2. **Pilot 1, `spring-boot-chart`:** no image and no deploy, proves runner, library and registry
 3. **Pilot 2, `edgerunner-service`:** runner `buildpacks` and `deploy`, then the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods. It does; the release and the deploy to `dev` were proven with `rt-games-frontend` 1.0.2 instead, a deploy to `prod` is still open
 4. **Remaining `sbPipeline` applications,** one at a time: `er-launcher-service`, `rt-games-frontend`, `rt-games-admin-frontend`
-5. **`catalog-systems`, then `developer-portal`,** all templates tested except the pull requests in `gitops`. Needed a Forgejo user and token ([apps.md](../apps.md#developer-portal)). Renovate later
+5. **`catalog-systems`, then `developer-portal`,** all templates tested except the pull requests in `gitops`. Needed a Forgejo user and token ([apps.md](../apps.md#developer-portal))
 6. **`rt-games-launcher`,** independent of the others: no secrets and no deploy. `master` builds the Windows exe, which is an artifact of the run for 30 days
 7. **Remove Jenkins** after two weeks without a build there (next section). The last build was on 2026-12-22, so on 2027-01-05 at the earliest
 

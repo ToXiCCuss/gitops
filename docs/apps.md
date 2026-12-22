@@ -70,6 +70,7 @@ From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the reposi
 4. Compare: `git ls-remote` shows the same branches and tags in both places, except for the new commit
 5. Every checkout: `git remote set-url origin ssh://git@forgejo.pcloud.rjst.de/RJST/<repo>.git`
 6. Disable the old job in Jenkins: the `Jenkinsfile` is still on GitHub, a build would overwrite the package with the old state
+7. Updates: add the repository to Renovate ([updates.md](updates.md#repositories-in-forgejo))
 
 - All repositories in use have moved (2026-12-22), except `gitops` and `gitops-prod`, which stay on GitHub. `kubernetes-values` is only pushed to Forgejo
 - **Bot `cicd`:** one user for all automation, one token per purpose with only the scopes it needs. `FORGEJO_USERNAME` in Vault `jenkins/jenkins` has the same name

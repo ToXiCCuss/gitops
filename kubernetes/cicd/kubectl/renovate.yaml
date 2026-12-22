@@ -1,0 +1,130 @@
+# Renovate for the repositories in Forgejo: opens a pull request for every new version (docs/updates.md).
+# The namespace and the Secret renovate come from kubernetes/secrets.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: renovate
+  namespace: renovate
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+data:
+  # Only the repositories listed here are processed, with the same rules for all of them. They need no renovate.json.
+  config.js: |
+    module.exports = {
+      platform: 'forgejo',
+      endpoint: 'https://forgejo.pcloud.rjst.de/',
+      repositories: ['RJST/er-launcher-service'],
+      onboarding: false,
+      requireConfig: 'optional',
+      globalExtends: ['config:recommended', 'customManagers:mavenPropertyVersions'],
+      // Use the npm of the init container: installing tools itself needs the API of github.com and a token
+      binarySource: 'global',
+      // Release notes would need a token for github.com
+      fetchChangeLogs: 'off',
+      hostRules: [{ matchHost: 'forgejo.pcloud.rjst.de', allowInternal: true }],
+      packageRules: [
+        {
+          // Follows the branch master; without a host in the name Renovate would look it up on github.com
+          matchPackageNames: ['/^(https://forgejo\\.pcloud\\.rjst\\.de/)?rjst/cicd-library/i'],
+          enabled: false,
+        },
+        {
+          matchPackageNames: ['*'],
+          matchUpdateTypes: ['minor', 'patch'],
+          groupName: 'minor and patch updates',
+          groupSlug: 'minor-patch',
+          // Merged by a later run and only with a green build. Not by Forgejo itself: without required checks it would not wait
+          automerge: true,
+          platformAutomerge: false,
+        },
+        {
+          matchPackageNames: ['*'],
+          matchUpdateTypes: ['major'],
+          groupName: 'major updates',
+          groupSlug: 'all',
+        },
+      ],
+    };
+
+---
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: renovate
+  namespace: renovate
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  # The run at 8 opens the pull requests, the one at 12 merges what is green by then
+  schedule: "0 8,12 * * *"
+  timeZone: Europe/Berlin
+  startingDeadlineSeconds: 600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 12021
+            runAsGroup: 0
+            seccompProfile:
+              type: RuntimeDefault
+          # The image has no npm, without it every update with a package-lock.json fails
+          initContainers:
+            - name: npm
+              image: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+              command:
+                - sh
+                - -c
+                - mkdir /tools/bin && cp -R /usr/local/lib/node_modules /tools/ && ln -s ../node_modules/npm/bin/npm-cli.js /tools/bin/npm
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {cpu: 500m, memory: 128Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tools
+                  mountPath: /tools
+          containers:
+            - name: renovate
+              image: renovate/renovate:45.49.1@sha256:b7a5489eed2c3db651fbbd34d01595831e48e81226e1d58c8882d26d67fd0f8c
+              env:
+                - name: PATH
+                  value: /tools/bin:/home/ubuntu/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+                - name: RENOVATE_CONFIG_FILE
+                  value: /config/config.js
+                - name: RENOVATE_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: renovate
+                      key: token
+              resources:
+                requests: {cpu: 100m, memory: 512Mi}
+                limits: {cpu: "1", memory: 2Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: tools
+                  mountPath: /tools
+                  readOnly: true
+          volumes:
+            - name: tools
+              emptyDir: {}
+            - name: config
+              configMap:
+                name: renovate

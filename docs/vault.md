@@ -193,6 +193,7 @@ kv_set -mount=argocd developer-portal database.username=developer_portal_owner "
 | `argocd/data/forgejo` | `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.*`, `backup.*`, `runner.registration_token` (typed, see [apps.md](apps.md#actions)) |
 | `argocd/data/developer-portal` | `oidc.client_secret`, `backend.secret`, `database.*`, `forgejo.token` (typed, see [apps.md](apps.md#developer-portal)) |
 | `argocd/data/keycloak` | `database.username`, `database.password` (role `keycloak_owner`), `bootstrap_admin_password`, `config.username`, `config.password` (user of the realm master for the Job), `rustfs.client_secret`, `arcane.client_secret` |
+| `argocd/data/renovate` | `token` (access token `renovate` of the user `cicd`, typed, see [updates.md](updates.md#repositories-in-forgejo)) |
 | `argocd/data/valkey` | `password` (user `default` of Valkey, the apps get the same value) |
 
 ## Vault Config Operator
