@@ -194,7 +194,7 @@ Jenkins and Forgejo run side by side. A repository is built by exactly one of th
 
 1. **Base:** Actions on, KEDA, namespace, permissions, runner `maven` and `helm`; the steps by hand are in [apps.md](../apps.md#actions). Done when a test workflow runs in a fresh pod and logs in to Vault
 2. **Pilot 1, `spring-boot-chart`:** no image and no deploy, proves runner, library and registry
-3. **Pilot 2, `edgerunner-service`:** the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods
+3. **Pilot 2, `edgerunner-service`:** runner `buildpacks` and `deploy`, then the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods
 4. **Remaining `sbPipeline` applications,** one at a time
 5. **`developer-portal` and `rt-games-launcher`,** with the changes of the portal and Renovate
 6. **Remove Jenkins** after two weeks without a build there (next section)

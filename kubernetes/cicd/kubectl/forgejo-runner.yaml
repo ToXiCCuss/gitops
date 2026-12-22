@@ -83,6 +83,7 @@ data:
 
     readonly LOG_FILE=/tmp/runner.log
     readonly POLL_SECONDS=2
+    readonly MAX_IDLE_SECONDS=60
 
     # Forgejo deletes the runner of a cancelled job without telling it: it would work on and block its label.
     # A running helm may finish first, a killed one leaves the release in pending-upgrade.
@@ -90,10 +91,18 @@ data:
         grep -q 'unregistered runner' "$LOG_FILE" && ! pgrep helm >/dev/null
     }
 
+    # The deadline of the pod counts from its start: a job that a long waiting runner takes could be cut off halfway
+    is_idle_too_long() {
+        now=$(date +%s)
+        [ $((now - started_at)) -ge "$MAX_IDLE_SECONDS" ] && ! grep -q 'successfully fetched one task' "$LOG_FILE"
+    }
+
     main() {
+        started_at=$(date +%s)
         runner_uuid=$(cat /runner/uuid)
         : >"$LOG_FILE"
-        forgejo-runner one-job --url "$FORGEJO_URL" --uuid "$runner_uuid" --token-url file:///runner/token \
+        # --wait: when several runners ask at once, one may get no job although one is waiting and would end with an error
+        forgejo-runner one-job --wait --url "$FORGEJO_URL" --uuid "$runner_uuid" --token-url file:///runner/token \
             --label "$RUNNER_LABEL:host" >"$LOG_FILE" 2>&1 &
         runner_pid=$!
         tail -f "$LOG_FILE" &
@@ -103,6 +112,11 @@ data:
                 echo "The job was cancelled in Forgejo, stopping"
                 kill -9 "$runner_pid"
                 exit 1
+            fi
+            if is_idle_too_long; then
+                echo "No job for $MAX_IDLE_SECONDS seconds, stopping"
+                kill -9 "$runner_pid"
+                exit 0
             fi
             sleep "$POLL_SECONDS"
         done
@@ -368,5 +382,205 @@ spec:
         org: rjst
         global: "false"
         labels: helm
+      authenticationRef:
+        name: forgejo
+
+---
+
+# Builds the images of the Spring apps with the Buildpacks lifecycle, no Docker and no privileged pod
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: runner-buildpacks
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  # Not shorter: while the registration fails, every poll starts another failing pod
+  pollingInterval: 15
+  maxReplicaCount: 3
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  # The default deletes the running jobs whenever this ScaledJob changes
+  rollout:
+    strategy: gradual
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 3600
+    template:
+      metadata:
+        labels:
+          app: forgejo-runner
+          runner: buildpacks
+      spec:
+        restartPolicy: Never
+        serviceAccountName: pipeline
+        initContainers:
+          # The only container with the registration token. Not the image of the job: it has no jq
+          - name: register
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            command: ["sh", "/scripts/register.sh"]
+            env:
+              - name: POD_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 10m, memory: 32Mi}
+              limits: {cpu: 200m, memory: 128Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: registration
+                mountPath: /registration
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        containers:
+          # Runs as root, the Buildpacks lifecycle changes to its own user itself
+          - name: runner
+            image: forgejo.pcloud.rjst.de/rjst/ci-buildpacks:1.0.0
+            command: ["sh", "/scripts/run.sh"]
+            env:
+              - name: RUNNER_LABEL
+                value: buildpacks
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 250m, memory: 512Mi}
+              limits: {cpu: "2", memory: 2Gi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        volumes:
+          - name: scripts
+            configMap:
+              name: forgejo-runner-scripts
+          - name: registration
+            secret:
+              secretName: forgejo-registration
+          - name: runner
+            emptyDir: {}
+  triggers:
+    - type: forgejo-runner
+      metadata:
+        # Required by the scaler, but not used
+        name: runner-buildpacks
+        address: https://forgejo.pcloud.rjst.de
+        org: rjst
+        global: "false"
+        labels: buildpacks
+      authenticationRef:
+        name: forgejo
+
+---
+
+# The only jobs with the rights of helm-deployer (helm-deployer.yaml, kubernetes/spring/kubectl/helm-deployer.yaml).
+# Every repository of RJST can request this label, like every Jenkinsfile can request the ServiceAccount
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: runner-deploy
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  # Not shorter: while the registration fails, every poll starts another failing pod
+  pollingInterval: 15
+  maxReplicaCount: 3
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  # The default deletes the running jobs whenever this ScaledJob changes
+  rollout:
+    strategy: gradual
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 3600
+    template:
+      metadata:
+        labels:
+          app: forgejo-runner
+          runner: deploy
+      spec:
+        restartPolicy: Never
+        serviceAccountName: helm-deployer
+        initContainers:
+          # The only container with the registration token
+          - name: register
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            command: ["sh", "/scripts/register.sh"]
+            env:
+              - name: POD_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 10m, memory: 32Mi}
+              limits: {cpu: 200m, memory: 128Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: registration
+                mountPath: /registration
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        containers:
+          - name: runner
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            command: ["sh", "/scripts/run.sh"]
+            env:
+              - name: RUNNER_LABEL
+                value: deploy
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 100m, memory: 128Mi}
+              limits: {cpu: "1", memory: 512Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        volumes:
+          - name: scripts
+            configMap:
+              name: forgejo-runner-scripts
+          - name: registration
+            secret:
+              secretName: forgejo-registration
+          - name: runner
+            emptyDir: {}
+  triggers:
+    - type: forgejo-runner
+      metadata:
+        # Required by the scaler, but not used
+        name: runner-deploy
+        address: https://forgejo.pcloud.rjst.de
+        org: rjst
+        global: "false"
+        labels: deploy
       authenticationRef:
         name: forgejo
