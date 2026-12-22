@@ -105,6 +105,7 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Node address | fixed `k3s_node_ip` (`10.254.0.1`) on the dummy interface `dummy0`, created by the unit `k3s-node-address.service` before every start of k3s. It is the `node-ip`, so a new **public** IP does not touch the cluster. The role refuses to change an existing `node-ip` (see [below](#change-the-node-address)) |
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |
 | Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots`, **not backed up** |
+| Leader election | `kube-scheduler`, `kube-controller-manager` and the cloud controller manager get 60 s lease, 45 s renew deadline, 5 s retry (default 15/10/2), see [below](#k3s-restarts-by-itself) |
 | UFW | `k8sdev01` allows pod CIDR `10.42.0.0/16` and service CIDR `10.43.0.0/16`; rest closed |
 | Istio | installed by hand, see [kubernetes.md](kubernetes.md#istio-installation) |
 | Disabled | `traefik` (Istio is the ingress) and `servicelb`: a Service of type `LoadBalancer` stays `<pending>` instead of being published on the public IP past UFW. Several server nodes need the same `disable` list |
@@ -112,6 +113,20 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 - Change a flag: edit `k3s_config`, `--tags k3s` (k3s restarts once, pods keep running)
 - Upgrade: change `k3s_version`, dry run (`--tags k3s --check --diff`), then apply. Renovate only raises the version
 - Retiring the Harbor mirrors: the `k3s` role removes `/etc/rancher/k3s/registries.yaml` when it contains exactly the former Ansible mirror configuration for Docker Hub and GHCR. The removal triggers a k3s restart. For a customized file, remove the old Harbor mirror entries manually, keep any registry credentials, and restart k3s
+
+### k3s restarts by itself
+
+The disk of the vServer stands still for several seconds at times (up to 7 s measured in December 2026, the hoster cannot improve it) and etcd with it. A component that cannot renew its lease in time gives up, and because all of them run in one process, the whole k3s ends with `leaderelection lost` and systemd starts it again. The longer timeouts in `k3s_config` bridge such a stall.
+
+- Tested in a local container with k3s `v1.37.3+k3s1` by freezing only the etcd file system: with the defaults k3s ended during a stall of 13 s, with the longer timeouts it kept running through 30 s
+- The stall itself remains: the API answers slowly or not at all during that time, running pods are not affected
+- Price: after a hard crash of k3s it can take up to 60 s until the old lease expires and new pods are scheduled again
+- Check on `k8sdev01`:
+
+```bash
+kubectl get lease -n kube-system    # HOLDER of the three components
+journalctl -u k3s --since "7 days ago" | grep -E "leaderelection lost|slow fdatasync"
+```
 
 ### Change the node address
 

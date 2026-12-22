@@ -130,12 +130,24 @@ host_config:
         # A Service of type LoadBalancer would be published on the node's public IP, past UFW. Nothing uses it:
         # the public Istio gateway binds 80/443 by hostPort, the internal one is a ClusterIP (docs/kubernetes.md)
         - servicelb
+      # The disk of the vServer stands still for up to 7 s at times and etcd with it. With the default (renew within 10 s)
+      # these components then give up their lease and end the whole k3s process, see docs/ansible.md
       kube-controller-manager-arg:
         - bind-address=0.0.0.0
+        - leader-elect-lease-duration=60s
+        - leader-elect-renew-deadline=45s
+        - leader-elect-retry-period=5s
       kube-proxy-arg:
         - metrics-bind-address=0.0.0.0
       kube-scheduler-arg:
         - bind-address=0.0.0.0
+        - leader-elect-lease-duration=60s
+        - leader-elect-renew-deadline=45s
+        - leader-elect-retry-period=5s
+      kube-cloud-controller-manager-arg:
+        - leader-elect-lease-duration=60s
+        - leader-elect-renew-deadline=45s
+        - leader-elect-retry-period=5s
       etcd-expose-metrics: true
 
 # ── Resolution helpers ───────────────────────────────────────────────────────
