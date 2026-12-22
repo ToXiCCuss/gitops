@@ -490,6 +490,112 @@ spec:
 
 ---
 
+# Builds the images of the repositories with a Dockerfile with rootless BuildKit, no Docker and no privileged pod
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: runner-buildkit
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  # Not shorter: while the registration fails, every poll starts another failing pod
+  pollingInterval: 15
+  maxReplicaCount: 3
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  # The default deletes the running jobs whenever this ScaledJob changes
+  rollout:
+    strategy: gradual
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: 3600
+    ttlSecondsAfterFinished: 3600
+    template:
+      metadata:
+        labels:
+          app: forgejo-runner
+          runner: buildkit
+      spec:
+        restartPolicy: Never
+        serviceAccountName: pipeline
+        initContainers:
+          # The only container with the registration token. Not the image of the job: it has no jq
+          - name: register
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            command: ["sh", "/scripts/register.sh"]
+            env:
+              - name: POD_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 10m, memory: 32Mi}
+              limits: {cpu: 200m, memory: 128Mi}
+            securityContext:
+              allowPrivilegeEscalation: false
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: registration
+                mountPath: /registration
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        containers:
+          # Rootless BuildKit creates its own user namespace, which the default profiles forbid
+          - name: runner
+            image: forgejo.pcloud.rjst.de/rjst/ci-buildkit:1.0.0
+            command: ["sh", "/scripts/run.sh"]
+            env:
+              - name: RUNNER_LABEL
+                value: buildkit
+            envFrom:
+              - configMapRef:
+                  name: forgejo-runner
+            resources:
+              requests: {cpu: 250m, memory: 512Mi}
+              limits: {cpu: "2", memory: 2Gi}
+            securityContext:
+              runAsUser: 1000
+              runAsGroup: 1000
+              seccompProfile:
+                type: Unconfined
+              appArmorProfile:
+                type: Unconfined
+            volumeMounts:
+              - name: scripts
+                mountPath: /scripts
+                readOnly: true
+              - name: runner
+                mountPath: /runner
+        volumes:
+          - name: scripts
+            configMap:
+              name: forgejo-runner-scripts
+          - name: registration
+            secret:
+              secretName: forgejo-registration
+          - name: runner
+            emptyDir: {}
+  triggers:
+    - type: forgejo-runner
+      metadata:
+        # Required by the scaler, but not used
+        name: runner-buildkit
+        address: https://forgejo.pcloud.rjst.de
+        org: rjst
+        global: "false"
+        labels: buildkit
+      authenticationRef:
+        name: forgejo
+
+---
+
 # The only jobs with the rights of helm-deployer (helm-deployer.yaml, kubernetes/spring/kubectl/helm-deployer.yaml).
 # Every repository of RJST can request this label, like every Jenkinsfile can request the ServiceAccount
 apiVersion: keda.sh/v1alpha1

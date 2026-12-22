@@ -41,7 +41,7 @@ kubectl -n jenkins rollout restart statefulset jenkins
 
 ### Actions
 
-Replaces Jenkins step by step, see [forgejo-actions.md](concepts/forgejo-actions.md). KEDA (`cicd/helm/keda.yaml`) starts one pod per waiting job in the namespace `forgejo-runner` (`cicd/kubectl/forgejo-runner.yaml`), Forgejo deletes the runner after the job. `runs-on` picks the image and the rights: `maven`, `buildpacks` and `helm` run as `pipeline`, only `deploy` runs as `helm-deployer`; at most 3 pods per label run at once, further jobs wait. A job logs in to Vault with role `ci` and reads the same secrets as Jenkins.
+Replaces Jenkins step by step, see [forgejo-actions.md](concepts/forgejo-actions.md). KEDA (`cicd/helm/keda.yaml`) starts one pod per waiting job in the namespace `forgejo-runner` (`cicd/kubectl/forgejo-runner.yaml`), Forgejo deletes the runner after the job. `runs-on` picks the image and the rights: `maven`, `buildpacks`, `buildkit` and `helm` run as `pipeline`, only `deploy` runs as `helm-deployer`; at most 3 pods per label run at once, further jobs wait. A job logs in to Vault with role `ci` and reads the same secrets as Jenkins.
 
 **Before the merge**, by hand:
 
@@ -51,7 +51,7 @@ Replaces Jenkins step by step, see [forgejo-actions.md](concepts/forgejo-actions
    read -rsp 'Forgejo registration token: ' token; echo; kv_set -mount=argocd forgejo runner.registration_token="$token"
    ```
 
-2. Runner images `rjst/ci-maven:1.0.0`, `rjst/ci-helm:1.0.0` (also for `deploy`) and `rjst/ci-buildpacks:1.0.0` in the Forgejo registry, built from `images/` of the new `cicd-library`. Missing images only fail the jobs (`ImagePullBackOff`)
+2. Runner images `rjst/ci-maven:1.0.0`, `rjst/ci-helm:1.0.0` (also for `deploy`), `rjst/ci-buildpacks:1.0.0` and `rjst/ci-buildkit:1.0.0` in the Forgejo registry, built from `images/` of the new `cicd-library`. Missing images only fail the jobs (`ImagePullBackOff`)
 
 - Check after the sync: `kubectl -n forgejo-runner get scaledjob` shows `READY True`. `False`: token or address wrong, see `kubectl -n keda logs deploy/keda-operator`
 - The Application `cicd-kubectl` stays `Progressing` until the first `maven` job has bound the volume `maven-repo`
