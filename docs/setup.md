@@ -19,7 +19,7 @@ Deployment-Wege:
 | Docker (`docker/`) | `gitops-deploy.timer` 08/11/14/17/20:00 (NetBird-Projekt von Hand) | `git revert` |
 | Hosts (`ansible/`) | von Hand: `--check --diff`, dann Apply | `git revert` + erneut ausführen |
 | Datenbank-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30 (`mariadb-apply.timer` nur, wo MariaDB deployed ist: aktuell nirgends) (ohne `--prune`, inkl. `removed:`) | `git revert` |
-| Eigene Spring-Apps, Developer Portal | Jenkins, `helm upgrade` (nicht aus diesem Repo) | Jenkins |
+| Eigene Spring-Apps, Developer Portal | Forgejo Actions, `helm upgrade` (nicht aus diesem Repo) | Forgejo Actions |
 | Versionen | Renovate-PRs, einige Docker-Digests automerge | `git revert` |
 
 ## Kubernetes (`k8sdev01`)
@@ -67,7 +67,7 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | 8444 | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` |
 | 8445 | `grafana.pcloud.rjst.de` | Grafana |
 | 8447 | `jenkins.pcloud.rjst.de` | `jenkins.jenkins:8080` |
-| 8448 | `developer-portal.pcloud.rjst.de` | `developer-portal:7007` (Release von Jenkins) |
+| 8448 | `developer-portal.pcloud.rjst.de` | `developer-portal:7007` (Release von Forgejo Actions) |
 | 8452 | `prometheus.pcloud.rjst.de` | Prometheus |
 | 8453 | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` |
 
@@ -82,8 +82,8 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 - **Istio:** Security (mTLS/AuthZ), Telemetry (Tracing nach Tempo)
 - **Vault-Konfiguration als Code:** `kube-vault-config.yaml`, OIDC-Login über Keycloak (`kube-vault-config-oidc.yaml`)
 - **Valkey:** `valkey.valkey.svc.cluster.local:6379`, ohne Volume (reiner Cache), `maxmemory 192mb`, noch ohne NetworkPolicy/TLS
-- **Spring-Namespaces:** `dev` und `prod` mit ServiceAccount `spring`; Jenkins-Deployer `helm-deployer` mit namespaced Rollen (`spring/kubectl/helm-deployer.yaml`, `cicd/kubectl/helm-deployer.yaml` für `developer-portal`)
-- **Jenkins:** JCasC, GitHub-App-Credential (`github-app`), Shared Library `cicd-library`
+- **Spring-Namespaces:** `dev` und `prod` mit ServiceAccount `spring`; Pipeline-Deployer `helm-deployer` mit namespaced Rollen (`spring/kubectl/helm-deployer.yaml`, `cicd/kubectl/helm-deployer.yaml` für `developer-portal`)
+- **Jenkins** (baut nichts mehr, wird entfernt): JCasC, GitHub-App-Credential (`github-app`), Shared Library `cicd-library`
 - **Forgejo:** Package-Registry, Git über HTTPS und SSH, Actions mit einem Pod pro Job (KEDA, Namespace `forgejo-runner`), Login nur via Keycloak
 
 ### Monitoring

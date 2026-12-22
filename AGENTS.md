@@ -4,8 +4,8 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 
 ## Scope
 - This repo is only for **external (third-party) apps**, deployed via Argo CD (Kubernetes: Vault, Forgejo, Jenkins, Prometheus, cert-manager, NetBird, Argo itself), Ansible (hosts) or Docker Compose (Docker host).
-- **Own Spring applications** are never deployed from here: Jenkins deploys them with Helm (repos `cicd-library`, `kubernetes-values`, `spring-boot-chart`). Only the deployer's permissions live here (`kubernetes/spring/kubectl/helm-deployer.yaml`).
-- The **Developer Portal** (Backstage) is our own build and is deployed by Jenkins the same way. Only its frame lives here: Gateway/VirtualService/NetBird (`kubernetes/management/kubectl/developer-portal.yaml`), Secret, namespace, Keycloak client and the Role of the deployer in the namespace `developer-portal`.
+- **Own Spring applications** are never deployed from here: Forgejo Actions deploys them with Helm (Forgejo organization `RJST`, repos `cicd-library`, `kubernetes-values`, `spring-boot-chart`). Only the deployer's permissions live here (`kubernetes/spring/kubectl/helm-deployer.yaml`).
+- The **Developer Portal** (Backstage) is our own build and is deployed by Forgejo Actions the same way. Only its frame lives here: Gateway/VirtualService/NetBird (`kubernetes/management/kubectl/developer-portal.yaml`), Secret, namespace, Keycloak client and the Role of the deployer in the namespace `developer-portal`.
 - Layout: `kubernetes/` (Argo CD), `ansible/` (hosts, roles), `docker/` (Compose projects), `databases/` (declared PostgreSQL access of docker01), `scripts/`, `docs/` (documentation per topic, entry point `README.md`), `istio/` (input for a manual `istioctl install`, not synced by Argo CD).
 
 ## Core principle
@@ -26,7 +26,7 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 - New Applications: `project: default`, `CreateNamespace=true`, resource requests and limits like the existing charts, explicit namespace.
 - Deleting a file means deleting the resource (`prune`). For resources with data or dependencies (PVC, namespace, operators, CRDs, Vault) only after explicit confirmation.
 - Never vendor huge upstream files (such as CRDs) into Git; take them from a pinned chart. Prometheus CRDs: `monitoring/helm/prometheus-operator-crds.yaml`, bumped together with `prometheus.yaml`.
-- Rights for the Jenkins deployer (`helm-deployer`) stay namespaced and without RBAC or cluster-wide permissions. If the chart needs a new resource type, extend the role identically in `dev` and `prod` (there is no `qa` yet).
+- Rights for the deployer of the pipelines (`helm-deployer`) stay namespaced and without RBAC or cluster-wide permissions. If the chart needs a new resource type, extend the role identically in `dev` and `prod` (there is no `qa` yet).
 
 ## Secrets
 - No plaintext secrets in Git, not even base64. Runtime secrets live in Vault. Ansible holds no secrets (no ansible-vault): the NetBird join with its one-time setup key is a manual step.

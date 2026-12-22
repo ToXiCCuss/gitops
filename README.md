@@ -1,6 +1,6 @@
 # GitOps
 
-Infrastructure as code for two servers: a Docker host (`docker01`) and a k3s node (`k8sdev01`). Only **third-party apps**; own Spring apps are deployed by Jenkins (Helm), not from here.
+Infrastructure as code for two servers: a Docker host (`docker01`) and a k3s node (`k8sdev01`). Only **third-party apps**; own Spring apps are deployed by Forgejo Actions (Helm), not from here.
 
 > **A merge to `master` is a live deployment.** Prepare changes on a branch. Agent rules: [AGENTS.md](AGENTS.md).
 
@@ -70,7 +70,7 @@ flowchart LR
   master -->|"automated sync, prune, selfHeal"| argo["Argo CD: Kubernetes"]
   master -->|"every 3 h 08-20h: git pull + deploy.sh"| dock["docker01: Compose projects"]
   master -.->|"by hand: git pull + ansible-playbook"| hosts["Hosts: Ansible roles"]
-  jenkins["Jenkins (own Spring apps)"] -->|"helm upgrade"| spring["Namespaces dev and prod"]
+  actions["Forgejo Actions (own Spring apps)"] -->|"helm upgrade"| spring["Namespaces dev and prod"]
 ```
 
 | Target | Trigger | Rollback | Details |

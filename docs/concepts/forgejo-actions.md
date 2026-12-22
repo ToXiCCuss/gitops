@@ -1,8 +1,10 @@
 # Concept: Forgejo Actions instead of Jenkins
 
-Status: decided (2026-12-22), step 1 of the [migration](#migration) is live, together with the runners `buildpacks` and `deploy`; the small Spring app `RJST/forgejo-example` is built, released and deployed to `dev` with them. Step 2 is prepared. Everything still marked **verify** must be proven in the pilot before it is relied on.
+Status: decided and live (2026-12-22). Steps 1 to 6 of the [migration](#migration) are done, all repositories in use are built by Forgejo Actions. Open: the first deploy to `prod` through Forgejo and step 7, removing Jenkins. What is still marked **verify** has not been proven yet.
 
 ## Context
+
+State before the migration:
 
 - Jenkins (`kubernetes/cicd/helm/jenkins.yaml`) builds and deploys the own applications. The logic is the Groovy library `cicd-library`: about 3,700 lines, of which roughly 85 shell calls do the work and the rest is the engine around them.
 - Each build runs in its own pod with one container per tool. Vault login, `helm upgrade` and Testcontainers all use the ServiceAccount token of that pod.
@@ -174,15 +176,15 @@ A restart of the node fails the running jobs (seen in the test), they are starte
 
 ## Migration
 
-Jenkins and Forgejo run side by side. A repository is built by exactly one of them: its Jenkinsfile is removed in the same commit that adds the workflows.
+Steps 1 to 6 were done on 2026-12-22. Until step 7 Jenkins and Forgejo run side by side. A repository is built by exactly one of them: its Jenkinsfile is removed in the same commit that adds the workflows.
 
 1. **Base:** Actions on, KEDA, namespace, permissions, runner `maven` and `helm`; the steps by hand are in [apps.md](../apps.md#actions). Done when a test workflow runs in a fresh pod and logs in to Vault
 2. **Pilot 1, `spring-boot-chart`:** no image and no deploy, proves runner, library and registry
-3. **Pilot 2, `edgerunner-service`:** runner `buildpacks` and `deploy`, then the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods
-4. **Remaining `sbPipeline` applications,** one at a time
-5. **`catalog-systems`, then `developer-portal`,** prepared and tested against a local Forgejo on 2026-12-22 (all templates except the pull requests in `gitops`). Before its first build: Forgejo user and token ([apps.md](../apps.md#developer-portal)). Renovate later
+3. **Pilot 2, `edgerunner-service`:** runner `buildpacks` and `deploy`, then the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods. It does; the release and the deploy to `dev` were proven with `rt-games-frontend` 1.0.2 instead, a deploy to `prod` is still open
+4. **Remaining `sbPipeline` applications,** one at a time: `er-launcher-service`, `rt-games-frontend`, `rt-games-admin-frontend`
+5. **`catalog-systems`, then `developer-portal`,** all templates tested except the pull requests in `gitops`. Needed a Forgejo user and token ([apps.md](../apps.md#developer-portal)). Renovate later
 6. **`rt-games-launcher`,** independent of the others: no secrets and no deploy. `master` builds the Windows exe, which is an artifact of the run for 30 days
-7. **Remove Jenkins** after two weeks without a build there (next section)
+7. **Remove Jenkins** after two weeks without a build there (next section). The last build was on 2026-12-22, so on 2027-01-05 at the earliest
 
 ### Removing Jenkins
 

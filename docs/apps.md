@@ -11,6 +11,8 @@ Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak l
 
 ## Jenkins
 
+Builds nothing any more since 2026-12-22, all repositories moved to [Forgejo Actions](#actions). It stays until it is [removed](concepts/forgejo-actions.md#removing-jenkins).
+
 `cicd/helm/jenkins.yaml` configures Jenkins as code; a new pod or fresh volume needs no UI setup except one job.
 
 | Part | Detail |
@@ -41,7 +43,7 @@ kubectl -n jenkins rollout restart statefulset jenkins
 
 ### Actions
 
-Replaces Jenkins step by step, see [forgejo-actions.md](concepts/forgejo-actions.md). KEDA (`cicd/helm/keda.yaml`) starts one pod per waiting job in the namespace `forgejo-runner` (`cicd/kubectl/forgejo-runner.yaml`), Forgejo deletes the runner after the job. `runs-on` picks the image and the rights: `maven`, `buildpacks`, `buildkit` and `helm` run as `pipeline`, only `deploy` runs as `helm-deployer`, `tauri` gets no token at all; at most 3 pods (1 for `tauri`) per label run at once, further jobs wait. A job logs in to Vault with role `ci` and reads the same secrets as Jenkins.
+Builds and deploys all own applications in place of Jenkins, see [forgejo-actions.md](concepts/forgejo-actions.md). KEDA (`cicd/helm/keda.yaml`) starts one pod per waiting job in the namespace `forgejo-runner` (`cicd/kubectl/forgejo-runner.yaml`), Forgejo deletes the runner after the job. `runs-on` picks the image and the rights: `maven`, `buildpacks`, `buildkit` and `helm` run as `pipeline`, only `deploy` runs as `helm-deployer`, `tauri` gets no token at all; at most 3 pods (1 for `tauri`) per label run at once, further jobs wait. A job logs in to Vault with role `ci` and reads the same secrets as Jenkins.
 
 **Before the merge**, by hand:
 
@@ -67,12 +69,12 @@ From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the reposi
 3. Push all branches and tags, the default branch first, and check it in **Settings**. The commit that adds `.forgejo/workflows/` also removes the `Jenkinsfile`
 4. Compare: `git ls-remote` shows the same branches and tags in both places, except for the new commit
 5. Every checkout: `git remote set-url origin ssh://git@forgejo.pcloud.rjst.de/RJST/<repo>.git`
-6. Do not start the old job in Jenkins any more: the `Jenkinsfile` is still on GitHub, a build would overwrite the package with the old state
+6. Disable the old job in Jenkins: the `Jenkinsfile` is still on GitHub, a build would overwrite the package with the old state
 
-- `kubernetes-values`: until the last app has left Jenkins, push every change to GitHub as well, Jenkins reads it there
+- All repositories in use have moved (2026-12-22), except `gitops` and `gitops-prod`, which stay on GitHub. `kubernetes-values` is only pushed to Forgejo
 - **Bot `cicd`:** one user for all automation, one token per purpose with only the scopes it needs. `FORGEJO_USERNAME` in Vault `jenkins/jenkins` has the same name
 - `kubernetes-values` is private: `cicd` needs read access to it and its token the scope `read:repository`, otherwise `deploy` jobs cannot check it out
-- Way back: push the commits made since the move to GitHub, restore the `Jenkinsfile` and set the checkouts back
+- Way back: push the commits made since the move (and those of `kubernetes-values`) to GitHub, restore the `Jenkinsfile` and set the checkouts back
 
 ### Package cleanup
 
@@ -124,7 +126,7 @@ kubectl -n forgejo create job forgejo-restore-$(date +%s) --from=cronjob/forgejo
 
 ## Developer Portal
 
-Backstage as our own build (repository `developer-portal` in RJST-DEVELOP), deployed by Jenkins like the Spring apps: build image, push to Forgejo, `helm upgrade --install developer-portal` of chart `ghcr.io/backstage/charts/backstage` into namespace `developer-portal`. Replaces the Portal step by step (both run side by side). This repo holds only the frame:
+Backstage as our own build (repository `developer-portal` of `RJST` in Forgejo), deployed by Forgejo Actions like the Spring apps, on every push to `master`: build image, push to Forgejo, `helm upgrade --install developer-portal` of chart `ghcr.io/backstage/charts/backstage` into namespace `developer-portal`. Replaces the Portal step by step (both run side by side). This repo holds only the frame:
 
 | File | Content |
 |---|---|
@@ -143,4 +145,5 @@ Before the first deploy:
 
 - **Keycloak:** client `developer-portal` with roles `admin` and `user`; a user without one is refused: assign in the UI (**Users > Role mapping**) before the first login. Secret `DEVELOPER_PORTAL_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/developer-portal`) before the merge
 - **NetBird:** nothing by hand (nameserver group)
-- **Order:** Gateway and VirtualService exist after the merge; the app answers once Jenkins deployed the release.
+- **Order:** Gateway and VirtualService exist after the merge; the app answers once the pipeline deployed the release
+- **Rollback:** every build of `master` overwrites the image tag `1.0.0-SNAPSHOT`, so `helm rollback` starts the new image again. Revert the commit in `developer-portal` instead. The last image built by Jenkins is kept as `1.0.0-SNAPSHOT-24390a0`

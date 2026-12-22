@@ -32,7 +32,7 @@ flowchart TD
 | `monitoring` | Prometheus/Grafana, Alloy, Loki, Tempo, alert rules, dashboards |
 | `cicd` | Jenkins, Forgejo (+ backup), KEDA and the runners of Forgejo Actions (`forgejo-runner`), `helm-deployer` role, namespace `testcontainers` (kubedock) |
 | `management` | frame of the Developer Portal |
-| `spring` | namespaces `dev`, `prod`, `helm-deployer` role (Spring apps themselves are deployed by Jenkins) |
+| `spring` | namespaces `dev`, `prod`, `helm-deployer` role (Spring apps themselves are deployed by Forgejo Actions) |
 
 Rules:
 
