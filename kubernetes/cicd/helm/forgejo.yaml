@@ -72,6 +72,8 @@ spec:
                 # New repositories start private, so opening anonymous read does not expose them by accident
                 repository:
                   DEFAULT_PRIVATE: private
+                  # A push to a missing repository of RJST creates it (private), for owners who may create repositories anyway
+                  ENABLE_PUSH_CREATE_ORG: true
                 openid:
                   ENABLE_OPENID_SIGNIN: false
                   ENABLE_OPENID_SIGNUP: false

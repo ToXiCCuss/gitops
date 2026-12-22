@@ -63,8 +63,8 @@ Replaces Jenkins step by step, see [forgejo-actions.md](concepts/forgejo-actions
 From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the repository on GitHub keeps the state of the move.
 
 1. Merge or close the open pull requests on GitHub, they do not move
-2. Forgejo: new **empty** private repository with the same name in `RJST` (no README, default branch `master`)
-3. Push all branches and tags. The commit that adds `.forgejo/workflows/` also removes the `Jenkinsfile`
+2. Nothing to create: the first push creates the private repository in `RJST` (`ENABLE_PUSH_CREATE_ORG`). Check the name in the address, a typo creates a wrong repository
+3. Push all branches and tags, the default branch first, and check it in **Settings**. The commit that adds `.forgejo/workflows/` also removes the `Jenkinsfile`
 4. Compare: `git ls-remote` shows the same branches and tags in both places, except for the new commit
 5. Every checkout: `git remote set-url origin ssh://git@forgejo.pcloud.rjst.de/RJST/<repo>.git`
 6. Do not start the old job in Jenkins any more: the `Jenkinsfile` is still on GitHub, a build would overwrite the package with the old state

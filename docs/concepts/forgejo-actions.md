@@ -52,7 +52,7 @@ Status: decided (2026-12-22), step 1 of the [migration](#migration) is live, tog
 - `actions.ENABLED: true`, logs are kept for 60 days and artifacts for 3: both land on the 10 Gi volume and in the nightly backup
 - Raise the memory limit (512Mi) and the volume after measuring; Git repositories, logs and artifacts are new load
 - Organization `RJST` (exists, holds the packages): `cicd-library` is **public**, all other repositories private. Forgejo only allows reusable workflows from another repository if that one is public. Public means readable without login for everybody in the VPN, so it must hold no secrets
-- Bot user `ci` with an access token (repository, package) in Vault, for pushes, releases and `kubernetes-values`. The automatic job token cannot read other repositories. The documentation does not say whether its pushes start workflows, the token of the bot avoids the question
+- Bot user `jenkins-bot` with an access token in Vault, scopes `package` (read and write) and `repository` (read): for the registry and for `kubernetes-values`, which the automatic job token cannot read. Releases push with the job token: its pushes start no workflow, the build of `master` is started by an API call
 - The nightly backup (02:00 UTC) stops Forgejo for 1-2 minutes. **verify** that a running job survives it
 
 ### Runner
@@ -127,7 +127,7 @@ An application has up to four files in `.forgejo/workflows/`, each a few lines t
 Behavior to keep or decide:
 
 - **No cancelling:** by default a push cancels the running build of the branch, in the test this left a Helm release in `pending-install`. Every application workflow sets `concurrency` with `cancel-in-progress: false`
-- **Tests:** `SKIP_TESTS` and `SKIP_INTEGRATION_TESTS` default to `true` on all branches except `renovate/*`. The port keeps that; turning them on is a separate decision
+- **Tests:** in Jenkins `SKIP_TESTS` and `SKIP_INTEGRATION_TESTS` defaulted to `true`. The workflow `sb-pipeline` keeps that default, `edgerunner-service` turns both on for every push. With JaCoCo in the pom the coverage of all tests is checked, as in Jenkins
 - **Double build after a release:** the push to `master` starts a build and `MavenReleaseBuildStep` requests a second one. In Forgejo both would run, so the merge commit carries `[skip ci]` and only the API call builds, with the choice of a deploy to `prod`
 - **Atomic release:** branches and tag go out in one `git push --atomic`. A failed release changes nothing; the Groovy version ignores some errors (`|| true`) and can stop halfway
 - **Release candidate:** the commit back to the snapshot is part of the same push, the build then runs from the tag. A failed build no longer leaves the branch on the candidate version
