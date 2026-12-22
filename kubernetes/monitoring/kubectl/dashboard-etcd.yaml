@@ -496,6 +496,111 @@ data:
           }
         },
         {
+          "id": 17,
+          "type": "timeseries",
+          "title": "Disk stalls",
+          "description": "Writes to the WAL that took longer than about 1 s and 4 s; the p99 above hides them. Long ones can end k3s (docs/ansible.md)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 12,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "round(sum(increase(etcd_disk_wal_fsync_duration_seconds_count{job=\"kube-etcd\"}[$__interval])) - sum(increase(etcd_disk_wal_fsync_duration_seconds_bucket{job=\"kube-etcd\", le=\"1.024\"}[$__interval])))",
+              "legendFormat": "longer than 1 s",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "round(sum(increase(etcd_disk_wal_fsync_duration_seconds_count{job=\"kube-etcd\"}[$__interval])) - sum(increase(etcd_disk_wal_fsync_duration_seconds_bucket{job=\"kube-etcd\", le=\"4.096\"}[$__interval])))",
+              "legendFormat": "longer than 4 s",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "lineWidth": 1,
+                "fillOpacity": 60
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "interval": "5m"
+        },
+        {
+          "id": 18,
+          "type": "timeseries",
+          "title": "k3s uptime",
+          "description": "Time since the start of the k3s process; a drop to zero is a restart, planned or not",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 12,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "time() - process_start_time_seconds{job=\"apiserver\"}",
+              "legendFormat": "{{instance}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "custom": {
+                "lineWidth": 1,
+                "fillOpacity": 10
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
           "id": 9,
           "type": "timeseries",
           "title": "Database size",
@@ -506,7 +611,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 12,
+            "y": 20,
             "w": 12,
             "h": 8
           },
@@ -561,7 +666,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 12,
+            "y": 20,
             "w": 12,
             "h": 8
           },
@@ -607,7 +712,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 20,
+            "y": 28,
             "w": 12,
             "h": 8
           },
@@ -671,7 +776,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 20,
+            "y": 28,
             "w": 12,
             "h": 8
           },
@@ -717,7 +822,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 28,
+            "y": 36,
             "w": 12,
             "h": 8
           },
@@ -763,7 +868,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 28,
+            "y": 36,
             "w": 12,
             "h": 8
           },
@@ -818,7 +923,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 36,
+            "y": 44,
             "w": 12,
             "h": 8
           },
@@ -864,7 +969,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 36,
+            "y": 44,
             "w": 12,
             "h": 8
           },

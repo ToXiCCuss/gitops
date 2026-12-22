@@ -451,3 +451,37 @@ spec:
             severity: warning
           annotations:
             summary: "Docker container {{ $labels.name }} was OOM-killed"
+
+---
+
+# k3s runs etcd and the whole control plane in one process on a disk that stands still for seconds at times
+# (docs/ansible.md, k3s restarts by itself). Both alerts are events: they resolve on their own after 15 minutes.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: k3s
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  groups:
+    - name: k3s
+      rules:
+        # A planned restart or a reboot fires as well, the metric does not know the reason
+        - alert: K3sRestarted
+          expr: time() - process_start_time_seconds{job="apiserver"} < 15 * 60
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "k3s on {{ $labels.instance }} was started {{ $value | humanizeDuration }} ago, unplanned if nobody restarted it"
+        # Compared with 0.5 instead of 0: increase() extrapolates, rounding must not fire the alert
+        - alert: EtcdDiskStalled
+          expr: >-
+            sum by (instance) (increase(etcd_disk_wal_fsync_duration_seconds_count{job="kube-etcd"}[15m]))
+            - sum by (instance) (increase(etcd_disk_wal_fsync_duration_seconds_bucket{job="kube-etcd", le="4.096"}[15m])) > 0.5
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The disk of etcd on {{ $labels.instance }} stood still for more than 4 seconds"
