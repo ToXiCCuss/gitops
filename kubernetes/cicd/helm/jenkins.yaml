@@ -13,7 +13,7 @@ spec:
   source:
     repoURL: https://charts.jenkins.io/
     chart: jenkins
-    targetRevision: 5.15.18
+    targetRevision: 5.15.21
     plugin:
       env:
         - name: HELM_VALUES
