@@ -3,7 +3,7 @@
 # which is created once by hand (docs/vault.md: Vault Config Operator).
 #
 # Removing a resource from this file removes it in Vault. argocd is the login of the AVP plugin of Argo CD: without it no Secret
-# renders any more (a missing Secret does not fail the sync). jenkins is the login of every pipeline. The AppRoles docker01 and
+# renders any more (a missing Secret does not fail the sync). jenkins and ci are the logins of the pipelines. The AppRoles docker01 and
 # dbadmin are the logins of the Docker host (deploy.sh) and of the database scripts; a role that is removed and created again
 # invalidates the secret_ids of the hosts.
 #
@@ -103,6 +103,33 @@ spec:
     - helm-deployer
   audience: https://kubernetes.default.svc.cluster.local
   tokenTTL: 86400
+
+---
+
+# Login of the jobs of Forgejo Actions (kubernetes/cicd/kubectl/forgejo-runner.yaml), the same secrets as the Jenkins pipelines
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: KubernetesAuthEngineRole
+metadata:
+  name: ci
+  namespace: vault
+spec:
+  authentication:
+    path: kubernetes
+    role: vault-config
+    serviceAccount:
+      name: vault-config
+  path: kubernetes
+  policies:
+    - jenkins
+  targetNamespaces:
+    targetNamespaces:
+      - forgejo-runner
+  targetServiceAccounts:
+    - pipeline
+    - helm-deployer
+  audience: https://kubernetes.default.svc.cluster.local
+  # A job lives at most one hour
+  tokenTTL: 3600
 
 ---
 

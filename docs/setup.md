@@ -45,6 +45,7 @@ Deployment-Wege:
 | infra | vault-unsealer | `vault-unsealer` | 0.5.0 | `vault` |
 | cicd | jenkins | `jenkins/jenkins` | 5.14.8 | `jenkins` |
 | cicd | forgejo | `forgejo-helm/forgejo` (OCI) | 17.3.3 | `forgejo` |
+| cicd | keda | `kedacore/keda` | 2.21.2 | `keda` |
 | monitoring | prometheus | `kube-prometheus-stack` | 94.4.0 | `prometheus` |
 | monitoring | prometheus-operator-crds | `prometheus-operator-crds` | 33.0.2 | `prometheus` |
 | monitoring | loki | `grafana-community/loki` | 21.6.5 | `loki` |
@@ -83,7 +84,7 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 - **Valkey:** `valkey.valkey.svc.cluster.local:6379`, ohne Volume (reiner Cache), `maxmemory 192mb`, noch ohne NetworkPolicy/TLS
 - **Spring-Namespaces:** `dev` und `prod` mit ServiceAccount `spring`; Jenkins-Deployer `helm-deployer` mit namespaced Rollen (`spring/kubectl/helm-deployer.yaml`, `cicd/kubectl/helm-deployer.yaml` für `developer-portal`)
 - **Jenkins:** JCasC, GitHub-App-Credential (`github-app`), Shared Library `cicd-library`
-- **Forgejo:** nur Package-Registry (Maven), SSH und Actions aus, Login nur via Keycloak
+- **Forgejo:** Package-Registry, Git über HTTPS und SSH, Actions mit einem Pod pro Job (KEDA, Namespace `forgejo-runner`), Login nur via Keycloak
 
 ### Monitoring
 
@@ -95,7 +96,7 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 
 ### Secrets in Kubernetes
 
-`kubernetes/secrets/` enthält nur Manifeste mit AVP-Platzhaltern (Werte in Vault): `argocd-oidc`, `cert-manager`/`hetzner-secret`, `developer-portal`, `forgejo`, `forgejo-backup`, `jenkins`, `jenkins-github-app`, `jenkins-oidc`, `netbird`/`netbird-mgmt-api-key`, `valkey`/`valkey-users`, `vault-backup`, `vault-oidc` sowie `namespaces.yaml`.
+`kubernetes/secrets/` enthält nur Manifeste mit AVP-Platzhaltern (Werte in Vault): `argocd-oidc`, `cert-manager`/`hetzner-secret`, `developer-portal`, `forgejo`, `forgejo-backup`, `forgejo-registration`, `jenkins`, `jenkins-github-app`, `jenkins-oidc`, `netbird`/`netbird-mgmt-api-key`, `valkey`/`valkey-users`, `vault-backup`, `vault-oidc` sowie `namespaces.yaml`.
 
 ## Docker (`docker01`)
 

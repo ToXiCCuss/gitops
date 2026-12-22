@@ -32,12 +32,31 @@ kubectl -n jenkins rollout restart statefulset jenkins
 
 ## Forgejo
 
-`cicd/helm/forgejo.yaml`: Forgejo (LTS, rootless) as package registry for own libraries (Maven), container images and Helm charts (org `RJST`). Git over HTTPS and SSH (`git@forgejo.pcloud.rjst.de:<owner>/<repo>.git`, built-in SSH server, internal gateway listener 8455, needs TCP 22 in the NetBird policy, see [netbird.md](netbird.md#internal-apps)); Actions are off. The chart recreates config, the local admin `localadmin` (emergency login, password from Vault) and auth source `keycloak` at every start. Keycloak login only, no registration. Public content (the packages of `RJST`) is readable anonymously, so Jenkins and the cluster pull without credentials; new repositories start private.
+`cicd/helm/forgejo.yaml`: Forgejo (LTS, rootless) as package registry for own libraries (Maven), container images and Helm charts (org `RJST`) and with [Actions](#actions) as the successor of Jenkins. Git over HTTPS and SSH (`git@forgejo.pcloud.rjst.de:<owner>/<repo>.git`, built-in SSH server, internal gateway listener 8455, needs TCP 22 in the NetBird policy, see [netbird.md](netbird.md#internal-apps)). The chart recreates config, the local admin `localadmin` (emergency login, password from Vault) and auth source `keycloak` at every start. Keycloak login only, no registration. Public content (the packages of `RJST`) is readable anonymously, so Jenkins and the cluster pull without credentials; new repositories start private.
 
 - **Before the first sync:** `forgejo` is declared in `databases/postgresql.yaml` (the timer `postgresql-apply` creates it), then `Generate-Secrets.ps1 -Mount argocd` creates `argocd/data/forgejo` (`admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`), last block copies DB user and password. **Never change `security.secret_key`** (encrypts auth-source secret, 2FA)
 - **Keycloak:** client `forgejo`, secret `FORGEJO_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/forgejo`). Client role `forgejo` `user` or `admin` (`admin` = site admin); a user without one is refused. First login creates the user (claim `nickname`)
 - **NetBird:** nothing by hand (nameserver group)
 - **Maven:** packages belong to a user or organization (e.g. `rjst`). URL `https://forgejo.pcloud.rjst.de/api/packages/<owner>/maven` for `<distributionManagement>` (releases and snapshots) and `<repositories>`. Login with the Forgejo username + access token with scope `package` (**Settings > Applications**) in a `<server>` of `settings.xml`, never the Keycloak password. Pods reach the URL through the CoreDNS rewrite to the internal gateway
+
+### Actions
+
+Replaces Jenkins step by step, see [forgejo-actions.md](concepts/forgejo-actions.md). KEDA (`cicd/helm/keda.yaml`) starts one pod per waiting job in the namespace `forgejo-runner` (`cicd/kubectl/forgejo-runner.yaml`), Forgejo deletes the runner after the job. `runs-on: maven` or `helm` picks the image; at most 3 pods per label run at once, further jobs wait. A job logs in to Vault with role `ci` and reads the same secrets as Jenkins.
+
+**Before the merge**, by hand:
+
+1. Access token for the registration: as an owner of `RJST` in Forgejo **Settings > Applications**, scope `write:organization`, nothing else. Without this value the Secret cannot render and the whole `secrets` app fails (`kv_set`: [vault.md](vault.md#secrets)):
+
+   ```bash
+   read -rsp 'Forgejo registration token: ' token; echo; kv_set -mount=argocd forgejo runner.registration_token="$token"
+   ```
+
+2. Runner images `rjst/ci-maven:1.0.0` and `rjst/ci-helm:1.0.0` in the Forgejo registry, built from `images/` of the new `cicd-library`. Missing images only fail the jobs (`ImagePullBackOff`)
+
+- Check after the sync: `kubectl -n forgejo-runner get scaledjob` shows `READY True`. `False`: token or address wrong, see `kubectl -n keda logs deploy/keda-operator`
+- The Application `cicd-kubectl` stays `Progressing` until the first `maven` job has bound the volume `maven-repo`
+- A new image gets a new tag here, the pods do not pull an existing tag again
+- Replace the token: write the new one to Vault, Hard Refresh of the Application `secrets`, delete the old one in Forgejo
 
 ### Package cleanup
 

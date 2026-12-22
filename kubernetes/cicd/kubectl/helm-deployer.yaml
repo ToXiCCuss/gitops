@@ -15,6 +15,15 @@ metadata:
 
 ---
 
+# The same for the jobs of Forgejo Actions that deploy (forgejo-runner.yaml), Vault role ci
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: helm-deployer
+  namespace: forgejo-runner
+
+---
+
 # --- platform namespaces, only used by the spring-boot chart ------------------------
 # istio-system: Certificate for public hosts (Let's Encrypt). Only used by apps without istio.public: true, which
 # have their own Gateway and Certificate; apps with the flag use the shared Gateway (kube-istio-public.yaml).
@@ -43,6 +52,9 @@ subjects:
   - kind: ServiceAccount
     name: helm-deployer
     namespace: jenkins
+  - kind: ServiceAccount
+    name: helm-deployer
+    namespace: forgejo-runner
 
 ---
 
@@ -80,6 +92,9 @@ subjects:
   - kind: ServiceAccount
     name: helm-deployer
     namespace: jenkins
+  - kind: ServiceAccount
+    name: helm-deployer
+    namespace: forgejo-runner
 
 
 ---
@@ -121,3 +136,6 @@ subjects:
   - kind: ServiceAccount
     name: helm-deployer
     namespace: jenkins
+  - kind: ServiceAccount
+    name: helm-deployer
+    namespace: forgejo-runner

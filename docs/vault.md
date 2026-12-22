@@ -8,6 +8,7 @@ flowchart LR
     vault[("Vault")]
     avp["Argo CD + AVP plugin"] -->|"k8s auth, role argocd, reads argocd/"| vault
     jenkins["Jenkins pipelines"] -->|"k8s auth, role jenkins, reads jenkins/"| vault
+    runner["Forgejo Actions jobs"] -->|"k8s auth, role ci, reads jenkins/"| vault
     vco["Vault Config Operator"] -->|"k8s auth, role vault-config"| vault
     unsealer["vault-unsealer"] -->|unseal| vault
   end
@@ -24,7 +25,7 @@ flowchart LR
 | Engine | Content | Reader |
 |---|---|---|
 | `argocd` | secrets of the Kubernetes apps (`argocd/data/<app>`) | Argo CD AVP plugin |
-| `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Jenkins, Spring apps |
+| `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Jenkins, Forgejo Actions, Spring apps |
 | `docker` | secrets of Docker projects (`docker/<project>`) and S3 keys (`docker/s3/<identity>`) | `deploy.sh` (AppRole `docker01`) |
 | `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the host (AppRole `dbadmin`) |
 
@@ -81,6 +82,7 @@ vault write auth/kubernetes/role/argocd bound_service_account_names=argocd-repo-
 ```
 
 - Jenkins reads `jenkins/data/jenkins` in every pipeline: `cicd-library` logs in via role `jenkins` with the pipeline pod's token. The role accepts ServiceAccounts `default` and `helm-deployer` (`cicd/kubectl/helm-deployer.yaml`; helm needs no kubeconfig)
+- The jobs of Forgejo Actions read the same path via role `ci` (ServiceAccounts `pipeline` and `helm-deployer` in `forgejo-runner`)
 - Spring apps do not read Vault at runtime yet (Vault Agent / Spring Cloud Vault is a later step, app by app)
 
 ## Secrets
@@ -188,7 +190,7 @@ kv_set -mount=argocd developer-portal database.username=developer_portal_owner "
 | `argocd/data/jenkins` | `password` (admin), `github_app_private_key` (PKCS#8 PEM of the GitHub App) |
 | `argocd/data/argocd` | `oidc.client_secret` (client `argocd`) |
 | `argocd/data/vault` | `oidc.client_secret` (client `vault`) |
-| `argocd/data/forgejo` | `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.*`, `backup.*` |
+| `argocd/data/forgejo` | `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.*`, `backup.*`, `runner.registration_token` (typed, see [apps.md](apps.md#actions)) |
 | `argocd/data/developer-portal` | `oidc.client_secret`, `backend.secret`, `database.*` |
 | `argocd/data/keycloak` | `database.username`, `database.password` (role `keycloak_owner`), `bootstrap_admin_password`, `config.username`, `config.password` (user of the realm master for the Job), `rustfs.client_secret`, `arcane.client_secret` |
 | `argocd/data/valkey` | `password` (user `default` of Valkey, the apps get the same value) |
@@ -199,7 +201,7 @@ The [vault-config-operator](https://github.com/redhat-cop/vault-config-operator)
 
 | In Git (operator) | By hand |
 |---|---|
-| policies + roles `argocd`, `jenkins`, `spring_dev`, `spring_prod`; AppRoles `docker01`, `dbadmin` with policies; policy `vault_snapshot`; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, `secret_id`s, tokens, every secret value |
+| policies + roles `argocd`, `jenkins`, `spring_dev`, `spring_prod`; role `ci`; AppRoles `docker01`, `dbadmin` with policies; policy `vault_snapshot`; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, `secret_id`s, tokens, every secret value |
 
 Every resource names ServiceAccount `vault/vault-config` and Vault role `vault-config`. Create the role once, **before the first sync**, with an admin token inside the Vault pod (`kubectl -n vault exec -it vault-0 -- sh`, then `vault login`). The policy is as powerful as an admin (the operator may create policies):
 
