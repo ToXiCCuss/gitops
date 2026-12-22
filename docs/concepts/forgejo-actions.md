@@ -1,6 +1,6 @@
 # Concept: Forgejo Actions instead of Jenkins
 
-Status: decided and live (2026-12-22). All repositories in use are built by Forgejo Actions, Jenkins is removed from Git (2026-12-23). Open: the first deploy to `prod` through Forgejo and the steps by hand in [Removing Jenkins](#removing-jenkins). What is still marked **verify** has not been proven yet.
+Status: decided and live (2026-12-22). All repositories in use are built by Forgejo Actions, Jenkins is removed (2026-12-23). What is still marked **verify** has not been proven yet.
 
 ## Context
 
@@ -12,7 +12,7 @@ State before the migration:
 
 ## Goal
 
-- Forgejo hosts the code of `RJST-DEVELOP` and runs its pipelines, GitHub is no longer used for it; Jenkins, its GitHub App, Keycloak client and plugins are gone
+- Forgejo hosts the code of `RJST-DEVELOP` and runs its pipelines, GitHub is no longer used for it; Jenkins, its Keycloak client and plugins are gone
 - Same security level as today: one fresh pod per job, no Docker-in-Docker, no privileged pods, only deploying jobs get the `helm-deployer` token
 - Same behavior for the applications: branches, versions, image names, chart and values stay as they are
 
@@ -180,7 +180,7 @@ Steps 1 to 6 were done on 2026-12-22. Until step 7 Jenkins and Forgejo ran side 
 
 1. **Base:** Actions on, KEDA, namespace, permissions, runner `maven` and `helm`; the steps by hand are in [apps.md](../apps.md#actions). Done when a test workflow runs in a fresh pod and logs in to Vault
 2. **Pilot 1, `spring-boot-chart`:** no image and no deploy, proves runner, library and registry
-3. **Pilot 2, `edgerunner-service`:** runner `buildpacks` and `deploy`, then the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods. It does; the release and the deploy to `dev` were proven with `rt-games-frontend` 1.0.2 instead, a deploy to `prod` is still open
+3. **Pilot 2, `edgerunner-service`:** runner `buildpacks` and `deploy`, then the whole `sbPipeline` with integration tests, Buildpacks, deploy to `dev`, a release and a deploy to `prod`. **Decision point:** continue only if this works without privileged pods. It does; the release and the deploy to `dev` were proven with `rt-games-frontend` 1.0.2 instead, the deploy to `prod` as well (2026-12-23)
 4. **Remaining `sbPipeline` applications,** one at a time: `er-launcher-service`, `rt-games-frontend`, `rt-games-admin-frontend`
 5. **`catalog-systems`, then `developer-portal`,** all templates tested except the pull requests in `gitops`. Needed a Forgejo user and token ([apps.md](../apps.md#developer-portal))
 6. **`rt-games-launcher`,** independent of the others: no secrets and no deploy. `master` builds the Windows exe, which is an artifact of the run for 30 days
@@ -188,20 +188,17 @@ Steps 1 to 6 were done on 2026-12-22. Until step 7 Jenkins and Forgejo ran side 
 
 ### Removing Jenkins
 
-The merge removes the Application, Gateway, NetBird resource, Secrets, Keycloak client, Vault role `jenkins`, the permissions of the namespace `jenkins` and the Maven cache (`maven-repo-pvc`). Port 8447 is free.
+Done on 2026-12-23. The merge removed the Application, Gateway, NetBird resource, Secrets, Keycloak client, Vault role `jenkins`, the permissions of the namespace `jenkins` and the Maven cache (`maven-repo-pvc`). Port 8447 is free.
 
-**The merge does not stop Jenkins:** the Application has no finalizer, so Argo CD deletes only the Application and leaves the StatefulSet, the Services and the volume with the Jenkins home. The namespace carries `Prune=false`. By hand, after all Applications are synced:
+The Application had no finalizer, so the merge left Jenkins running. By hand afterwards: namespace `jenkins` deleted (with the Jenkins home, no backup), `argocd/data/jenkins` deleted in Vault.
 
-1. `kubectl delete namespace jenkins`: stops Jenkins and deletes its home (jobs, build history), which has no backup. **This cannot be undone**
-2. `vault kv metadata delete -mount=argocd jenkins`, only after the Application `secrets` is synced: a missing key that is still referenced stops its whole render. The entry in KeePassXC goes with `-Prune` ([vault.md](../vault.md))
-3. **Keep** the KV engine `jenkins/` and the policy `jenkins`: every job of Forgejo Actions reads them through the role `ci`
-4. GitHub: delete the App `1161269` of Jenkins (the Developer Portal uses `rjst-developer-portal`; compare the App ID before deleting), archive the moved repositories in `RJST-DEVELOP`
-5. The same change in `gitops-prod`, including its concept
+- **Keep** the KV engine `jenkins/` and the policy `jenkins`: every job of Forgejo Actions reads them through the role `ci`
+- **Keep** the GitHub App: it is still needed for `gitops`, which stays on GitHub
 
 ## Rollback
 
 - Base: `git revert`; Forgejo keeps working as registry without Actions
-- Jenkins: `git revert`. As long as the namespace exists, Jenkins comes back with its home. After that it comes back empty: enter `argocd/data/jenkins` in Vault again **before** the revert, set up the job `RJST-DEVELOP` by hand, push the commits made since the move back to GitHub and restore the Jenkinsfiles
+- Jenkins: `git revert` brings it back empty: enter `argocd/data/jenkins` in Vault again **before** the revert, set up the job `RJST-DEVELOP` by hand, push the commits made since the move back to GitHub and restore the Jenkinsfiles
 
 ## Risks
 
