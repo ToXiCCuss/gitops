@@ -77,8 +77,8 @@ New namespace `forgejo-runner` (`kubernetes/cicd/kubectl/forgejo-runner.yaml`), 
 - **Cancelled jobs:** Forgejo deletes the ephemeral runner, but the pod is not told, works on and blocks its label. The start script of the runner therefore stops the pod when Forgejo answers `unregistered runner`, after a running `helm` has finished
 - **kubedock** runs as native sidecar (init container with `restartPolicy: Always`), otherwise the pod never completes
 - **Runner version:** newer than 12.8, pinned
-- **Maven cache:** new volume, not the old one (it is bound to the namespace `jenkins`). `ReadWriteOnce` is fine on one node; in the HA cluster it ties all `maven` pods to one node. It also keeps the npm packages of the frontends (`.npm`)
-- **Tauri cache:** volume `tauri-cache` under `/cache` with the crates, npm packages, Windows SDK and compiled dependencies (`/cache/target/<repository>`). Nothing cleans it up: empty it when it is full, the next build only takes longer. All branches share it, the same trust as with the Maven cache
+- **Maven cache:** new volume, not the old one (it is bound to the namespace `jenkins`). `ReadWriteOnce` is fine on one node; in the HA cluster it ties all `maven` pods to one node. It also keeps the npm packages of the frontends (`.npm`). `sb-pipeline` removes snapshots of the own apps that are older than a day
+- **Tauri cache:** volume `tauri-cache` under `/cache` with the crates, npm packages, Windows SDK and compiled dependencies (`/cache/target/<repository>`). The workflow `tauri` empties `/cache/target` above 10 GB, the next build only takes longer. Nothing cleans up the rest, it grows slowly. All branches share it, the same trust as with the Maven cache
 
 **Known limit:** a runner cannot be restricted to branches. Whoever can push to a repository of `RJST` can write a workflow with `runs-on: deploy`. This is the same trust as before, where every Jenkinsfile could request `helm-deployer`.
 
