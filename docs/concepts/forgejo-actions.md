@@ -68,7 +68,7 @@ New namespace `forgejo-runner` (`kubernetes/cicd/kubectl/forgejo-runner.yaml`), 
 | `buildkit` | `moby/buildkit` rootless | uid 1000, seccomp and AppArmor unconfined | `pipeline` |
 | `helm` | `alpine/helm` | none | `pipeline` |
 | `deploy` | same image as `helm` | none | `helm-deployer` |
-| `tauri` | `rust` (Debian) with Node, the Linux libraries of Tauri and the cross tools for Windows | none | none (no token, as today) |
+| `tauri` | `rust` (Debian) with Node, the Linux libraries of Tauri and the cross tools for Windows | volume `tauri-cache` | none (no token, as today) |
 
 - **Images:** each adds `forgejo-runner`, Git and Node.js (needed by `actions/checkout` and the artifact actions) to the tool image. The Dockerfiles live in `cicd-library/images/`, Renovate updates the bases.
 - **First build of the images:** with the Jenkins pipeline `docker` while it still exists, later with the workflow `docker`
@@ -77,7 +77,8 @@ New namespace `forgejo-runner` (`kubernetes/cicd/kubectl/forgejo-runner.yaml`), 
 - **Cancelled jobs:** Forgejo deletes the ephemeral runner, but the pod is not told, works on and blocks its label. The start script of the runner therefore stops the pod when Forgejo answers `unregistered runner`, after a running `helm` has finished
 - **kubedock** runs as native sidecar (init container with `restartPolicy: Always`), otherwise the pod never completes
 - **Runner version:** newer than 12.8, pinned
-- **Maven cache:** new volume, not the old one (it is bound to the namespace `jenkins`). `ReadWriteOnce` is fine on one node; in the HA cluster it ties all `maven` pods to one node
+- **Maven cache:** new volume, not the old one (it is bound to the namespace `jenkins`). `ReadWriteOnce` is fine on one node; in the HA cluster it ties all `maven` pods to one node. It also keeps the npm packages of the frontends (`.npm`)
+- **Tauri cache:** volume `tauri-cache` under `/cache` with the crates, npm packages, Windows SDK and compiled dependencies (`/cache/target/<repository>`). Nothing cleans it up: empty it when it is full, the next build only takes longer. All branches share it, the same trust as with the Maven cache
 
 **Known limit:** a runner cannot be restricted to branches. Whoever can push to a repository of `RJST` can write a workflow with `runs-on: deploy`. This is the same trust as before, where every Jenkinsfile could request `helm-deployer`.
 

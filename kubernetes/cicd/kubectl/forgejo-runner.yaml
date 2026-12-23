@@ -159,6 +159,24 @@ spec:
 
 ---
 
+# Cache of the Tauri builds: crates, npm packages, Windows SDK and the compiled dependencies. It holds nothing else, so it
+# can be emptied when it is full. ReadWriteOnce is enough, only one tauri pod runs at once
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tauri-cache
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+
 apiVersion: keda.sh/v1alpha1
 kind: ScaledJob
 metadata:
@@ -248,6 +266,9 @@ spec:
               # Ryuk would need a privileged container, kubedock removes the test pods itself
               - name: TESTCONTAINERS_RYUK_DISABLED
                 value: "true"
+              # Next to the Maven repository, so the volume keeps the npm packages of the frontends as well
+              - name: npm_config_cache
+                value: /root/.m2/repository/.npm
             envFrom:
               - configMapRef:
                   name: forgejo-runner
@@ -659,6 +680,13 @@ spec:
             env:
               - name: RUNNER_LABEL
                 value: tauri
+              # The workflow tauri puts the compiled dependencies into /cache/target
+              - name: CARGO_HOME
+                value: /cache/cargo
+              - name: XWIN_CACHE_DIR
+                value: /cache/xwin
+              - name: npm_config_cache
+                value: /cache/npm
             envFrom:
               - configMapRef:
                   name: forgejo-runner
@@ -673,6 +701,8 @@ spec:
                 readOnly: true
               - name: runner
                 mountPath: /runner
+              - name: tauri-cache
+                mountPath: /cache
         volumes:
           - name: scripts
             configMap:
@@ -682,6 +712,9 @@ spec:
               secretName: forgejo-registration
           - name: runner
             emptyDir: {}
+          - name: tauri-cache
+            persistentVolumeClaim:
+              claimName: tauri-cache
   triggers:
     - type: forgejo-runner
       metadata:

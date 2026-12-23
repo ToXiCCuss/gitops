@@ -33,7 +33,7 @@ Builds and deploys all own applications, see [forgejo-actions.md](concepts/forge
 2. Runner images `rjst/ci-maven:1.0.0`, `rjst/ci-helm:1.0.0` (also for `deploy`), `rjst/ci-buildpacks:1.0.0`, `rjst/ci-buildkit:1.0.0` and `rjst/ci-tauri:1.0.0` in the Forgejo registry, built from `images/` of the new `cicd-library`. Missing images only fail the jobs (`ImagePullBackOff`)
 
 - Check after the sync: `kubectl -n forgejo-runner get scaledjob` shows `READY True`. `False`: token or address wrong, see `kubectl -n keda logs deploy/keda-operator`
-- The Application `cicd-kubectl` stays `Progressing` until the first `maven` job has bound the volume `maven-repo`
+- The Application `cicd-kubectl` stays `Progressing` until the first `maven` job has bound the volume `maven-repo` and the first `tauri` job the volume `tauri-cache`
 - A new image gets a new tag here, the pods do not pull an existing tag again
 - Replace the token: write the new one to Vault, Hard Refresh of the Application `secrets`, delete the old one in Forgejo
 
