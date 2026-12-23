@@ -71,6 +71,12 @@ spec:
   gateways:
     - forgejo
   http:
+    # Prometheus reads the metrics inside the cluster. Forgejo ignores repeated and trailing slashes, so the match does too
+    - match:
+        - uri:
+            regex: /+metrics/*
+      directResponse:
+        status: 404
     - route:
         - destination:
             host: forgejo-http.forgejo.svc.cluster.local

@@ -17,6 +17,7 @@ Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak l
 - **Keycloak:** client `forgejo`, secret `FORGEJO_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/forgejo`). Client role `forgejo` `user` or `admin` (`admin` = site admin); a user without one is refused. First login creates the user (claim `nickname`)
 - **NetBird:** nothing by hand (nameserver group)
 - **Maven:** packages belong to a user or organization (e.g. `rjst`). URL `https://forgejo.pcloud.rjst.de/api/packages/<owner>/maven` for `<distributionManagement>` (releases and snapshots) and `<repositories>`. Login with the Forgejo username + access token with scope `package` (**Settings > Applications**) in a `<server>` of `settings.xml`, never the Keycloak password. Pods reach the URL through the CoreDNS rewrite to the internal gateway
+- **Metrics:** `/metrics` with a ServiceMonitor (job `forgejo-http`), only inside the cluster: the VirtualService answers 404. Dashboard **Forgejo** in folder Applications (`monitoring/kubectl/dashboard-forgejo.yaml`): health, runner pods, requests, resources, logs. It cannot show failed builds: the runner pod ends normally and Forgejo has no metric for them
 
 ### Actions
 

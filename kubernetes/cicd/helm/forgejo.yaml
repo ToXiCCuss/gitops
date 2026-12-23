@@ -40,6 +40,11 @@ spec:
                   requiredClaimName: roles
                   groupClaimName: roles
                   adminGroup: admin
+              # Dashboard Forgejo (job forgejo-http). /metrics has no login, the VirtualService blocks it (kubectl/forgejo.yaml)
+              metrics:
+                enabled: true
+                serviceMonitor:
+                  enabled: true
               config:
                 APP_NAME: Forgejo
                 server:
