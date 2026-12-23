@@ -31,7 +31,7 @@ spec:
               # (customManager in renovate.json: keep this comment, tag and digest in this order).
               # renovate: image
               tag: "26.8.4"
-              digest: "sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17"
+              digest: "sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165"
             # The image has no default command that starts the server
             command: ["/opt/keycloak/bin/kc.sh"]
             args: ["start"]
