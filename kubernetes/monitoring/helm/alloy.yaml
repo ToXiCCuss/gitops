@@ -138,9 +138,15 @@ spec:
 
                   // The access log of the public gateway (JSON, istio/istio-operator.yaml) gets the country as a label and the
                   // provider as structured metadata. The client address stays in the line, as a label it would be far too
-                  // high-cardinality. Everything else passes unchanged.
+                  // high-cardinality. Everything else only loses the label job.
                   loki.process "geoip" {
                     forward_to = [loki.write.default.receiver]
+
+                    // loki.source.kubernetes sets job to its own name. It would hide the MDC value job of the Spring apps,
+                    // which "| json" then calls job_extracted.
+                    stage.label_drop {
+                      values = ["job"]
+                    }
 
                     stage.match {
                       selector = "{namespace=\"istio-system\", container=\"istio-proxy\"} |= \"\\\"client_ip\\\"\""

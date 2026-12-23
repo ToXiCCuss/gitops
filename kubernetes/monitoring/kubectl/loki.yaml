@@ -21,7 +21,7 @@ data:
         url: http://loki.loki:3100
         jsonData:
           # The trace id in a log line becomes a link to the trace in Tempo: the Spring Boot correlation
-          # [app,traceId,spanId] of the text logs, and trace.id of the ECS JSON logs (logging.springJson).
+          # [app,traceId,spanId] of the text logs, and traceId of the ECS JSON logs (logging.springJson).
           derivedFields:
             - name: traceId
               matcherRegex: '\[[^,\]]*,(\w{32}),'
@@ -29,7 +29,7 @@ data:
               datasourceUid: tempo
               urlDisplayLabel: Trace
             - name: traceId (json)
-              matcherRegex: '"trace\.id":"(\w{32})"'
+              matcherRegex: '"traceId":"(\w{32})"'
               url: '$${__value.raw}'
               datasourceUid: tempo
               urlDisplayLabel: Trace

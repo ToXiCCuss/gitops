@@ -102,7 +102,9 @@ Sidecars and gateways send spans as OTLP/gRPC to Tempo (`monitoring/helm/tempo.y
 | Loki | `monitoring/helm/loki.yaml`, namespace `loki`, one pod, filesystem storage, 7 days, no backup, cluster-internal only (`loki.loki:3100`, no gateway entry) |
 | Alloy | `monitoring/helm/alloy.yaml`, namespace `alloy`, reads logs of all pods via the Kubernetes API, pushes to Loki |
 | Labels | only `namespace`, `pod`, `container`, `app`; ids like `traceId` are never labels: `{app="freewar-chaos-service"} \|= "<id>"` |
-| Datasources | `Loki` and `Tempo` from ConfigMap `monitoring/kubectl/loki.yaml`; trace id in a log line opens the trace (expects `[app,traceId,spanId]` or ECS `trace.id`) and back |
+| Datasources | `Loki` and `Tempo` from ConfigMap `monitoring/kubectl/loki.yaml`; trace id in a log line opens the trace (expects `[app,traceId,spanId]` or ECS JSON `"traceId"`) and back |
+| Search | dashboard **Logs** (all pods, `detected_level` of Loki, free LogQL filter) and **Spring Logs** (level, trace id, MDC value) |
+| MDC values | an app with `spring-boot.logging.springJson: true` in `kubernetes-values` logs JSON, every MDC value is a field: `{namespace="dev"} \| json \| job="purgeAuthData"` |
 | Not collected | logs of `docker01` |
 
 #### Public traffic (where requests come from)

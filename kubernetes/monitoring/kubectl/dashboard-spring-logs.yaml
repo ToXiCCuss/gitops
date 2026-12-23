@@ -1,0 +1,688 @@
+# Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
+# Log search for the own Spring apps (namespaces dev and prod). An app that logs ECS JSON (logging.springJson of the
+# spring-boot chart, set in kubernetes-values) has every MDC value as a field of its own. An app that still logs text is
+# shown as well, but only level, trace id and text search work for it.
+# The lines are formatted as [app,traceId,spanId], the form the trace link of the datasource expects (loki.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-spring-logs
+  namespace: prometheus
+  labels:
+    grafana_dashboard: "1"
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+    grafana_folder: "Applications"
+data:
+  spring-logs.json: |
+    {
+      "uid": "spring-logs",
+      "title": "Spring Logs",
+      "tags": [
+        "loki",
+        "logs",
+        "spring-boot"
+      ],
+      "timezone": "Europe/Berlin",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "",
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "editable": true,
+      "graphTooltip": 1,
+      "annotations": {
+        "list": []
+      },
+      "description": "Logs of the own Spring apps with search by level, trace id and MDC value",
+      "templating": {
+        "list": [
+          {
+            "name": "namespace",
+            "label": "Namespace",
+            "type": "query",
+            "datasource": {
+              "type": "loki",
+              "uid": "loki"
+            },
+            "query": {
+              "type": 1,
+              "label": "namespace",
+              "stream": "",
+              "refId": "LokiVariableQueryEditor-VariableQuery"
+            },
+            "definition": "label_values(namespace)",
+            "refresh": 2,
+            "sort": 1,
+            "multi": true,
+            "includeAll": true,
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            },
+            "options": [],
+            "regex": "/^(dev|prod)$/"
+          },
+          {
+            "name": "container",
+            "label": "App",
+            "type": "query",
+            "datasource": {
+              "type": "loki",
+              "uid": "loki"
+            },
+            "query": {
+              "type": 1,
+              "label": "container",
+              "stream": "{namespace=~\"$namespace\"}",
+              "refId": "LokiVariableQueryEditor-VariableQuery"
+            },
+            "definition": "label_values({namespace=~\"$namespace\"}, container)",
+            "refresh": 2,
+            "sort": 1,
+            "multi": true,
+            "includeAll": true,
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            },
+            "options": [],
+            "regex": "/^(?!istio-).*/"
+          },
+          {
+            "name": "level",
+            "label": "Level",
+            "type": "custom",
+            "query": "fatal,critical,error,warn,info,debug,trace,unknown",
+            "options": [],
+            "description": "Level that Loki detects in the line. unknown: the line has none, for example the short form [E] of Forgejo.",
+            "multi": true,
+            "includeAll": true,
+            "allValue": ".*",
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            }
+          },
+          {
+            "name": "trace",
+            "label": "Trace ID",
+            "description": "Finds all lines of a request, over all selected apps.",
+            "type": "textbox",
+            "query": "",
+            "current": {
+              "selected": false,
+              "text": "",
+              "value": ""
+            },
+            "options": []
+          },
+          {
+            "name": "search",
+            "label": "Search",
+            "description": "Case sensitive text search in the line.",
+            "type": "textbox",
+            "query": "",
+            "current": {
+              "selected": false,
+              "text": "",
+              "value": ""
+            },
+            "options": []
+          },
+          {
+            "name": "mdc_field",
+            "label": "MDC field",
+            "type": "custom",
+            "query": "job,useCase",
+            "options": [],
+            "description": "Name of the MDC key. A key that is not in the list can be typed in.",
+            "multi": false,
+            "includeAll": false,
+            "allowCustomValue": true,
+            "current": {
+              "selected": true,
+              "text": "job",
+              "value": "job"
+            }
+          },
+          {
+            "name": "mdc_value",
+            "label": "MDC value",
+            "description": "Part of the value, upper and lower case do not matter. Empty: no filter. Only finds lines of apps that log JSON.",
+            "type": "textbox",
+            "query": "",
+            "current": {
+              "selected": false,
+              "text": "",
+              "value": ""
+            },
+            "options": []
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "row",
+          "title": "Overview",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 0
+          },
+          "panels": []
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Log lines",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 4,
+            "x": 0,
+            "y": 1
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$trace` |= `$search` | detected_level=~\"$level\" | json | drop __error__, __error_details__ | ${mdc_field:raw}=~`(?i).*${mdc_value:raw}.*` [$__range]))",
+              "legendFormat": "",
+              "refId": "A",
+              "instant": true,
+              "queryType": "instant"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 2,
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "value",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "description": "Lines that match all filters above, in the selected time range."
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Errors",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 4,
+            "y": 1
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$trace` |= `$search` | detected_level=~\"error|critical|fatal\" | json | drop __error__, __error_details__ | ${mdc_field:raw}=~`(?i).*${mdc_value:raw}.*` [$__range]))",
+              "legendFormat": "",
+              "refId": "A",
+              "instant": true,
+              "queryType": "instant"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              },
+              "decimals": 2,
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "value",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "description": "Level error or fatal. The Level filter does not apply here."
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Warnings",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 4,
+            "y": 5
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$trace` |= `$search` | detected_level=\"warn\" | json | drop __error__, __error_details__ | ${mdc_field:raw}=~`(?i).*${mdc_value:raw}.*` [$__range]))",
+              "legendFormat": "",
+              "refId": "A",
+              "instant": true,
+              "queryType": "instant"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              },
+              "decimals": 2,
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "value",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "description": "The Level filter does not apply here."
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Lines by level",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 16,
+            "x": 8,
+            "y": 1
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (detected_level) (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$trace` |= `$search` | detected_level=~\"$level\" | json | drop __error__, __error_details__ | ${mdc_field:raw}=~`(?i).*${mdc_value:raw}.*` [$__auto]))",
+              "legendFormat": "{{detected_level}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 0,
+                "fillOpacity": 60,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                },
+                "drawStyle": "bars"
+              },
+              "color": {
+                "mode": "palette-classic"
+              },
+              "min": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "error|critical|fatal"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "warn"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "info"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "green"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "debug|trace"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "blue"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "unknown"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "gray"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "description": "Lines per interval, the interval follows the zoom."
+        },
+        {
+          "id": 6,
+          "type": "bargauge",
+          "title": "Most frequent values of the MDC field",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 9
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "topk(10, label_replace(sum by (${mdc_field:raw}) (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$trace` |= `$search` | detected_level=~\"$level\" | json | drop __error__, __error_details__ | ${mdc_field:raw}=~`(?i).*${mdc_value:raw}.*` | ${mdc_field:raw}!=\"\" [$__range])), \"value\", \"$1\", \"${mdc_field:raw}\", \"(.+)\"))",
+              "legendFormat": "{{value}}",
+              "refId": "A",
+              "instant": true,
+              "queryType": "instant"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "sortBy",
+              "options": {
+                "sort": [
+                  {
+                    "field": "Value #A",
+                    "desc": true
+                  }
+                ]
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "color": {
+                "mode": "continuous-GrYlRd"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "showUnfilled": true,
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": true
+            }
+          },
+          "description": "Top 10 values of the selected MDC field. Only apps that log JSON."
+        },
+        {
+          "id": 7,
+          "type": "bargauge",
+          "title": "Loggers with the most errors",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 9
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "topk(10, sum by (container, log_logger) (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$trace` |= `$search` | detected_level=~\"error|critical|fatal\" | json | drop __error__, __error_details__ | ${mdc_field:raw}=~`(?i).*${mdc_value:raw}.*` | log_logger!=\"\" [$__range])))",
+              "legendFormat": "{{container}} / {{log_logger}}",
+              "refId": "A",
+              "instant": true,
+              "queryType": "instant"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "sortBy",
+              "options": {
+                "sort": [
+                  {
+                    "field": "Value #A",
+                    "desc": true
+                  }
+                ]
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "color": {
+                "mode": "continuous-GrYlRd"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "showUnfilled": true,
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": true
+            }
+          },
+          "description": "Top 10 classes that log errors. Only apps that log JSON."
+        },
+        {
+          "id": 8,
+          "type": "row",
+          "title": "Lines",
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 17
+          },
+          "panels": []
+        },
+        {
+          "id": 9,
+          "type": "logs",
+          "title": "Log lines",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 20,
+            "w": 24,
+            "x": 0,
+            "y": 18
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "{namespace=~\"$namespace\", container=~\"$container\"} |= `$trace` |= `$search` | detected_level=~\"$level\" | json | drop __error__, __error_details__ | ${mdc_field:raw}=~`(?i).*${mdc_value:raw}.*` | line_format `{{if .message}}{{.log_level}} [{{.container}},{{.traceId}},{{.spanId}}]{{if .${mdc_field:raw}}} ${mdc_field:raw}={{.${mdc_field:raw}}}{{end}} {{.log_logger}} : {{.message}}{{if .error_stack_trace}}{{\"\\n\"}}{{.error_stack_trace}}{{end}}{{else}}{{__line__}}{{end}}`",
+              "queryType": "range",
+              "maxLines": 1000,
+              "refId": "A"
+            }
+          ],
+          "options": {
+            "showTime": true,
+            "showLabels": false,
+            "wrapLogMessage": true,
+            "prettifyLogMessage": false,
+            "enableLogDetails": true,
+            "dedupStrategy": "none",
+            "sortOrder": "Descending"
+          },
+          "description": "Open a line to see all its fields, a trace id opens the trace in Tempo. A text line (app without logging.springJson) is shown as it is."
+        }
+      ]
+    }

@@ -1,7 +1,8 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
 # Log volume, errors and the log lines of all pods. The labels namespace, pod, container and app come from the Alloy pipeline
 # (kubernetes/monitoring/helm/alloy.yaml). The container is the filter that tells the Spring apps apart, their app label is the chart name.
-# ERROR and WARN are found as words in the line, which fits the Spring Boot log pattern and the ECS JSON format.
+# The level is detected_level, which Loki reads from every line (JSON, logfmt or a word like ERROR). It does not know the short
+# form [E] of Forgejo, those lines are unknown. The JSON fields of the Spring apps: dashboard-spring-logs.yaml.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -98,6 +99,35 @@ data:
               "value": ""
             },
             "options": []
+          },
+          {
+            "name": "level",
+            "label": "Level",
+            "type": "custom",
+            "query": "fatal,critical,error,warn,info,debug,trace,unknown",
+            "options": [],
+            "description": "Level that Loki detects in the line. unknown: the line has none, for example the short form [E] of Forgejo.",
+            "multi": true,
+            "includeAll": true,
+            "allValue": ".*",
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            }
+          },
+          {
+            "name": "filter",
+            "label": "Filter",
+            "description": "More LogQL for the panel All lines, starting with a pipe: | json | level=\"error\" or | logfmt | component=\"tsdb\"",
+            "type": "textbox",
+            "query": "",
+            "current": {
+              "selected": false,
+              "text": "",
+              "value": ""
+            },
+            "options": []
           }
         ]
       },
@@ -139,7 +169,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$search` [$__range]))",
+              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$search` | detected_level=~\"$level\" [$__range]))",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -182,7 +212,7 @@ data:
           "id": 3,
           "type": "stat",
           "title": "Errors",
-          "description": "Lines with ERROR or FATAL as a word.",
+          "description": "Lines with the detected level error, critical or fatal.",
           "datasource": {
             "type": "loki",
             "uid": "loki"
@@ -199,7 +229,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |~ `\\b(ERROR|FATAL)\\b` [$__range]))",
+              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} | detected_level=~\"error|critical|fatal\" [$__range]))",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -263,7 +293,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |~ `\\bWARN\\b` [$__range]))",
+              "expr": "sum(count_over_time({namespace=~\"$namespace\", container=~\"$container\"} | detected_level=\"warn\" [$__range]))",
               "legendFormat": "",
               "refId": "A",
               "instant": true,
@@ -400,7 +430,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "sum by (container) (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$search` [$__auto]))",
+              "expr": "sum by (container) (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |= `$search` | detected_level=~\"$level\" [$__auto]))",
               "legendFormat": "{{container}}",
               "refId": "A"
             }
@@ -462,7 +492,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "sum (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |~ `\\b(ERROR|FATAL)\\b` [$__auto]))",
+              "expr": "sum (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} | detected_level=~\"error|critical|fatal\" [$__auto]))",
               "legendFormat": "errors",
               "refId": "A"
             },
@@ -471,7 +501,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "sum (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |~ `\\bWARN\\b` [$__auto]))",
+              "expr": "sum (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} | detected_level=\"warn\" [$__auto]))",
               "legendFormat": "warnings",
               "refId": "B"
             }
@@ -564,7 +594,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "topk(10, sum by (namespace, container) (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} |~ `\\b(ERROR|FATAL)\\b` [$__range])))",
+              "expr": "topk(10, sum by (namespace, container) (count_over_time({namespace=~\"$namespace\", container=~\"$container\"} | detected_level=~\"error|critical|fatal\" [$__range])))",
               "legendFormat": "{{namespace}} / {{container}}",
               "refId": "A",
               "instant": true,
@@ -688,7 +718,7 @@ data:
           "id": 12,
           "type": "logs",
           "title": "Errors and warnings",
-          "description": "Lines with WARN, ERROR or FATAL. A trace id opens the trace in Tempo.",
+          "description": "Lines with the detected level warn, error, critical or fatal. A trace id opens the trace in Tempo.",
           "datasource": {
             "type": "loki",
             "uid": "loki"
@@ -705,7 +735,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "{namespace=~\"$namespace\", container=~\"$container\"} |~ `\\b(WARN|ERROR|FATAL)\\b` |= `$search`",
+              "expr": "{namespace=~\"$namespace\", container=~\"$container\"} |= `$search` | detected_level=~\"warn|error|critical|fatal\"",
               "queryType": "range",
               "maxLines": 1000,
               "refId": "A"
@@ -725,7 +755,7 @@ data:
           "id": 13,
           "type": "logs",
           "title": "All lines",
-          "description": "Case sensitive text search in the line, set it in the Search field above.",
+          "description": "Search is a case sensitive text search in the line, Filter takes more LogQL.",
           "datasource": {
             "type": "loki",
             "uid": "loki"
@@ -742,7 +772,7 @@ data:
                 "type": "loki",
                 "uid": "loki"
               },
-              "expr": "{namespace=~\"$namespace\", container=~\"$container\"} |= `$search`",
+              "expr": "{namespace=~\"$namespace\", container=~\"$container\"} |= `$search` | detected_level=~\"$level\" ${filter:raw}",
               "queryType": "range",
               "maxLines": 1000,
               "refId": "A"
