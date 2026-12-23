@@ -81,7 +81,7 @@ spec:
           # The image has no npm, without it every update with a package-lock.json fails
           initContainers:
             - name: npm
-              image: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+              image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
               command:
                 - sh
                 - -c
