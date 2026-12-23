@@ -84,7 +84,7 @@ body{margin:0;background:var(--background,var(--infra-bg));color:var(--foregroun
 <div class="card node k2"><b>k8sprod02 <small>vServer</small></b><ul><li>k3s + etcd</li><li>Istio gateway (public 443)</li><li>Spring services</li><li>Vault</li><li>NetBird routing peer</li></ul></div>
 <div class="card node k3"><b>k8sprod03 <small>vServer</small></b><ul><li>k3s + etcd</li><li>Istio gateway (public 443)</li><li>Spring services</li><li>Vault</li><li>NetBird routing peer</li></ul></div>
 </div>
-<div class="card shared"><b>Once in the cluster <small>moves to another node on failure</small></b><span>Keycloak · Harbor · Forgejo (with Actions) · Argo CD · cert-manager · Alloy (collects metrics, logs, traces) · dns-failover</span></div>
+<div class="card shared"><b>Once in the cluster <small>moves to another node on failure</small></b><span>Keycloak · Forgejo (registry and Actions) · Argo CD · cert-manager · Alloy (collects metrics, logs, traces) · dns-failover</span></div>
 <h3>k3s cluster · 3 ZAP Colossus vServers</h3>
 </div>
 <div class="site pve">
@@ -118,7 +118,7 @@ body{margin:0;background:var(--background,var(--infra-bg));color:var(--foregroun
 <div class="card node k2"><b>k8sprod02 <small>vServer</small></b><ul><li>k3s + etcd</li><li>Istio gateway (public 443)</li><li>Spring services</li><li>Vault</li><li>NetBird routing peer</li></ul></div>
 <div class="card node k3"><b>k8sprod03 <small>vServer</small></b><ul><li>k3s + etcd</li><li>Istio gateway (public 443)</li><li>Spring services</li><li>Vault</li><li>NetBird routing peer</li></ul></div>
 </div>
-<div class="card shared"><b>Once in the cluster <small>moves to another node on failure</small></b><span>Keycloak · Harbor · Forgejo (with Actions) · Argo CD · cert-manager · Alloy (collects metrics, logs, traces) · dns-failover</span></div>
+<div class="card shared"><b>Once in the cluster <small>moves to another node on failure</small></b><span>Keycloak · Forgejo (registry and Actions) · Argo CD · cert-manager · Alloy (collects metrics, logs, traces) · dns-failover</span></div>
 <h3>k3s cluster (dev and prod) · 3 ZAP Colossus vServers</h3>
 </div>
 <div class="card host podman02"><b>podman02 <small>vServer · ex k8sdev01 · Podman</small></b><ul><li>Prometheus · Alertmanager · Grafana · Loki · Tempo</li><li>RustFS S3 (backups, etcd snapshots)</li><li>game servers (public game ports)</li></ul></div>
