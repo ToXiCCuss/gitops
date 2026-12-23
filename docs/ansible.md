@@ -121,7 +121,7 @@ The disk of the vServer stands still for several seconds at times (up to 7 s mea
 - Tested in a local container with k3s `v1.37.3+k3s1` by freezing only the etcd file system: with the defaults k3s ended during a stall of 13 s, with the longer timeouts it kept running through 30 s
 - The stall itself remains: the API answers slowly or not at all during that time, running pods are not affected
 - Price: after a hard crash of k3s it can take up to 60 s until the old lease expires and new pods are scheduled again
-- Alerts to Discord (`kubernetes/monitoring/kubectl/alert-rules.yaml`, group `k3s`): `K3sRestarted` (any start of k3s, also a planned one) and `EtcdDiskStalled` (a write took longer than 4 s). Grafana dashboard "etcd": panels "Disk stalls" and "k3s uptime". Only the journal shows whether a restart was a crash
+- Alerts to Discord (`kubernetes/monitoring/kubectl/alert-rules.yaml`, group `k3s`): `K3sRestarted` (any start of k3s, also a planned one) and `EtcdDiskStalled` (a write took longer than 8 s; the leader election gives up after 45 s). Grafana dashboard "etcd": panels "Disk stalls" and "k3s uptime". Only the journal shows whether a restart was a crash
 - Check on `k8sdev01`:
 
 ```bash

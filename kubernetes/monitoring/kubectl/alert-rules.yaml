@@ -479,9 +479,9 @@ spec:
         - alert: EtcdDiskStalled
           expr: >-
             sum by (instance) (increase(etcd_disk_wal_fsync_duration_seconds_count{job="kube-etcd"}[15m]))
-            - sum by (instance) (increase(etcd_disk_wal_fsync_duration_seconds_bucket{job="kube-etcd", le="4.096"}[15m])) > 0.5
+            - sum by (instance) (increase(etcd_disk_wal_fsync_duration_seconds_bucket{job="kube-etcd", le="8.192"}[15m])) > 0.5
           for: 0m
           labels:
             severity: warning
           annotations:
-            summary: "The disk of etcd on {{ $labels.instance }} stood still for more than 4 seconds"
+            summary: "The disk of etcd on {{ $labels.instance }} stood still for more than 8 seconds"
