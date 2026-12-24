@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `nodecw01` runs a new, empty k3s cluster that Argo CD fills from the folder `cluster/`, and all backups were proven to be restorable from pCloud alone.
+**Goal:** `nodecw01` runs a new, empty k3s cluster that Argo CD fills from the branch `project/nodecw`, and all backups were proven to be restorable from pCloud alone.
 
-**Architecture:** The third server is first a test bench for disk and restore, then it is reinstalled as `nodecw01`. The Ansible roles learn the new nodes through a map of node addresses that decides `node-ip`, the join and the firewall rules between them. The old servers and the folder `kubernetes/` stay untouched.
+**Architecture:** The third server is first a test bench for disk and restore, then it is reinstalled as `nodecw01`. The Ansible roles learn the new nodes through a map of node addresses that decides `node-ip`, the join and the firewall rules between them. The old servers stay on `master`, the new cluster follows the branch `project/nodecw`; files that must not be deployed yet are in `kubernetes/parked/`.
 
 **Tech Stack:** k3s v1.37.4+k3s1, Ansible (runs locally on each host from `/root/gitops/ansible`), UFW, Istio (`istioctl`), Argo CD (Helm), restic, rclone, fio
 
@@ -26,9 +26,9 @@
 
 - The playbook runs on `k8sdev01` after the change: it must report no change in the k3s role (test in Task 3)
 - The playbook runs on `nodecw01` without the token file: it must stop before k3s is installed (test in Task 5)
-- Argo CD on `k8sdev01` sees the folder `cluster/`: no Application may pick it up (test in Task 6)
+- A file in `kubernetes/parked/` must not be deployed by any Application (test in Task 6)
+- A node joins with the short token and trusts a foreign server: the role must refuse it (test in Task 3)
 - `nodecw01` reboots: k3s, Istio and Argo CD must come back without help (test in Task 6)
-- The host firewall is enabled while NetBird is not connected: SSH over the public IP must still work (test in Task 5)
 
 ---
 
@@ -125,7 +125,7 @@ No-go: a failed line is fixed and repeated before Task 5.
 **Files:**
 - Modify: `ansible/group_vars/all/main.yml`
 - Modify: `ansible/roles/k3s/defaults/main.yml`, `ansible/roles/k3s/tasks/main.yml`
-- Create: `ansible/tests/k3s_nodes.yml`
+- Create: `ansible/tests/k3s_nodes.yml`, `ansible/tests/k3s_token.yml`
 
 **Interfaces:**
 - Consumes: public IPv4 of `nodecw01` (Task 2)
@@ -175,9 +175,11 @@ Expected: FAIL, `k3s_join_config` is undefined
 
 - `k3s_node_ip` leaves `defaults/main.yml`. The tasks of the unit `k3s-node-address` only run for hosts that are not in `k3s_node_addresses`
 - Hosts in the map: an `assert` before the installation that the token file exists, message: `/etc/rancher/k3s/cluster-token is missing. Place the cluster token by hand first (docs/ansible.md, 'Add a node').`
+- Hosts in the map except the first server: a second `assert` that the token starts with `K10`, message: `The token has no CA hash. Use the content of /var/lib/rancher/k3s/server/token of the first server.` Both checks are in `ansible/roles/k3s/tasks/token.yml` with the variable `k3s_token_file`; the task that reads the file has `no_log: true`
+- `ansible/tests/k3s_token.yml` includes that file with three temporary token files and expects: no file fails, a short token fails for `nodecw02` and passes for `nodecw01`, `K10aa::server:bb` passes for `nodecw02`
 - `config.yaml` is `{'node-ip': k3s_node_ip}` combined with `k3s_join_config` and `k3s_config`
 
-- [ ] **Step 5: Run the test of Step 2 again.** Expected: PASS for all three hosts. Then `ansible-playbook -i inventory.ini site.yml --syntax-check` and `yamllint ansible/group_vars ansible/roles/k3s ansible/tests` without an error
+- [ ] **Step 5: Run the test of Step 2 again and `tests/k3s_token.yml`.** Expected: PASS for all hosts and all token cases. Then `ansible-playbook -i inventory.ini site.yml --syntax-check` and `yamllint ansible/group_vars ansible/roles/k3s ansible/tests` without an error
 
 - [ ] **Step 6 [operator]: Prove that `k8sdev01` does not change**, in a checkout of the branch there: `ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff`
 Expected: `changed=0` for the k3s role
@@ -202,14 +204,14 @@ Expected: the only new rule on each host is SSH
 - Consumes: roles of Task 3
 - Produces: a running cluster, kubeconfig context `nodecw` on the operator's PC through an SSH tunnel
 
-- [ ] **Step 1: Write the section "Add a node"** with the steps below and update the tables, commit `docs: describe how a node is added`
+- [ ] **Step 1: Write the section "Add a node"** with the steps below, the rules of the concept ("Join token") and the table updates, commit `docs: describe how a node is added`
 
 - [ ] **Step 2 [operator]: Base setup:** `hostnamectl set-hostname nodecw01`, install `ansible` and `git`, clone the repository to `/root/gitops`, run `site.yml` once
 Expected: it stops at the `assert` for the token, `/usr/local/bin/k3s` does not exist
 
 - [ ] **Step 3 [operator]: Join the live NetBird** with a one-time setup key and `--wireguard-port 51821`, put the peer into `k8s-users`, **not** into `k8s-dns-clients` (CoreDNS would loop, `docs/netbird.md`). It gets no policy to `docker01`: nothing in the new cluster may reach the old databases
 
-- [ ] **Step 4 [operator]: Create the token** with `openssl rand -hex 32`, save it in the password manager, place it with `install -D -m 600 /dev/stdin /etc/rancher/k3s/cluster-token`, run `site.yml` again
+- [ ] **Step 4 [operator]: Create the token** with `openssl rand -hex 32`, save it in the password manager, place it with `install -D -m 600 /dev/stdin /etc/rancher/k3s/cluster-token` (paste, Ctrl-D, so it is not in the shell history), run `site.yml` again. Afterwards save the long form from `/var/lib/rancher/k3s/server/token` too: `nodecw02` and `nodecw03` join with it in part 6
 
 - [ ] **Step 5 [operator]: Check**
 
@@ -225,42 +227,40 @@ Expected: it stops at the `assert` for the token, `/usr/local/bin/k3s` does not 
 - [ ] **Step 6 [operator]: Access from the PC:** copy the kubeconfig as context `nodecw` with the server `https://127.0.0.1:16443` and use `ssh -L 16443:127.0.0.1:6443 root@<public IP>`
 Expected: `kubectl --context nodecw get nodes` works, the context of `k8sdev01` is unchanged and still the default
 
-### Task 6: Istio, Argo CD and the folder `cluster/`
+### Task 6: Istio, Argo CD and the branch `project/nodecw`
 
-**Files:**
-- Create: `cluster/argocd-values.yaml` (copy of `kubernetes/argocd-values.yaml`)
-- Create: `cluster/kube-app-infra.yaml`, `cluster/infra/apps.yaml` (only `infra-kubectl` for now)
-- Create: `cluster/infra/kubectl/kube-gateway-api-crd.yaml` (copy), `cluster/infra/kubectl/kube-coredns-custom.yaml`
-- Modify: `renovate.json`, `AGENTS.md` (section "Structure"), `docs/kubernetes.md` (section "Structure")
+**Files** (all on `project/nodecw`, created from `master` after Tasks 3 to 5 are merged):
+- Move: everything in `kubernetes/<domain>/helm/` and `kubernetes/<domain>/kubectl/`, `kubernetes/secrets/*.yaml` and `kubernetes/kube-vault.yaml` to `kubernetes/parked/` with the same path below it, except the two files of the next line
+- Modify: `kubernetes/infra/kubectl/kube-coredns-custom.yaml`; `kube-gateway-api-crd.yaml` stays unchanged
+- Modify: `kubernetes/infra/apps.yaml` (only `infra-kubectl` for now, `infra-helm` comes with its first chart), every `kubernetes/kube-app-*.yaml` and `kubernetes/*/apps.yaml` (`targetRevision`)
+- Modify: `AGENTS.md` (section "Structure"), `docs/kubernetes.md` (section "Structure" and the line that says `parked/` no longer exists)
 
 **Interfaces:**
 - Consumes: context `nodecw`
-- Produces: the root Application `infra` of the new cluster with the path `cluster/infra`. Parts 2 to 4 add their files below `cluster/`
+- Produces: the root Application `infra` on `project/nodecw`. Parts 2 to 4 move files from `kubernetes/parked/` back to their place
 
-- [ ] **Step 1: Create the files**
+- [ ] **Step 1: Create the branch and park the files** with `git mv`, so that their history and later merges from `master` follow them
 
-- Every `path:` starts with `cluster/`, `targetRevision` stays `master`
-- `kube-coredns-custom.yaml`: the forward for `server.lan` goes to the NetBird address of `nodecw01`, the rest is unchanged
+- [ ] **Step 2: Change what differs**
+
+- `targetRevision: master` becomes `targetRevision: project/nodecw` in every root and domain Application
+- `kube-coredns-custom.yaml`: the forward for `server.lan` goes to the NetBird address of `nodecw01`
 - `argocd-values.yaml`: check every value that names a host or an address. The login through Keycloak only works from part 3 on, until then the admin password of the installation is used
-
-- [ ] **Step 2: Let Renovate see the folder:** in `renovate.json` every pattern that starts with `^kubernetes/` also matches `^cluster/`, for the managers `argocd` and `kubernetes` and the Keycloak regex
-
-Run: `grep -nE '\^kubernetes/' renovate.json` prints nothing, `npx --yes --package renovate renovate-config-validator renovate.json` reports no error
 
 - [ ] **Step 3: Check the manifests**
 
-Run: `kubeconform -strict -ignore-missing-schemas cluster/infra/kubectl && yamllint cluster && ! grep -rn "path: kubernetes/" cluster && ! grep -rn "docker01\|100\.67\.2\.1" cluster --include=*.yaml`
+Run: `kubeconform -strict -ignore-missing-schemas kubernetes/infra/kubectl && yamllint kubernetes/infra kubernetes/kube-app-*.yaml && ! grep -rn "targetRevision: master" kubernetes --include=apps.yaml --include=kube-app-*.yaml && ! grep -rn "path: kubernetes/parked" kubernetes`
 Expected: exit code 0
 
-- [ ] **Step 4: Update the docs:** `AGENTS.md` and `docs/kubernetes.md` say that `cluster/` belongs to the new cluster, `kubernetes/` to `k8sdev01`, and that `kubernetes/` is deleted after the move. Commit `feat(cluster): add the base of the new cluster`
+- [ ] **Step 4: Update the docs:** which cluster follows which branch, what `kubernetes/parked/` is for, that `project/nodecw` is not merged into `master` before `k8sdev01` is wiped. Commit `feat(kubernetes): prepare the base of the new cluster`
 
 - [ ] **Step 5 [operator]: Install Istio** in the context `nodecw` with the `istioctl` version that runs on `k8sdev01` and `istio/istio-operator.yaml`
 Expected: `istioctl verify-install` passes, `curl -I http://<public IP of nodecw01>` gets an answer from the gateway (404 is right, there is no route yet)
 
-- [ ] **Step 6 [operator]: Install Argo CD** as in `docs/kubernetes.md`, "1. Bootstrap Argo CD", with the chart version of `k8sdev01` and `cluster/argocd-values.yaml`
+- [ ] **Step 6 [operator]: Install Argo CD** as in `docs/kubernetes.md`, "1. Bootstrap Argo CD", with the chart version of `k8sdev01` and `argocd-values.yaml` of the branch
 
-- [ ] **Step 7 [operator]: After the merge** apply `cluster/kube-app-infra.yaml` in the context `nodecw`
-Expected: `infra` and `infra-kubectl` are `Synced` and `Healthy` in the new cluster. On `k8sdev01` `kubectl get applications -n argocd -o yaml | grep 'path: cluster/'` prints nothing
+- [ ] **Step 7 [operator]: After the push of the branch** apply `kubernetes/kube-app-infra.yaml` in the context `nodecw`. Check the context twice: on `k8sdev01` the same command would switch the live cluster to the new branch and prune its apps
+Expected: `kubectl --context nodecw get applications -n argocd` shows only `infra` and `infra-kubectl`, both `Synced` and `Healthy`. On `k8sdev01` `kubectl get applications -n argocd -o yaml | grep project/nodecw` prints nothing
 
 - [ ] **Step 8 [operator]: Reboot `nodecw01`.** Expected: 10 minutes later the node is `Ready` and both Applications are `Healthy` without help
 

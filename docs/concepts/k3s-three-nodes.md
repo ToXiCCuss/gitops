@@ -161,8 +161,10 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 
 ### Repository
 
-- The new cluster gets its own folder `cluster/` with the same structure as `kubernetes/`. Argo CD on `k8sdev01` follows `kubernetes/` on `master`, so a merge for the new cluster does not touch the old one
-- `kubernetes/` is deleted only after `k8sdev01` is wiped, because deleting a file prunes the resource
+- The folders stay as they are, both clusters use `kubernetes/`. They follow different branches: `k8sdev01` stays on `master`, the new cluster follows `project/nodecw`. So a change for the new cluster does not touch the old one
+- What must not be deployed (yet) is in `kubernetes/parked/<domain>/`. No Application reads this folder. A file moves to its place in `kubernetes/<domain>/` when its part is built
+- `master` is merged into `project/nodecw` regularly, so changes made for the old cluster are not lost
+- `project/nodecw` is merged into `master` only when `k8sdev01` is wiped (step 6). Merged earlier, a restarted `k8sdev01` would sync the new manifests and prune its own apps, and the way back would be gone
 - `gitops-prod` is dropped. Taken over: the DNS failover (step 7) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
 
 ### What the backups do not bring back
@@ -177,6 +179,17 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 | Istio, Argo CD | installed by hand, as today |
 | Anything created by hand | found by an inventory before the move |
 
+### Join token
+
+k3s nodes prove with a shared token that they belong to the cluster. Whoever has it can add a control plane node and read every Secret.
+
+- Created once with `openssl rand -hex 32`, kept in the password manager and on each node in `/etc/rancher/k3s/cluster-token` (root only, mode 600). Placed by hand; Ansible only checks that the file exists
+- Not in Git, and not in Vault: Vault runs inside the cluster that needs the token to start
+- `nodecw02` and `nodecw03` get the long form from `/var/lib/rancher/k3s/server/token` of `nodecw01` (`K10<hash of the CA>::server:<token>`). With it a node checks that it really talks to `nodecw01`. With the short form it would trust any server that answers, and the nodes share their network with other customers
+- Port 6443 is open only for the other nodes, so a leaked token alone is not enough from outside
+- It is also needed to restore an etcd snapshot. Leaked: `k3s token rotate`, then replace the file on every node
+- Pure workers get their own `agent-token` later, which cannot add a control plane node
+
 ### Both clusters at the same time
 
 Until the move the new cluster only works on copies:
@@ -190,13 +203,13 @@ Until the move the new cluster only works on copies:
 ## Migration
 
 1. **Prepare:** order the third Colossus, measure its disk, test the restore of every repository from pCloud, make the inventory
-2. **`nodecw01`:** new cluster with one node, folder `cluster/`
+2. **`nodecw01`:** new cluster with one node, follows the branch `project/nodecw`
 3. **Build** the platform there: Vault, PostgreSQL with the database Job, Keycloak, Forgejo, RustFS, backup CronJobs, monitoring, Valheim, NetBird server
 4. **Rehearse** the whole move with real backups, at least twice, until it runs from the written steps without improvising. The second run is timed
 5. **Move** in one window: stop the apps on the old servers, last backup, restore, NetBird server, public DNS records, start the Spring apps, switch on the CronJobs. The old servers are stopped, not deleted. Observe for a few days
 6. **Three members:** last restore test from pCloud, then reinstall `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`, directly one after the other, because with two members etcd needs both. Observe etcd for two weeks. If it stays unstable: Plan B
 7. **Spread** PostgreSQL, Vault, gateways and Prometheus, switch on the DNS failover, then switch off each node once as a test
-8. **Clean up:** `kubernetes/`, `docker/`, the roles and scripts for Docker and `docker01`, docs, archive of `gitops-prod`
+8. **Clean up:** `docker/`, the roles and scripts for Docker and `docker01`, docs, archive of `gitops-prod`
 
 Never run two instances against one database or one restic repository.
 
