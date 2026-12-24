@@ -17,7 +17,7 @@
 - SSH with key only is open on the public IP (emergency access without NetBird)
 - etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 60/45/5 s as on `k8sdev01`
 - `flannel-backend: wireguard-native`, `disable: [traefik, servicelb]`
-- Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4
+- Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4. Task 0 only reads, starts the backup jobs and stops Forgejo and Valheim for a short time
 - No secret in Git, in logs or in the chat. Tokens are placed by hand
 - **[operator]** marks steps that touch a host, a cluster, ZAP or a merge: they need the operator's approval or hand
 - Files in English, Conventional Commits, one pull request per task that changes files, nothing is pushed or merged without a request
@@ -31,6 +31,71 @@
 - `nodecw01` reboots: k3s, Istio and Argo CD must come back without help (test in Task 6)
 
 ---
+
+### Task 0: Full backup of both servers
+
+Comes before everything else. It changes no configuration, but Forgejo (1 to 2 minutes) and Valheim stop for a short time.
+
+**Interfaces:**
+- Produces: fresh snapshots of all five repositories in pCloud, a frozen copy that no sync overwrites, one encrypted archive per host with what no nightly backup holds
+
+- [ ] **Step 1 [operator]: Check the password manager.** It must hold: restic passwords of `docker`, `databases`, `vault`, `netbird` and `forgejo`, the pCloud `rclone.conf`, Vault unseal keys and root token. Create one new passphrase for the archives of Step 2
+
+- [ ] **Step 2 [operator]: Archive what no nightly backup holds** (host configuration, k3s with an etcd snapshot, NetBird identity). The archives contain secrets in plain text, so they are encrypted before they leave the host
+
+```bash
+# k8sdev01
+k3s etcd-snapshot save --name before-move
+export GPG_TTY=$(tty)
+umask 077
+tar -cz --ignore-failed-read /etc /var/lib/netbird /var/lib/rancher/k3s/server/token /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/db/snapshots \
+  | gpg --symmetric --cipher-algo AES256 --output /root/k8sdev01-before-move.tar.gz.gpg
+
+# docker01
+export GPG_TTY=$(tty)
+umask 077
+tar -cz --ignore-failed-read /etc /var/lib/netbird /var/spool/cron \
+  | gpg --symmetric --cipher-algo AES256 --output /root/docker01-before-move.tar.gz.gpg
+```
+
+Test on each host: `gpg --decrypt /root/<host>-before-move.tar.gz.gpg | tar -tz | wc -l` prints a number above 100, and on `k8sdev01` the list has a file below `db/snapshots/`. Copy both files to the PC with `scp`. They go to pCloud in Step 5
+
+- [ ] **Step 3 [operator]: Run every backup now, in this order.** The offsite sync is the last step of `backup-now.sh`, so everything else must be finished before it. Not between 02:00 and 06:00 UTC, when the nightly jobs run
+
+```bash
+# context of k8sdev01, check it first: kubectl config current-context
+kubectl -n forgejo create job forgejo-backup-before-move --from=cronjob/forgejo-backup
+kubectl -n vault create job vault-backup-before-move --from=cronjob/vault-backup
+kubectl -n forgejo wait --for=condition=complete --timeout=60m job/forgejo-backup-before-move
+kubectl -n vault wait --for=condition=complete --timeout=15m job/vault-backup-before-move
+
+# docker01. NetBird is only backed up by hand, so its last snapshot can be weeks old
+sudo netbird_backup.sh --background      # wait for the end: tail -f /var/log/netbird-backup.log
+sudo scripts/docker/backup-now.sh --background      # tail -f /var/log/backup-now.log
+```
+
+Expected: both Jobs complete, the last line of `backup-now.log` is `Backups and offsite sync are done`
+
+- [ ] **Step 4 [operator]: Check the snapshots in pCloud**, for `docker`, `databases`, `vault`, `netbird` and `forgejo`: `sudo scripts/docker/restore.sh --from pcloud snapshots <repository>`
+Expected: the newest snapshot of each one is from today
+
+- [ ] **Step 5 [operator]: Freeze this state.** The offsite sync mirrors the S3, so a later mistake there also reaches `Backups/s3`, and replaced files are gone after 30 days. First compare the free space with the size
+
+```bash
+docker exec offsite-sync rclone about pCloud:
+docker exec offsite-sync rclone size pCloud:/Backups/s3
+docker exec offsite-sync rclone copy pCloud:/Backups/s3 pCloud:/Backups/before-move
+docker exec offsite-sync rclone check pCloud:/Backups/s3 pCloud:/Backups/before-move --one-way
+docker cp /root/docker01-before-move.tar.gz.gpg offsite-sync:/tmp/
+docker exec offsite-sync rclone copy /tmp/docker01-before-move.tar.gz.gpg pCloud:/Backups/before-move/hosts
+docker exec offsite-sync rm /tmp/docker01-before-move.tar.gz.gpg
+```
+
+Upload the archive of `k8sdev01` from the PC to the same folder. Expected: `0 differences found`, both archives in `hosts`. `before-move` is deleted at the end of part 7, not earlier
+
+- [ ] **Step 6 [operator]: Clean up:** delete both archives in `/root` of the hosts and the two Jobs `*-before-move`
+
+That the data can be restored is proven in Task 2. What the inventory of Task 1 finds in no backup is added to `before-move` then.
 
 ### Task 1: Facts, capacity and inventory
 
@@ -63,6 +128,7 @@ Go: the sum of both hosts is at most 45 GB RAM, 12 cores and 450 GB disk (about 
 | `k8sdev01` | `helm list -A`, `kubectl get ns` | releases and namespaces that are not in Git |
 | `docker01` | `ls -la /root /root/docker /srv /etc/gitops`, `docker volume ls`, `systemctl list-timers`, `crontab -l` | files, volumes and jobs outside of the backup |
 | `docker01` | `sudo -u postgres psql -l` and `\dx` per database | databases and extensions |
+| NetBird dashboard (`proxy.rjst.de`) | pages Peers, Users, Policies, Groups, Networks, DNS, Reverse Proxy, Setup Keys | everything `docs/netbird.md` does not name: the new NetBird starts empty. Names only, no keys |
 
 - [ ] **Step 4: Write the inventory file:** one row per item with the columns item, where, in which backup, what happens in the new cluster (restored, created again, dropped). No empty cell in the last column: ask the operator where it is unclear
 
@@ -93,15 +159,15 @@ Go: `fdatasync` p99 at most 45 ms (the worst value known from the other servers)
 
 - [ ] **Step 4 [operator]: Restore every repository from pCloud only**
 
-Make a fresh NetBird backup first (`sudo netbird_backup.sh --background` on `docker01`) and wait for the next offsite sync. Then install `restic` and `rclone` on the new server and take `rclone.conf` and the passwords from the password manager, nothing from the old servers.
+Install `restic` and `rclone` on the new server and take `rclone.conf` and the passwords from the password manager, nothing from the old servers.
 
 ```bash
 for repository in backups/docker databases/restic vault/raft netbird/restic forgejo/restic; do
-  restic -r "rclone:pCloud:/Backups/s3/$repository" restore latest --target "/root/restore/$repository"
+  restic -r "rclone:pCloud:/Backups/before-move/$repository" restore latest --target "/root/restore/$repository"
 done
 ```
 
-Expected: five restores without an error, each snapshot at most two days old
+Expected: five restores without an error, each snapshot from the day of Task 0
 
 - [ ] **Step 5 [operator]: Prove that the data is usable**
 
@@ -112,7 +178,7 @@ Expected: five restores without an error, each snapshot at most two days old
 | Forgejo | bare repositories in the snapshot | `git fsck` of one repository is clean |
 | NetBird | `sqlite3 store.db 'PRAGMA integrity_check'` | `ok` |
 | Valheim | `find` from `docs/backups.md`, section "Game servers" | newest world files are not empty |
-| Files of `er-launcher` | `rclone size pCloud:/Backups/s3/er-launcher` | same number of objects as the bucket in RustFS |
+| Files of `er-launcher` | `rclone size pCloud:/Backups/before-move/er-launcher` | same number of objects as the bucket in RustFS on the day of Task 0 |
 
 No-go: a failed line is fixed and repeated before Task 5.
 
@@ -167,7 +233,7 @@ Expected: FAIL, `k3s_join_config` is undefined
 
 - [ ] **Step 3: Implement the variables**
 
-- `nodecw01` joins the lists `node_exporter_hosts`, `node_exporter_pvc_usage_hosts`, `firewall_hosts`, `netbird_hosts`, `k3s_hosts`
+- `nodecw01` joins the lists `node_exporter_hosts`, `node_exporter_pvc_usage_hosts`, `firewall_hosts`, `k3s_hosts`. It joins `netbird_hosts` in part 3, when the new NetBird server runs
 - `k3s_server_config` has the flags of `host_config.k8sdev01.k3s_config` without `cluster-init`, plus the two `etcd-arg` values and `tls-san` with all addresses of the map. `k3s_config` of every host in the map is `k3s_server_config`
 - Rules of the new nodes: pod CIDR, service CIDR, 80, 443 as on `k8sdev01`, and `{ port: 22, proto: tcp, comment: "SSH with key, emergency access without NetBird" }`. The SSH rule also goes to `k8sdev01` and `docker01`
 
@@ -209,7 +275,7 @@ Expected: the only new rule on each host is SSH
 - [ ] **Step 2 [operator]: Base setup:** `hostnamectl set-hostname nodecw01`, install `ansible` and `git`, clone the repository to `/root/gitops`, run `site.yml` once
 Expected: it stops at the `assert` for the token, `/usr/local/bin/k3s` does not exist
 
-- [ ] **Step 3 [operator]: Join the live NetBird** with a one-time setup key and `--wireguard-port 51821`, put the peer into `k8s-users`, **not** into `k8s-dns-clients` (CoreDNS would loop, `docs/netbird.md`). It gets no policy to `docker01`: nothing in the new cluster may reach the old databases
+- [ ] **Step 3: No NetBird yet.** `nodecw01` does not join the old network (`proxy.rjst.de`): nothing in the new cluster may reach the old databases. Until part 3 the only access is SSH over the public IP. Check on the node: `command -v netbird` prints nothing
 
 - [ ] **Step 4 [operator]: Create the token** with `openssl rand -hex 32`, save it in the password manager, place it with `install -D -m 600 /dev/stdin /etc/rancher/k3s/cluster-token` (paste, Ctrl-D, so it is not in the shell history), run `site.yml` again. Afterwards save the long form from `/var/lib/rancher/k3s/server/token` too: `nodecw02` and `nodecw03` join with it in part 6
 
@@ -221,7 +287,7 @@ Expected: it stops at the `assert` for the token, `/usr/local/bin/k3s` does not 
 | `k3s kubectl get --raw /healthz/etcd` | `ok` |
 | `ps` of k3s and `config.yaml` | both `etcd-arg` values are set |
 | from the PC without NetBird: 6443, 2379, 2380, 10250, 10257, 10259, 2381 | time out |
-| from the PC without NetBird: SSH, also after `netbird down` on the node | works |
+| from the PC without NetBird: SSH | works |
 | `site.yml --check --diff` once more | `changed=0` |
 
 - [ ] **Step 6 [operator]: Access from the PC:** copy the kubeconfig as context `nodecw` with the server `https://127.0.0.1:16443` and use `ssh -L 16443:127.0.0.1:6443 root@<public IP>`
@@ -244,8 +310,8 @@ Expected: `kubectl --context nodecw get nodes` works, the context of `k8sdev01` 
 - [ ] **Step 2: Change what differs**
 
 - `targetRevision: master` becomes `targetRevision: project/nodecw` in every root and domain Application
-- `kube-coredns-custom.yaml`: the forward for `server.lan` goes to the NetBird address of `nodecw01`
-- `argocd-values.yaml`: check every value that names a host or an address. The login through Keycloak only works from part 3 on, until then the admin password of the installation is used
+- `kube-coredns-custom.yaml`: the forward for `server.lan` is removed, there is no NetBird on the node yet. Part 3 decides whether the new cluster still needs it
+- `argocd-values.yaml`: check every value that names a host or an address. The login through Keycloak only works from part 4 on, until then the admin password of the installation is used
 
 - [ ] **Step 3: Check the manifests**
 
@@ -270,6 +336,7 @@ Expected: `kubectl --context nodecw get applications -n argocd` shows only `infr
 
 | Task | Way back |
 |---|---|
+| 0 | nothing to undo, `before-move` stays |
 | 3 | `git revert` |
 | 4 | move the SSH rule to `firewall_rules_removed`, run the role |
 | 5, 6 | reinstall `nodecw01`, `git revert`. The old servers are not affected |

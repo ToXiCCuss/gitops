@@ -33,7 +33,7 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 | PostgreSQL | CloudNativePG, three instances | failover included, `pg_partman` as an official image, CNCF incubating project |
 | Databases and logins | own Job with `databases/postgresql.yaml` | keeps the role model, `removed:` and the passwords in Vault |
 | Prometheus | two instances on different nodes | alerts still work when one node is lost |
-| NetBird server | stays on SQLite, one replica on a fixed node | the smallest change, and NetBird does not depend on PostgreSQL |
+| NetBird server | set up from scratch as `vpn.rjst.de`, SQLite, one replica on a fixed node | runs next to the old one (`proxy.rjst.de`), so the devices move one by one before the window; NetBird does not depend on PostgreSQL |
 | Object storage | RustFS stays, one replica | no change of the software; an outage of its node is accepted |
 | Dropped | Arcane, cAdvisor, Docker, Podman, NetBird reverse proxy, Traefik, CrowdSec | not needed any more; CrowdSec also for privacy reasons |
 
@@ -113,15 +113,29 @@ Research of 2026-12-24 in the NetBird docs:
 
 Design:
 
-- **The combined image as today** with SQLite and the same encryption key, as own manifests with one replica, not the chart. The data directory is copied, nothing is converted
-- The pod is pinned to one node with a `local-path` volume. `proxy.rjst.de` has one A record, the address of that node, so 443 and STUN (3478/udp, `hostPort`) use the same address. The DNS failover does not touch this record
+- **A new installation as `vpn.rjst.de`** (operator, 2026-12-24), no data is taken over. Until `docker01` is wiped the old server keeps running as `proxy.rjst.de`
+- The combined image as today with SQLite, as own manifests with one replica, not the chart. New encryption key, kept in Vault and in the password manager
+- The pod is pinned to one node with a `local-path` volume. `vpn.rjst.de` has one A record, the address of that node, so 443 and STUN (3478/udp, `hostPort`) use the same address. The DNS failover does not touch this record
 - 443 goes through the public Istio gateway. Traefik, CrowdSec, the socket proxy and the reverse proxy are dropped
 - The built-in relay stays. Separate relays only if relayed connections turn out to matter
 - Backup every night as a CronJob with a short stop. Today it only runs by hand and before upgrades. If the node is lost for longer: restore on another node, change the pinning and the A record
 - The cluster must start without NetBird: images of the base components come from public registries
-- **verify:** a test instance with a copy of the data and its own host name before the real move: login, P2P, relay, gRPC and WebSocket through Istio without short timeouts, a client restart while the server is down
+- **verify** before the first device moves: login, P2P, relay, gRPC and WebSocket through Istio without short timeouts, a client restart while the server is down
 
-Rejected: PostgreSQL as the store. The pod could then move to another node on its own, but it needs a conversion of the databases with `pgloader`, and the VPN would depend on PostgreSQL.
+What is created again:
+
+| What | How |
+|---|---|
+| Groups, `NetworkResource`s, router, API proxy | by the operator from Git, with `managementURL: https://vpn.rjst.de` |
+| Users, admin group, API key of the operator, DNS zone, nameserver group, policies | by hand, `docs/netbird.md`, "Configuration for Kubernetes", and the inventory of the old dashboard |
+| Devices | each one joins once and gets a new NetBird address |
+
+A device is connected to one of the two networks at a time. The app names (`*.pcloud.rjst.de`) are the same in both and lead to the cluster of the network the device is in.
+
+Rejected:
+
+- Copy of the old data: the server would have to switch within the window, with the risk of being locked out, and old peers and policies would come along
+- PostgreSQL as the store: the pod could move to another node on its own, but the VPN would depend on PostgreSQL
 
 ### Protection of the NetBird dashboard
 
@@ -134,7 +148,7 @@ What is lost: known attack patterns against the dashboard and the API are no lon
 - NetBird updates are installed soon after the release, because nothing in front catches a known hole
 - The dashboard and `/api` stay public (operator, 2026-12-24): if they were only reachable through NetBird, a broken NetBird would lock the operator out
 
-`proxy.rjst.de` is added to the public Gateway, its certificate and `ingress-policy-public`.
+`vpn.rjst.de` is added to the public Gateway, its certificate and `ingress-policy-public`.
 
 Its requests are in the access log of the public gateway like those of every other public host (operator, 2026-12-24): attacks on the dashboard are visible in Grafana ("Public traffic"). The client addresses of the NetBird devices are therefore kept in Loki for 7 days.
 
@@ -196,17 +210,17 @@ Until the move the new cluster only works on copies:
 
 - Its CronJobs for backups, the offsite sync and Renovate are suspended, it never writes to the old S3 or to pCloud
 - Its databases are its own, loaded from dumps. Nothing in it connects to `docker01`
-- The NetBird server runs with a copy of the data under a test host name. The NetBird operator of the new cluster only talks to this copy, never to the live server
+- Its NetBird server is the new one (`vpn.rjst.de`). The NetBird operator of the new cluster only talks to this one, never to `proxy.rjst.de`. `nodecw01` never joins the old network
 - No Spring app of `prod` is started before the move, it could send mails or call other services
 - Alerts of the new cluster do not go to Discord
 
 ## Migration
 
-1. **Prepare:** order the third Colossus, measure its disk, test the restore of every repository from pCloud, make the inventory
+1. **Prepare:** full backup of both servers with a frozen copy in pCloud, order the third Colossus, measure its disk, test the restore of every repository from pCloud, make the inventory
 2. **`nodecw01`:** new cluster with one node, follows the branch `project/nodecw`
-3. **Build** the platform there: Vault, PostgreSQL with the database Job, Keycloak, Forgejo, RustFS, backup CronJobs, monitoring, Valheim, NetBird server
+3. **Build** the platform there: Vault, PostgreSQL with the database Job, RustFS, backup CronJobs, the new NetBird server, Keycloak, Forgejo, monitoring, Valheim. One device of the operator joins the new NetBird, the others follow until step 5
 4. **Rehearse** the whole move with real backups, at least twice, until it runs from the written steps without improvising. The second run is timed
-5. **Move** in one window: stop the apps on the old servers, last backup, restore, NetBird server, public DNS records, start the Spring apps, switch on the CronJobs. The old servers are stopped, not deleted. Observe for a few days
+5. **Move** in one window: stop the apps on the old servers, last backup, restore, public DNS records, start the Spring apps, switch on the CronJobs. The old servers are stopped, not deleted. Observe for a few days
 6. **Three members:** last restore test from pCloud, then reinstall `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`, directly one after the other, because with two members etcd needs both. Observe etcd for two weeks. If it stays unstable: Plan B
 7. **Spread** PostgreSQL, Vault, gateways and Prometheus, switch on the DNS failover, then switch off each node once as a test
 8. **Clean up:** `docker/`, the roles and scripts for Docker and `docker01`, docs, archive of `gitops-prod`
@@ -218,12 +232,13 @@ Never run two instances against one database or one restic repository.
 - Between steps 5 and 6 `nodecw01` carries everything alone, without HA
 - Whether three etcd members run stably on these disks is only known after step 6, when the old servers are gone. Then only Plan B is left
 - Something that is in no backup and in no inventory is lost when the old servers are wiped
-- The move is one long outage. NetBird is part of it: SSH over the public IP is the only way in meanwhile
+- The move is one long outage of the apps. NetBird is not part of it: both servers run, SSH over the public IP is the second way in
+- A device that was forgotten still reaches the old network only. The inventory lists all peers and users
 
 ## Rollback
 
 - Before step 5: throw the new cluster away, nothing else has changed
-- Step 5 and the days after: stop the new cluster, start the old servers, set the DNS records back. Data written since the move is lost, so the decision is made within the window if possible
+- Step 5 and the days after: stop the new cluster, start the old servers, set the DNS records back, connect the devices to `proxy.rjst.de` again. Data written since the move is lost, so the decision is made within the window if possible
 - After step 6: restore from the backups
 
 ## Open questions
