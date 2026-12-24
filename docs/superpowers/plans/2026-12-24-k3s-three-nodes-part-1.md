@@ -1,122 +1,81 @@
-# Three-Node Cluster Part 1: Prepare the Cluster - Implementation Plan
+# Three-Node Cluster Part 1: Base of the New Cluster - Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `k8sdev01` runs on its public node address and `nodecw02` has joined as an agent that takes no apps yet, after the backups were proven to be restorable from pCloud alone.
+**Goal:** `nodecw01` runs a new, empty k3s cluster that Argo CD fills from the folder `cluster/`, and all backups were proven to be restorable from pCloud alone.
 
-**Architecture:** The Ansible roles learn more than one node: a map of node addresses decides `node-ip`, the join and the firewall rules between the nodes. The new server is first a test bench for the disk, the restore and a rehearsal of the address change, then it is reinstalled and joins. A taint keeps every app away from it until part 5.
+**Architecture:** The third server is first a test bench for disk and restore, then it is reinstalled as `nodecw01`. The Ansible roles learn the new nodes through a map of node addresses that decides `node-ip`, the join and the firewall rules between them. The old servers and the folder `kubernetes/` stay untouched.
 
-**Tech Stack:** k3s v1.37.4+k3s1, Ansible (runs locally on each host from `/root/gitops/ansible`), UFW, Argo CD, RustFS, restic, rclone, fio
+**Tech Stack:** k3s v1.37.4+k3s1, Ansible (runs locally on each host from `/root/gitops/ansible`), UFW, Istio (`istioctl`), Argo CD (Helm), restic, rclone, fio
 
 **Spec:** `docs/concepts/k3s-three-nodes.md`, order of all parts: `docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md`
 
 ## Global Constraints
 
-- Host names: `k8sdev01` (until part 7), `nodecw02`. OS of new hosts: Debian 13
-- Cluster ports 6443, 2379-2380, 10250 TCP and 51820 UDP are open only for the other nodes
-- SSH with key only is open on the public IP of every host (emergency access without NetBird)
-- etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election stays 60/45/5 s
-- `flannel-backend: wireguard-native` stays, no `traefik`, no `servicelb`
+- Host names: `nodecw01` now, `nodecw02` and `nodecw03` in part 6. OS: Debian 13
+- `node-ip` is the public IPv4. Cluster ports 6443, 2379-2380, 10250 TCP and 51820 UDP are open only for the other nodes
+- SSH with key only is open on the public IP (emergency access without NetBird)
+- etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 60/45/5 s as on `k8sdev01`
+- `flannel-backend: wireguard-native`, `disable: [traefik, servicelb]`
+- Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4
 - No secret in Git, in logs or in the chat. Tokens are placed by hand
-- **[operator]** marks steps that touch a host, the cluster, Vault, ZAP or a merge: they need the operator's approval or hand
-- Files in English, commits in Conventional Commits, one pull request per task that changes files, nothing is pushed or merged without a request
+- **[operator]** marks steps that touch a host, a cluster, ZAP or a merge: they need the operator's approval or hand
+- Files in English, Conventional Commits, one pull request per task that changes files, nothing is pushed or merged without a request
 
 ## Review Focus
 
-- `nodecw02` reboots while `k8sdev01` is down: the agent must reconnect on its own afterwards (test in Task 7)
-- The playbook runs on `k8sdev01` before the address change was done by hand: it must refuse and change nothing (test in Task 4)
-- The playbook runs on `nodecw02` without the token file: it must stop with a clear message before k3s is installed (test in Task 7)
-- A public IP is changed by ZAP later: `docs/ansible.md` must say that the address procedure is needed again (Task 6)
-- RustFS is down when an etcd snapshot is due: the local snapshot must still be written (test in Task 2)
+- The playbook runs on `k8sdev01` after the change: it must report no change in the k3s role (test in Task 3)
+- The playbook runs on `nodecw01` without the token file: it must stop before k3s is installed (test in Task 5)
+- Argo CD on `k8sdev01` sees the folder `cluster/`: no Application may pick it up (test in Task 6)
+- `nodecw01` reboots: k3s, Istio and Argo CD must come back without help (test in Task 6)
+- The host firewall is enabled while NetBird is not connected: SSH over the public IP must still work (test in Task 5)
 
 ---
 
-### Task 1: Facts and capacity
+### Task 1: Facts, capacity and inventory
 
 **Files:**
 - Modify: `docs/setup.md` (table "Überblick", German file)
+- Create: `docs/concepts/k3s-three-nodes-inventory.md`
 
 **Interfaces:**
-- Produces: `IP_K8SDEV01` (public IPv4 of `k8sdev01`) for Tasks 4 to 7, go or no-go for one Colossus carrying both servers
+- Produces: go or no-go for one Colossus carrying everything, the inventory for the runbook of part 5
 
-- [ ] **Step 1 [operator]: Read the hardware of both hosts**
-
-Run on `k8sdev01` and `docker01`: `nproc; free -g; lsblk; df -h /; ip -4 route get 1.1.1.1`
-Expected: 16 CPUs, about 62 GB RAM, 640 GB disk. `src` in the last line is the public IP. If `df` still shows the old size (200 or 300 GB), the partition was not grown after the upgrade: grow it before Task 6.
+- [ ] **Step 1 [operator]: Read the hardware of both hosts:** `nproc; free -g; lsblk; df -h /`
+Expected: 16 CPUs, about 62 GB RAM, 640 GB disk (the docs still show the size before the upgrade)
 
 - [ ] **Step 2 [operator]: Read the 7-day peaks in Grafana (Explore, Prometheus)**
 
 ```promql
 max_over_time((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)[7d:5m]) / 2^30
 max_over_time((sum by (instance) (rate(node_cpu_seconds_total{mode!="idle"}[5m])))[7d:5m])
-node_filesystem_size_bytes{mountpoint="/"} / 2^30 - node_filesystem_avail_bytes{mountpoint="/"} / 2^30
+(node_filesystem_size_bytes{mountpoint="/"} - node_filesystem_avail_bytes{mountpoint="/"}) / 2^30
 ```
 
-Go: the sum of both hosts is at most 45 GB RAM, 12 cores and 450 GB disk (about 70 % of one Colossus). No-go: stop and discuss what stays on `docker01` longer.
+Go: the sum of both hosts is at most 45 GB RAM, 12 cores and 450 GB disk (about 70 % of one Colossus). No-go: stop and discuss what is left out until part 6.
 
-- [ ] **Step 3: Correct the hardware columns of both hosts in `docs/setup.md`** with the values of Step 1
+- [ ] **Step 3 [operator]: List what may be in no backup**
 
-- [ ] **Step 4: Commit** `docs: update the hardware of both servers`
+| Where | Command | Looked for |
+|---|---|---|
+| `k8sdev01` | `kubectl get pvc -A` | volumes besides Forgejo |
+| `k8sdev01` | `kubectl get secrets -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,TYPE:.type,TRACKING:.metadata.annotations.argocd\.argoproj\.io/tracking-id,LABEL:.metadata.labels.app\.kubernetes\.io/instance` | Secrets that neither Argo CD, Helm nor an operator owns. Names only, never values |
+| `k8sdev01` | `helm list -A`, `kubectl get ns` | releases and namespaces that are not in Git |
+| `docker01` | `ls -la /root /root/docker /srv /etc/gitops`, `docker volume ls`, `systemctl list-timers`, `crontab -l` | files, volumes and jobs outside of the backup |
+| `docker01` | `sudo -u postgres psql -l` and `\dx` per database | databases and extensions |
 
-### Task 2: etcd snapshots leave the node
+- [ ] **Step 4: Write the inventory file:** one row per item with the columns item, where, in which backup, what happens in the new cluster (restored, created again, dropped). No empty cell in the last column: ask the operator where it is unclear
 
-etcd snapshots contain every Kubernetes Secret in plain text. They go to RustFS on `docker01`, but **not** to pCloud: after a total loss the cluster is rebuilt from Git and the Vault backup.
+- [ ] **Step 5: Correct the hardware columns in `docs/setup.md`**, commit `docs: add the inventory for the move to the new cluster`
 
-**Files:**
-- Modify: `docker/rustfs/identities.json`
-- Create: `kubernetes/secrets/k3s-etcd-snapshot-s3-config.yaml`
-- Modify: `ansible/group_vars/all/main.yml` (`host_config.k8sdev01.k3s_config`)
-- Modify: `docs/backups.md` ("Not covered", restore), `docs/ansible.md` (row "Etcd")
-
-**Interfaces:**
-- Produces: bucket and identity `k3s-etcd`, Secret `kube-system/k3s-etcd-snapshot-s3-config`
-
-- [ ] **Step 1: Declare bucket and identity in `identities.json`**
-
-Bucket `k3s-etcd`, identity `{ "name": "k3s-etcd", "access": "readwrite", "buckets": ["k3s-etcd"] }`. Do **not** add the bucket to `offsite-sync` or `restic-backup`.
-
-Run: `jq -e '(.buckets | index("k3s-etcd")) and ([.identities[] | select(.name == "offsite-sync") | .buckets[]] | index("k3s-etcd") | not)' docker/rustfs/identities.json`
-Expected: `true`
-
-- [ ] **Step 2 [operator]: Create bucket and keys**
-
-After the merge, on `docker01`: `cd /root/gitops && git pull && sudo scripts/docker/setup-rustfs.sh --dry-run`, then without `--dry-run`. Expected: the test of the identity `k3s-etcd` passes. Then check that the next offsite sync ends without an error: `docker logs offsite-sync --since 24h`.
-
-- [ ] **Step 3 [operator]: Copy the keys for the cluster, before the pull request of Step 4 is merged**
-
-`vault kv put argocd/k3s-etcd-snapshot s3_access_key=... s3_secret_key=...` with the values of `docker/s3/k3s-etcd`. Without this path the whole Application `secrets` does not render.
-
-- [ ] **Step 4: Create the Secret manifest**
-
-Take over `gitops-prod/kubernetes/secrets/k3s-etcd-snapshot-s3-config.yaml` with `etcd-s3-folder: gitops` and a comment that fits this repository.
-
-Run: `kubeconform -strict -ignore-missing-schemas kubernetes/secrets/k3s-etcd-snapshot-s3-config.yaml && yamllint kubernetes/secrets/k3s-etcd-snapshot-s3-config.yaml`
-Expected: no error
-
-- [ ] **Step 5: Add to `k3s_config` of `k8sdev01`:** `etcd-s3: true`, `etcd-s3-config-secret: k3s-etcd-snapshot-s3-config`
-
-- [ ] **Step 6: Update both docs**, including the reason why the bucket is not in pCloud, then commit `feat(k3s): store the etcd snapshots on RustFS`
-
-- [ ] **Step 7 [operator]: Apply and test on `k8sdev01`**
-
-`ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff` shows only the two new keys, then apply (k3s restarts once). Then `k3s etcd-snapshot save --name test-s3` and `k3s etcd-snapshot list`.
-Expected: `test-s3` is listed twice, as `file://` and as `s3://`.
-
-- [ ] **Step 8 [operator]: Test with RustFS stopped**
-
-On `docker01` `docker stop rustfs`, on `k8sdev01` `k3s etcd-snapshot save --name test-no-s3`, then `docker start rustfs`.
-Expected: the local file exists in `/var/lib/rancher/k3s/server/db/snapshots`, only the upload failed.
-
-- [ ] **Step 9 [operator]: Save the server token** (`/var/lib/rancher/k3s/server/token`) in the password manager. A snapshot cannot be restored without it.
-
-### Task 3: New server as test bench
+### Task 2: New server as test bench
 
 **Files:**
-- Create: `docs/concepts/k3s-three-nodes-measurements.md` (disk, restore, rehearsal: date, command, result)
+- Create: `docs/concepts/k3s-three-nodes-measurements.md` (date, command, result)
 
 **Interfaces:**
 - Consumes: pCloud `rclone.conf`, restic passwords and Vault unseal keys from the password manager
-- Produces: `IP_NODECW02`, go or no-go for the disk, a proven restore, corrected steps for Task 6
+- Produces: public IPv4 of `nodecw01`, go or no-go for the disk, a proven restore
 
 - [ ] **Step 1 [operator]: Order the third Colossus** at the same location as the other two, monthly and not Lifetime, Debian 13, SSH key of the operator
 
@@ -130,11 +89,11 @@ fio --name=qd1 --ioengine=sync --rw=write --bs=4k --size=1g --fdatasync=1 --runt
 
 Go: `fdatasync` p99 at most 45 ms (the worst value known from the other servers) and max below 10 s (the election timeout). No-go: ask ZAP for another host before anything else.
 
-- [ ] **Step 3 [operator]: Measure the way to `k8sdev01`:** `ping -c 100 IP_K8SDEV01`. Go: average below 5 ms, no loss.
+- [ ] **Step 3 [operator]: Measure the way to both old servers:** `ping -c 100 <public IP>`. Go: average below 5 ms, no loss
 
 - [ ] **Step 4 [operator]: Restore every repository from pCloud only**
 
-Install `restic` and `rclone`, take `rclone.conf` and the passwords from the password manager, nothing from the servers.
+Make a fresh NetBird backup first (`sudo netbird_backup.sh --background` on `docker01`) and wait for the next offsite sync. Then install `restic` and `rclone` on the new server and take `rclone.conf` and the passwords from the password manager, nothing from the old servers.
 
 ```bash
 for repository in backups/docker databases/restic vault/raft netbird/restic forgejo/restic; do
@@ -142,196 +101,175 @@ for repository in backups/docker databases/restic vault/raft netbird/restic forg
 done
 ```
 
-restic asks for the password of each repository. Expected: five restores without an error, each snapshot at most two days old (`netbird` as old as the last manual run: make a new one first with `netbird_backup.sh`).
+Expected: five restores without an error, each snapshot at most two days old
 
 - [ ] **Step 5 [operator]: Prove that the data is usable**
 
 | Data | Check | Expected |
 |---|---|---|
-| PostgreSQL | install PostgreSQL 18 with `pg_partman` and `pg_cron` from the PGDG repository, create the roles of `postgresql/globals.sql`, load `keycloak.sql` and `forgejo.sql` with `ON_ERROR_STOP=on` | no error; the number of rows in `user_entity` (keycloak) and `repository` (forgejo) matches the live databases |
+| PostgreSQL | PostgreSQL 18 with `pg_partman` and `pg_cron` from the PGDG repository, roles of `postgresql/globals.sql`, then load **every** dump with `ON_ERROR_STOP=on` | no error; row counts of `user_entity` (keycloak) and `repository` (forgejo) match the live databases |
 | Vault | local `vault server` with an empty Raft store, `vault operator raft snapshot restore -force`, unseal with the keys from the password manager | `vault kv list argocd` shows the known names |
-| Forgejo | file tree of the snapshot | the bare repositories are there, `git fsck` of one is clean |
+| Forgejo | bare repositories in the snapshot | `git fsck` of one repository is clean |
 | NetBird | `sqlite3 store.db 'PRAGMA integrity_check'` | `ok` |
 | Valheim | `find` from `docs/backups.md`, section "Game servers" | newest world files are not empty |
+| Files of `er-launcher` | `rclone size pCloud:/Backups/s3/er-launcher` | same number of objects as the bucket in RustFS |
 
-No-go: any failed line is fixed and repeated before Task 6.
+No-go: a failed line is fixed and repeated before Task 5.
 
-- [ ] **Step 6 [operator]: Rehearse the address change** on this server
+- [ ] **Step 6: Write the results and the time each restore took into the measurements file**, commit `docs: record the measurements of the third server`
 
-Copy the k3s role settings by hand: k3s v1.37.4+k3s1 with `cluster-init`, `node-ip: 10.254.0.1` on `dummy0`, `flannel-backend: wireguard-native`, one test Deployment with a `local-path` volume. Then follow `docs/ansible.md`, "Change the node address", in the direction dummy address to public IP, with the `etcd-arg` values of the Global Constraints added in the same step.
-Expected: the node is `Ready` with the public IP as `INTERNAL-IP`, the Deployment runs and its volume still has its data. Write down the duration and every deviation from the documented steps.
+- [ ] **Step 7 [operator]: Reinstall the server** in the ZAP panel (Debian 13): it held restored secrets in plain text
 
-- [ ] **Step 7: Write the results into the measurements file**, commit `docs: record the measurements of the third server`
-
-- [ ] **Step 8 [operator]: Reinstall the server** in the ZAP panel (Debian 13): it held restored secrets in plain text and a test cluster
-
-### Task 4: Ansible knows more than one node
+### Task 3: Ansible knows the new nodes
 
 **Files:**
 - Modify: `ansible/group_vars/all/main.yml`
-- Modify: `ansible/roles/k3s/defaults/main.yml`, `tasks/main.yml`, `handlers/main.yml`
+- Modify: `ansible/roles/k3s/defaults/main.yml`, `ansible/roles/k3s/tasks/main.yml`
 - Create: `ansible/tests/k3s_nodes.yml`
 
 **Interfaces:**
-- Consumes: `IP_K8SDEV01` (Task 1), `IP_NODECW02` (Task 3)
+- Consumes: public IPv4 of `nodecw01` (Task 2)
 - Produces in `group_vars`:
-  - `k3s_node_addresses`: map of host name to public IPv4, with `k8sdev01` and `nodecw02`
-  - `k3s_first_server: k8sdev01`, `k3s_agent_hosts: [nodecw02]`
-  - `k3s_node_ip`: address of `_scope_host` from the map
-  - `k3s_is_agent`: bool, `_scope_host in k3s_agent_hosts`
-  - `k3s_service`: `k3s-agent` for agents, otherwise `k3s`
-  - `k3s_join_config`: for agents `{server: https://<address of k3s_first_server>:6443, token-file: /etc/rancher/k3s/cluster-token}`, otherwise `{}`
-  - `k3s_peer_ports` and `_k3s_peer_firewall_rules`: as in `gitops-prod/ansible/group_vars/all/main.yml`, plus `10249/tcp` (kube-proxy metrics)
-  - `firewall_rules`: rules of the host plus the peer rules (only for `k3s_hosts`)
+  - `k3s_node_addresses`: map of host name to public IPv4, only the new nodes (now `nodecw01`)
+  - `k3s_first_server: nodecw01`
+  - `k3s_node_ip`: address of `_scope_host` from the map, for any other host `10.254.0.1` (`k8sdev01` keeps its dummy address)
+  - `k3s_join_config`: `{}` for hosts outside the map; `{cluster-init: true, token-file: /etc/rancher/k3s/cluster-token}` for the first server; `{server: https://<address of the first server>:6443, token-file: ...}` for the others
+  - `k3s_server_config`: the flags all new nodes share
+  - `k3s_peer_ports` and `_k3s_peer_firewall_rules`: as in `gitops-prod/ansible/group_vars/all/main.yml`
 
 - [ ] **Step 1: Write the failing test `ansible/tests/k3s_nodes.yml`**
 
-A play on `localhost` without facts and without `become` that loads `../group_vars/all/main.yml` with `vars_files` and has one `assert` task per host, chosen with `-e _scope_host=<name>`:
+A play on `localhost` without facts and without `become` that loads `../group_vars/all/main.yml` with `vars_files` and has one `assert` task per host, chosen with `-e _scope_host=<name>`. The addresses are overridden with `-e '{"k3s_node_addresses": {"nodecw01": "192.0.2.11", "nodecw02": "192.0.2.12", "nodecw03": "192.0.2.13"}}'`, so the test does not depend on real values.
 
 ```yaml
-# k8sdev01
-- k3s_node_ip == k3s_node_addresses['k8sdev01']
-- not k3s_is_agent
-- k3s_service == 'k3s'
+# k8sdev01: unchanged
+- k3s_node_ip == '10.254.0.1'
 - k3s_join_config == {}
+- k3s_config['cluster-init'] and 'etcd-arg' not in k3s_config
+- firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'search', '^192\.0\.2\.') | list | length == 0
+# nodecw01
+- k3s_node_ip == '192.0.2.11'
+- k3s_join_config == {'cluster-init': true, 'token-file': '/etc/rancher/k3s/cluster-token'}
 - k3s_config['etcd-arg'] == ['heartbeat-interval=1000', 'election-timeout=10000']
-- firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'equalto', k3s_node_addresses['nodecw02']) | list | length == k3s_peer_ports | length
-- firewall_rules | selectattr('from_ip', 'undefined') | selectattr('port', 'equalto', 22) | list | length == 1
+- k3s_config['flannel-backend'] == 'wireguard-native' and k3s_config['disable'] == ['traefik', 'servicelb']
+- "'leader-elect-lease-duration=60s' in k3s_config['kube-scheduler-arg']"
+- firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'in', ['192.0.2.12', '192.0.2.13']) | list | length == 2 * (k3s_peer_ports | length)
+- firewall_rules | selectattr('from_ip', 'undefined') | map(attribute='port') | map('int') | sort | list == [22, 80, 443]
 # nodecw02
-- k3s_is_agent
-- k3s_service == 'k3s-agent'
-- k3s_join_config.server == 'https://' ~ k3s_node_addresses['k8sdev01'] ~ ':6443'
-- "'cluster-init' not in k3s_config and 'etcd-arg' not in k3s_config and 'disable' not in k3s_config"
-- k3s_config['node-taint'] == ['nodecw.rjst.de/joining=true:NoSchedule']
-- firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'equalto', k3s_node_addresses['k8sdev01']) | list | length == k3s_peer_ports | length
-# docker01
-- firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'in', k3s_node_addresses.values() | list) | list | length == 0
+- k3s_join_config == {'server': 'https://192.0.2.11:6443', 'token-file': '/etc/rancher/k3s/cluster-token'}
+- "'cluster-init' not in k3s_config"
 ```
 
-- [ ] **Step 2: Run it**
+- [ ] **Step 2: Run it.** There is no Ansible on the PC: use a container with Ansible or a checkout of the branch on `docker01` (writes nothing)
 
-There is no Ansible on the PC: run it in a container with Ansible or in a checkout of the branch on `docker01` (writes nothing).
-Run: `for host in k8sdev01 nodecw02 docker01; do ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host || break; done`
-Expected: FAIL, `k3s_node_addresses` is undefined
+Run: `for host in k8sdev01 nodecw01 nodecw02; do ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host -e '<addresses of Step 1>' || break; done`
+Expected: FAIL, `k3s_join_config` is undefined
 
 - [ ] **Step 3: Implement the variables**
 
-- `nodecw02` joins the lists `node_exporter_hosts`, `node_exporter_pvc_usage_hosts`, `firewall_hosts`, `netbird_hosts`, `k3s_hosts`
-- `host_config` of `k8sdev01`, `docker01` and `nodecw02`: rule `{ port: 22, proto: tcp, comment: "SSH with key, emergency access without NetBird" }`
-- `host_config.k8sdev01.k3s_config`: `etcd-arg` with the two values
-- `host_config.nodecw02`: the rules for the pod CIDR, the service CIDR, 80 and 443 as on `k8sdev01`; `k3s_config` with `kube-proxy-arg: [metrics-bind-address=0.0.0.0]` and `node-taint` only, an agent does not know the server flags
+- `nodecw01` joins the lists `node_exporter_hosts`, `node_exporter_pvc_usage_hosts`, `firewall_hosts`, `netbird_hosts`, `k3s_hosts`
+- `k3s_server_config` has the flags of `host_config.k8sdev01.k3s_config` without `cluster-init`, plus the two `etcd-arg` values and `tls-san` with all addresses of the map. `k3s_config` of every host in the map is `k3s_server_config`
+- Rules of the new nodes: pod CIDR, service CIDR, 80, 443 as on `k8sdev01`, and `{ port: 22, proto: tcp, comment: "SSH with key, emergency access without NetBird" }`. The SSH rule also goes to `k8sdev01` and `docker01`
 
 - [ ] **Step 4: Implement the role**
 
-- `k3s_node_ip` and `k3s_node_interface` leave `defaults/main.yml`. The unit `k3s-node-address.service`, its template and the tag `k3s_node_address` are removed; new tasks stop, disable and delete the unit **after** the check of the `node-ip`
-- `INSTALL_K3S_EXEC` is `agent` for agents, otherwise `server`
-- Handler, final service task and the check of the unit flags use `k3s_service`
-- Agents: an `assert` before the installation that `/etc/rancher/k3s/cluster-token` exists, message: `/etc/rancher/k3s/cluster-token is missing. Place the token of k8sdev01 by hand first (docs/ansible.md, 'Add a node').`
+- `k3s_node_ip` leaves `defaults/main.yml`. The tasks of the unit `k3s-node-address` only run for hosts that are not in `k3s_node_addresses`
+- Hosts in the map: an `assert` before the installation that the token file exists, message: `/etc/rancher/k3s/cluster-token is missing. Place the cluster token by hand first (docs/ansible.md, 'Add a node').`
 - `config.yaml` is `{'node-ip': k3s_node_ip}` combined with `k3s_join_config` and `k3s_config`
-- The `assert` on a changed `node-ip` stays and moves **before** the installation and before every other change of the role
 
-- [ ] **Step 5: Run the test of Step 2 again.** Expected: PASS for all three hosts. Then `ansible-playbook -i inventory.ini site.yml --syntax-check` and `yamllint ansible/group_vars ansible/roles/k3s ansible/tests`, no error
+- [ ] **Step 5: Run the test of Step 2 again.** Expected: PASS for all three hosts. Then `ansible-playbook -i inventory.ini site.yml --syntax-check` and `yamllint ansible/group_vars ansible/roles/k3s ansible/tests` without an error
 
-- [ ] **Step 6 [operator]: Prove the guard on `k8sdev01`**, still with the old address, in a checkout of the branch: `ansible-playbook -i inventory.ini site.yml --tags k3s --check`
-Expected: it stops with "The node-ip in /etc/rancher/k3s/config.yaml differs from k3s_node_ip", nothing is changed
+- [ ] **Step 6 [operator]: Prove that `k8sdev01` does not change**, in a checkout of the branch there: `ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff`
+Expected: `changed=0` for the k3s role
 
-- [ ] **Step 7: Commit** `feat(ansible): support several k3s nodes`
+- [ ] **Step 7: Commit** `feat(ansible): support the nodes of the new cluster`
 
-### Task 5: Emergency access
+### Task 4: Emergency access to the old servers
 
-- [ ] **Step 1 [operator]: Merge Task 4**, then on `docker01` and `k8sdev01` `git pull` and `ansible-playbook -i inventory.ini site.yml --tags firewall --check --diff`, then apply
-Expected: the only new rules are SSH on both hosts and the peer rules for `nodecw02` on `k8sdev01`
+- [ ] **Step 1 [operator]: After the merge of Task 3**, on `docker01` and `k8sdev01`: `git pull`, `ansible-playbook -i inventory.ini site.yml --tags firewall --check --diff`, then apply
+Expected: the only new rule on each host is SSH
 
-- [ ] **Step 2 [operator]: Test from the PC with NetBird switched off:** `ssh root@<public IP>` for both hosts
-Expected: login with the key. `ssh -o PubkeyAuthentication=no root@<public IP>` is refused without a password prompt
+- [ ] **Step 2 [operator]: Test from the PC with NetBird switched off:** `ssh root@<public IP>` works with the key, `ssh -o PubkeyAuthentication=no root@<public IP>` is refused without a password prompt
 
 - [ ] **Step 3 [operator]: Open the ZAP console of both hosts once** and check that a login is possible
 
-### Task 6: Node address of `k8sdev01`
-
-Window: 30 minutes, all apps are down for some of it. Not at the time of the backups (02:00 to 06:00 UTC).
+### Task 5: k3s on `nodecw01`
 
 **Files:**
-- Modify: `docs/ansible.md` (row "Node address", sections "Change the node address" and "Change the public IP")
-- Modify: `kubernetes/monitoring/helm/prometheus.yaml` (four `endpoints` lists and the comment above the first)
+- Modify: `docs/ansible.md` (new section "Add a node"; tables of roles, firewall and k3s), `docs/setup.md`, `README.md` (host table)
 
 **Interfaces:**
-- Consumes: the corrected steps of Task 3 Step 6, `IP_K8SDEV01`
+- Consumes: roles of Task 3
+- Produces: a running cluster, kubeconfig context `nodecw` on the operator's PC through an SSH tunnel
 
-- [ ] **Step 1: Prepare the pull request**
+- [ ] **Step 1: Write the section "Add a node"** with the steps below and update the tables, commit `docs: describe how a node is added`
 
-- `prometheus.yaml`: `10.254.0.1` becomes `IP_K8SDEV01` in all four lists
-- `docs/ansible.md`: the `node-ip` is the public IP; the procedure with the steps proven in the rehearsal; a changed public IP now needs the same procedure
+- [ ] **Step 2 [operator]: Base setup:** `hostnamectl set-hostname nodecw01`, install `ansible` and `git`, clone the repository to `/root/gitops`, run `site.yml` once
+Expected: it stops at the `assert` for the token, `/usr/local/bin/k3s` does not exist
 
-Run: `grep -rn "10\.254\.0\.1" ansible kubernetes docs --include=*.y*ml --include=*.md | grep -v docs/concepts | grep -v docs/superpowers`
-Expected: no line. Then `yamllint kubernetes/monitoring/helm/prometheus.yaml`. Commit `feat(k3s): use the public address as node address`
+- [ ] **Step 3 [operator]: Join the live NetBird** with a one-time setup key and `--wireguard-port 51821`, put the peer into `k8s-users`, **not** into `k8s-dns-clients` (CoreDNS would loop, `docs/netbird.md`). It gets no policy to `docker01`: nothing in the new cluster may reach the old databases
 
-- [ ] **Step 2 [operator]: Before the window:** the gates of Task 3 are passed, `kubectl get applications -n argocd` shows all `Synced` and `Healthy`, a second SSH session over the public IP is open
-
-- [ ] **Step 3 [operator]: Do the procedure**
-
-Snapshot with the name `before-node-ip`, then the rehearsed steps with `IP_K8SDEV01` and the two `etcd-arg` values.
-Expected: `kubectl get nodes -o wide` shows `IP_K8SDEV01` as `INTERNAL-IP`, `kubectl get --raw /healthz/etcd` answers `ok`
-Stop rule: not `Ready` 20 minutes after the start, restore the snapshot with the old `node-ip`.
-
-- [ ] **Step 4 [operator]: Merge the pull request, run the role**
-
-`ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff`: only the removal of the unit `k3s-node-address`. Apply, then `ip link delete dummy0` if it still exists.
+- [ ] **Step 4 [operator]: Create the token** with `openssl rand -hex 32`, save it in the password manager, place it with `install -D -m 600 /dev/stdin /etc/rancher/k3s/cluster-token`, run `site.yml` again
 
 - [ ] **Step 5 [operator]: Check**
 
-- Vault is unsealed, all Applications are `Healthy`, no pod is stuck
-- `curl -I https://rjst.de` from outside, `https://grafana.pcloud.rjst.de` through NetBird, login through Keycloak
-- Prometheus, "Targets": `kube-etcd`, `kube-scheduler`, `kube-controller-manager` and `kube-proxy` are up
-- From outside NetBird the ports 6443, 2379, 2380, 10250, 10257, 10259 and 2381 of `IP_K8SDEV01` time out (`Test-NetConnection` from the PC with NetBird off)
-- Reboot the host once: everything comes back without help
+| Check | Expected |
+|---|---|
+| `k3s kubectl get nodes -o wide` | `nodecw01` `Ready`, public IP as `INTERNAL-IP` |
+| `k3s kubectl get --raw /healthz/etcd` | `ok` |
+| `ps` of k3s and `config.yaml` | both `etcd-arg` values are set |
+| from the PC without NetBird: 6443, 2379, 2380, 10250, 10257, 10259, 2381 | time out |
+| from the PC without NetBird: SSH, also after `netbird down` on the node | works |
+| `site.yml --check --diff` once more | `changed=0` |
 
-### Task 7: `nodecw02` joins as agent
+- [ ] **Step 6 [operator]: Access from the PC:** copy the kubeconfig as context `nodecw` with the server `https://127.0.0.1:16443` and use `ssh -L 16443:127.0.0.1:6443 root@<public IP>`
+Expected: `kubectl --context nodecw get nodes` works, the context of `k8sdev01` is unchanged and still the default
+
+### Task 6: Istio, Argo CD and the folder `cluster/`
 
 **Files:**
-- Modify: `docs/ansible.md` (new section "Add a node"), `docs/setup.md` (table "Überblick"), `README.md` (host table)
-- Modify: `kubernetes/monitoring/helm/prometheus.yaml` (`kubeProxy.endpoints`, target of the job `node-exporter`)
+- Create: `cluster/argocd-values.yaml` (copy of `kubernetes/argocd-values.yaml`)
+- Create: `cluster/kube-app-infra.yaml`, `cluster/infra/apps.yaml` (only `infra-kubectl` for now)
+- Create: `cluster/infra/kubectl/kube-gateway-api-crd.yaml` (copy), `cluster/infra/kubectl/kube-coredns-custom.yaml`
+- Modify: `renovate.json`, `AGENTS.md` (section "Structure"), `docs/kubernetes.md` (section "Structure")
 
 **Interfaces:**
-- Consumes: roles of Task 4, `k3s_agent_hosts`
+- Consumes: context `nodecw`
+- Produces: the root Application `infra` of the new cluster with the path `cluster/infra`. Parts 2 to 4 add their files below `cluster/`
 
-- [ ] **Step 1: Write the section "Add a node"** with the steps below, and the changes of the other files: `IP_NODECW02` in `kubeProxy.endpoints`, target `nodecw02.server.lan:9100` next to `k8sdev01`. Commit `feat(k3s): add nodecw02 as agent`
+- [ ] **Step 1: Create the files**
 
-- [ ] **Step 2 [operator]: Base setup:** `hostnamectl set-hostname nodecw02`, install `ansible` and `git`, clone the repository to `/root/gitops`, run `site.yml` once
-Expected: it stops at the `assert` for `/etc/rancher/k3s/cluster-token`, `/usr/local/bin/k3s` does not exist
+- Every `path:` starts with `cluster/`, `targetRevision` stays `master`
+- `kube-coredns-custom.yaml`: the forward for `server.lan` goes to the NetBird address of `nodecw01`, the rest is unchanged
+- `argocd-values.yaml`: check every value that names a host or an address. The login through Keycloak only works from part 3 on, until then the admin password of the installation is used
 
-- [ ] **Step 3 [operator]: Join NetBird** with a one-time setup key and `--wireguard-port 51821`. Put the peer into the group `k8s-users`, **not** into `k8s-dns-clients` (CoreDNS would loop, `docs/netbird.md`), and into the policies that let `k8sdev01` reach `docker01`
+- [ ] **Step 2: Let Renovate see the folder:** in `renovate.json` every pattern that starts with `^kubernetes/` also matches `^cluster/`, for the managers `argocd` and `kubernetes` and the Keycloak regex
 
-- [ ] **Step 4 [operator]: Place the token** of `/var/lib/rancher/k3s/server/node-token` (from `k8sdev01`) with `install -D -m 600 /dev/stdin /etc/rancher/k3s/cluster-token`, run `site.yml` again
+Run: `grep -nE '\^kubernetes/' renovate.json` prints nothing, `npx --yes --package renovate renovate-config-validator renovate.json` reports no error
 
-- [ ] **Step 5 [operator]: Check the node**
+- [ ] **Step 3: Check the manifests**
 
-`kubectl get nodes -o wide`: `nodecw02` is `Ready` with `IP_NODECW02`. `kubectl describe node nodecw02` shows the taint `nodecw.rjst.de/joining=true:NoSchedule`, and `kubectl get pods -A --field-selector spec.nodeName=nodecw02` lists no app.
+Run: `kubeconform -strict -ignore-missing-schemas cluster/infra/kubectl && yamllint cluster && ! grep -rn "path: kubernetes/" cluster && ! grep -rn "docker01\|100\.67\.2\.1" cluster --include=*.yaml`
+Expected: exit code 0
 
-- [ ] **Step 6 [operator]: Check the pod network with a temporary pod** on `nodecw02` (nodeName set, toleration for the taint, deleted afterwards)
+- [ ] **Step 4: Update the docs:** `AGENTS.md` and `docs/kubernetes.md` say that `cluster/` belongs to the new cluster, `kubernetes/` to `k8sdev01`, and that `kubernetes/` is deleted after the move. Commit `feat(cluster): add the base of the new cluster`
 
-| From the pod | Expected |
-|---|---|
-| `nslookup kubernetes.default` | answer from `10.43.0.10` |
-| `curl -k https://kubernetes.default/healthz` | any answer from the API server |
-| `nslookup docker01.server.lan` and `nc -zv docker01.server.lan 5432` | open |
-| download of a file of 100 MB from a pod on `k8sdev01` | complete, no hang (MTU of the tunnel) |
-| the public address of `k8sdev01`, port 10250, from the internet | times out |
+- [ ] **Step 5 [operator]: Install Istio** in the context `nodecw` with the `istioctl` version that runs on `k8sdev01` and `istio/istio-operator.yaml`
+Expected: `istioctl verify-install` passes, `curl -I http://<public IP of nodecw01>` gets an answer from the gateway (404 is right, there is no route yet)
 
-- [ ] **Step 7 [operator]: Test the reconnect**
+- [ ] **Step 6 [operator]: Install Argo CD** as in `docs/kubernetes.md`, "1. Bootstrap Argo CD", with the chart version of `k8sdev01` and `cluster/argocd-values.yaml`
 
-Stop k3s on `k8sdev01` (`systemctl stop k3s`, running pods keep running), reboot `nodecw02`, wait until it is up, start k3s again.
-Expected: `nodecw02` is `Ready` within 5 minutes without help
+- [ ] **Step 7 [operator]: After the merge** apply `cluster/kube-app-infra.yaml` in the context `nodecw`
+Expected: `infra` and `infra-kubectl` are `Synced` and `Healthy` in the new cluster. On `k8sdev01` `kubectl get applications -n argocd -o yaml | grep 'path: cluster/'` prints nothing
 
-- [ ] **Step 8 [operator]: Merge the pull request**, check in Prometheus that the new targets are up, and that `docs/setup.md` shows both nodes
+- [ ] **Step 8 [operator]: Reboot `nodecw01`.** Expected: 10 minutes later the node is `Ready` and both Applications are `Healthy` without help
 
-- [ ] **Step 9: Gate of the roadmap.** After 3 days: no unplanned `K3sRestarted`, both nodes `Ready`. Then the plan of part 2 (PostgreSQL) is written.
+- [ ] **Step 9: Gate of the roadmap.** After 3 days: all restores of Task 2 passed, no crash of k3s in `journalctl -u k3s | grep "leaderelection lost"`. Then the plan of part 2 is written
 
 ## Rollback
 
 | Task | Way back |
 |---|---|
-| 2 | `git revert`, run the role again |
-| 5 | move the SSH rule to `firewall_rules_removed`, run the role |
-| 6 | snapshot `before-node-ip` with the old `node-ip`, `git revert` |
-| 7 | `kubectl delete node nodecw02`, `k3s-agent-uninstall.sh` on the server, `git revert` |
+| 3 | `git revert` |
+| 4 | move the SSH rule to `firewall_rules_removed`, run the role |
+| 5, 6 | reinstall `nodecw01`, `git revert`. The old servers are not affected |

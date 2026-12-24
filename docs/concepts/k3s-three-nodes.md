@@ -1,6 +1,6 @@
 # Concept: three-node k3s cluster without Docker
 
-Status: approved (2026-12-24). Nothing is implemented yet. It replaces the plan of the repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal [podman-rootless.md](podman-rootless.md). Items marked **verify** have not been tested.
+Status: approved (2026-12-24), on the same day changed from extending `k8sdev01` to a rebuild from backups. Nothing is implemented yet. It replaces the plan of the repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal [podman-rootless.md](podman-rootless.md). Items marked **verify** have not been tested.
 
 ## Context
 
@@ -26,7 +26,7 @@ Status: approved (2026-12-24). Nothing is implemented yet. It replaces the plan 
 |---|---|---|
 | Servers | exactly three Colossus, no server outside the cluster | one platform |
 | Names | `nodecw01`, `nodecw02`, `nodecw03` (`cw` = control plane and worker), later pure workers `nodew01` | names show the role |
-| Build | **extend the existing cluster** `k8sdev01` by two nodes | its apps and data stay where they are, only `docker01` is moved |
+| Build | **new cluster, filled from the backups**; the old servers are only wiped when it runs | no risky changes on the live cluster, the move can be rehearsed, and there is a way back |
 | Node network | WireGuard built into k3s (`flannel-backend: wireguard-native`) over the public IPs | the cluster must not depend on NetBird, which runs inside it |
 | Public access | three A records per host plus the DNS failover of `gitops-prod` (finished with tests, taken over) | ZAP has no floating IP and no load balancer |
 | Storage | `local-path` only | Forgejo does not need HA, and Longhorn would add write load to slow disks |
@@ -41,8 +41,9 @@ Status: approved (2026-12-24). Nothing is implemented yet. It replaces the plan 
 
 | Approach | Trade-off | Result |
 |---|---|---|
-| **Extend `k8sdev01` by two nodes, everything inside** | no move of its apps; needs one change of the node address with an etcd reset; NetBird and the local backups share the fate of the cluster | chosen |
-| New cluster, moved step by step | clean start, but every app and its data must move and one node carries everything for a while | rejected |
+| **New cluster on the new server, restore of all backups, one move, then the old servers join** | one longer outage instead of many small ones, all data moves; the history of metrics, logs and traces is lost | chosen |
+| Extend `k8sdev01` by two nodes | its apps stay in place, but every step changes the live cluster: new node address with an etcd reset, an agent turned into a server, `k8sdev01` replaced at the end | rejected |
+| Back up everything, wipe all three servers, build new | the real three nodes from the first day, but no way back if a backup is incomplete, and everything is down until the end | rejected |
 | Cluster plus a small Podman host for NetBird and backups | independent of the cluster, but a second platform | rejected |
 
 ## Design
@@ -50,7 +51,7 @@ Status: approved (2026-12-24). Nothing is implemented yet. It replaces the plan 
 ### Nodes and etcd
 
 - All three nodes are k3s servers with embedded etcd and also run apps
-- `node-ip` is the public IP. Today it is `10.254.0.1` on a dummy interface, which no other node can reach. The change is a known procedure with an etcd reset ([ansible.md](../ansible.md#change-the-node-address)), all apps are down for a few minutes. From then on a new public IP needs the same procedure
+- `node-ip` is the public IP from the start. If ZAP changes it, the etcd membership must be reset ([ansible.md](../ansible.md#change-the-node-address))
 - UFW opens the cluster ports (6443, 2379-2380, 10250 TCP, 51820 UDP) only for the other two nodes. Public: 80 and 443 TCP, 3478 UDP (NetBird), 51821 UDP (NetBird client), 2456-2457 UDP (Valheim)
 - The API server also needs both k3s ranges (10.42.0.0/16, 10.43.0.0/16) in UFW, as today
 - **Emergency access without NetBird:** SSH with key only on the public IP, plus the ZAP console. Without it an outage of the cluster locks the operator out
@@ -139,7 +140,7 @@ Its requests are in the access log of the public gateway like those of every oth
 
 ### Object storage
 
-RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev`. It moves into the cluster as one replica with a `local-path` volume, pinned to one node. Until step 7 of the migration that is `k8sdev01`, afterwards another node than the NetBird server.
+RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev`. It moves into the cluster as one replica with a `local-path` volume, pinned to one node. After step 7 of the migration that is another node than the NetBird server.
 
 - Accepted (operator, 2026-12-24): while its node is down there are no backups and `er-launcher` has no file storage, as today when `docker01` is down
 - The console moves to the internal gateway with the login of Keycloak
@@ -150,8 +151,8 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 
 - RustFS is the first target, pCloud is the only copy outside the cluster
 - `restic-backup` and `offsite-sync` become CronJobs, `gameserver-backup` too
-- The offsite sync runs more than once a day. etcd snapshots go to the S3 as well
-- The restore must work with **only** pCloud and the password manager. This is tested before the extension and repeated every quarter
+- The offsite sync runs more than once a day. etcd snapshots go to the S3 as well, but not to pCloud: they contain every Kubernetes Secret in plain text, and after a total loss the cluster is rebuilt from Git and Vault
+- The restore must work with **only** pCloud and the password manager. The rebuild itself is the first full test, repeated every quarter
 
 ### Valheim
 
@@ -160,37 +161,58 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 
 ### Repository
 
-- All changes land in the existing folders of this repository. Every merge is live on the running cluster, so each step is its own small pull request
-- `gitops-prod` is dropped. Taken over: `kubernetes/infra/dns-failover/` (with step 7 below) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
+- The new cluster gets its own folder `cluster/` with the same structure as `kubernetes/`. Argo CD on `k8sdev01` follows `kubernetes/` on `master`, so a merge for the new cluster does not touch the old one
+- `kubernetes/` is deleted only after `k8sdev01` is wiped, because deleting a file prunes the resource
+- `gitops-prod` is dropped. Taken over: the DNS failover (step 7) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
+
+### What the backups do not bring back
+
+| Item | In the new cluster |
+|---|---|
+| Vault: address and token of the old cluster in `auth/kubernetes/config` (`disable_local_ca_jwt=true`) | written again after every restore, otherwise no app gets its secrets |
+| Vault: Secret `vault-unsealer-config` | applied by hand with the unseal keys of the old Vault |
+| Prometheus, Loki, Tempo | start empty, at most 7 days are lost |
+| Maven and Tauri caches of the runners | fill up again |
+| Spring apps, Developer Portal | deployed again by Forgejo Actions |
+| Istio, Argo CD | installed by hand, as today |
+| Anything created by hand | found by an inventory before the move |
+
+### Both clusters at the same time
+
+Until the move the new cluster only works on copies:
+
+- Its CronJobs for backups, the offsite sync and Renovate are suspended, it never writes to the old S3 or to pCloud
+- Its databases are its own, loaded from dumps. Nothing in it connects to `docker01`
+- The NetBird server runs with a copy of the data under a test host name. The NetBird operator of the new cluster only talks to this copy, never to the live server
+- No Spring app of `prod` is started before the move, it could send mails or call other services
+- Alerts of the new cluster do not go to Discord
 
 ## Migration
 
-1. **Prepare:** order the third Colossus and measure its disk. Test a full restore from pCloud. Copy the etcd snapshots off the node
-2. **Node address:** change `node-ip` of `k8sdev01` to the public IP (window of a few minutes)
-3. **`nodecw02`** (new server) joins as an **agent**. With two etcd members the cluster would need both, which is less robust than one
-4. **Move `docker01`** into the cluster: PostgreSQL, RustFS, backups, Valheim, the NetBird server last. Then stop it, do not delete it, and observe for a few days
-5. **Three members:** reinstall `docker01` as server `nodecw03` and directly afterwards turn `nodecw02` from agent into server (remove, install again, join). Until then nothing with a single copy may live on `nodecw02`
-6. **Observe etcd** for two weeks. If it stays unstable: Plan B, `nodecw02` and `nodecw03` become agents
+1. **Prepare:** order the third Colossus, measure its disk, test the restore of every repository from pCloud, make the inventory
+2. **`nodecw01`:** new cluster with one node, folder `cluster/`
+3. **Build** the platform there: Vault, PostgreSQL with the database Job, Keycloak, Forgejo, RustFS, backup CronJobs, monitoring, Valheim, NetBird server
+4. **Rehearse** the whole move with real backups, at least twice, until it runs from the written steps without improvising. The second run is timed
+5. **Move** in one window: stop the apps on the old servers, last backup, restore, NetBird server, public DNS records, start the Spring apps, switch on the CronJobs. The old servers are stopped, not deleted. Observe for a few days
+6. **Three members:** last restore test from pCloud, then reinstall `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`, directly one after the other, because with two members etcd needs both. Observe etcd for two weeks. If it stays unstable: Plan B
 7. **Spread** PostgreSQL, Vault, gateways and Prometheus, switch on the DNS failover, then switch off each node once as a test
-8. **Rename:** a node cannot simply be renamed, its local volumes are bound to the name. `k8sdev01` leaves the cluster, is reinstalled and joins as `nodecw01`. RustFS and the NetBird server are moved to another node before. Forgejo comes back from its backup, Vault and PostgreSQL copy themselves, Prometheus, Loki and Tempo start empty
+8. **Clean up:** `kubernetes/`, `docker/`, the roles and scripts for Docker and `docker01`, docs, archive of `gitops-prod`
 
 Never run two instances against one database or one restic repository.
 
 ## Risks
 
-- Between steps 4 and 5 all data of `docker01` lives in a cluster without HA
-- Step 2 resets the etcd membership of the live cluster. It was tested in a container, not on this host
-- Step 8 is the only one that takes a healthy node away. It is also the proof that a node can be replaced
-- A way back to `docker01` after step 4 loses the data written since the move
-- During the NetBird move no new connections are possible for a while
+- Between steps 5 and 6 `nodecw01` carries everything alone, without HA
+- Whether three etcd members run stably on these disks is only known after step 6, when the old servers are gone. Then only Plan B is left
+- Something that is in no backup and in no inventory is lost when the old servers are wiped
+- The move is one long outage. NetBird is part of it: SSH over the public IP is the only way in meanwhile
 
 ## Rollback
 
-- Step 2: restore the etcd snapshot taken before
-- Step 3: remove the agent, nothing else changes
-- Step 4: per app, stop it in the cluster and start it on `docker01` again
-- After step 5: restore from the backups, `docker01` is gone. The cluster itself can go back to one server
+- Before step 5: throw the new cluster away, nothing else has changed
+- Step 5 and the days after: stop the new cluster, start the old servers, set the DNS records back. Data written since the move is lost, so the decision is made within the window if possible
+- After step 6: restore from the backups
 
 ## Open questions
 
-1. Maintenance windows for steps 2, 4 and 8
+1. Date of the window for step 5. Its length comes from the timed rehearsal

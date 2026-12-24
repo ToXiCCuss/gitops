@@ -1,19 +1,19 @@
 # Roadmap: three-node k3s cluster without Docker
 
-Concept: [k3s-three-nodes.md](../../concepts/k3s-three-nodes.md). The concept contains several independent changes, so each part gets its own plan. A plan is written when the gate before it is passed, because it depends on what the parts before it measured.
+Concept: [k3s-three-nodes.md](../../concepts/k3s-three-nodes.md). The new cluster is built next to the old servers, filled from the backups and takes over in one window. Each part gets its own plan. It is written when the gate before it is passed, because it depends on what the parts before it measured.
 
-| Part | Content | Steps of the concept | Downtime (estimate, to be fixed with the operator) | Gate to the next part |
+| Part | Content | Steps of the concept | Downtime | Gate to the next part |
 |---|---|---|---|---|
-| **1** | [Prepare the cluster](2026-12-24-k3s-three-nodes-part-1.md): facts, restore test, etcd snapshots, node address, `nodecw02` as agent | 1-3 | all apps, 30 min window | restore from pCloud worked, `k8sdev01` runs on its public address for 3 days, `nodecw02` is `Ready` |
-| **2** | PostgreSQL: CloudNativePG, database Job, move of the databases one by one | 4 | per app, 15 min | every app runs on the new database for 3 days, dump and restore tested |
-| **3** | RustFS and the backup CronJobs, Valheim with SFTP | 4 | backups and `er-launcher` 1 h, Valheim 30 min | one full backup run and one restore from the new jobs |
-| **4** | NetBird server: test instance with a copy, then the move | 4 | new VPN connections, 1 h window | all devices connected for 3 days, `docker01` is stopped |
-| **5** | Three members: `docker01` becomes `nodecw03`, `nodecw02` becomes a server | 5, 6 | none planned | two weeks without unplanned leader changes, otherwise Plan B |
-| **6** | Spread the apps, DNS failover, failure test of each node | 7 | none planned | Spring apps answer while any one node is off |
-| **7** | `k8sdev01` becomes `nodecw01`, removal of the Docker roles, scripts and docs, archive of `gitops-prod` | 8 | Forgejo 1 h | done |
+| **1** | [Base](2026-12-24-k3s-three-nodes-part-1.md): facts, inventory, restore test, `nodecw01` with k3s, Istio, Argo CD and the folder `cluster/` | 1, 2 | none | every repository restored from pCloud, `nodecw01` runs for 3 days |
+| **2** | Data services in the new cluster: Vault, PostgreSQL with the database Job, RustFS, backup CronJobs (suspended) | 3 | none | restored copies are readable, a backup and a restore inside the new cluster work |
+| **3** | Apps in the new cluster: certificates, Keycloak, Forgejo with runners, monitoring, Valheim with SFTP | 3 | none | login through Keycloak and a build in Forgejo work on the copies |
+| **4** | NetBird server with a copy under a test host name, operator, internal gateway | 3 | none | a test device connects, open points of the concept answered |
+| **5** | Runbook, two rehearsals, the move | 4, 5 | one window for everything, length from the timed rehearsal | 7 days without a reason to go back |
+| **6** | `k8sdev01` becomes `nodecw02`, `docker01` becomes `nodecw03`, etcd observed | 6 | none planned | two weeks without unplanned leader changes, otherwise Plan B |
+| **7** | Spread the apps, etcd snapshots to the S3, DNS failover, failure test of each node, cleanup | 7, 8 | none planned | done |
 
 Rules for all parts:
 
-- A merge to `master` is live. The operator merges, every pull request states impact and rollback
-- Every command on a host or against the cluster needs the approval of the operator, also read-only ones
-- `docker01` is only reinstalled in part 5, after a last restore test from pCloud
+- The operator merges. Until part 5 no pull request changes `kubernetes/`, `docker/` or `databases/` for this project: they are live on the old servers
+- Every command on a host or against a cluster needs the approval of the operator, also read-only ones
+- The old servers are only wiped in part 6, after a last restore test from pCloud
