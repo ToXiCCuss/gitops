@@ -1,18 +1,19 @@
 ---
 # Ports to allow in UFW, one entry per rule:
-#   comment (required), port + proto (optional, default: every port), from_ip (optional, default: any)
+#   comment (required), port + proto (optional, default: every port), from_ip (optional, default: any),
+#   interface (optional, default: every interface)
 #   A rule without port and proto opens everything for from_ip (e.g. the k3s pod CIDR).
 # Set per host in host_config (group_vars/all/main.yml). Incoming traffic that
 # matches none of them is denied.
 firewall_rules: []
 
-# On Docker hosts the rules with a port and without from_ip also decide which published Docker
+# On Docker hosts the rules with a port and without from_ip or interface also decide which published Docker
 # ports the Internet reaches (chain DOCKER-USER); every other published port is dropped there.
 
 # Interface the Internet arrives on. Only its traffic is filtered in DOCKER-USER: NetBird (wt0)
 # and the Docker bridges keep reaching every published port.
 firewall_public_interface: "{{ ansible_default_ipv4.interface }}"
 
-# Rules to delete from UFW, same format as firewall_rules (port, proto and from_ip must match
+# Rules to delete from UFW, same format as firewall_rules (port, proto, from_ip and interface must match
 # the rule that was created). Move an entry here when it leaves firewall_rules.
 firewall_rules_removed: []

@@ -1,0 +1,7 @@
+---
+# Reload, not restart: a restart removes the interface, and the pod network of k3s (VXLAN) on top of it goes with it.
+# The reload changes keys and peers only. A changed address or MTU needs a reboot of the host
+- name: reload wireguard
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wireguard_interface }}"
+    state: reloaded

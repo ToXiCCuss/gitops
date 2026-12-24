@@ -30,6 +30,7 @@
         - postgresql
         - postgresql_apply
         - postgres_exporter
+        - wireguard
         - k3s
       when: ansible_hostname in lookup('vars', item ~ '_hosts')
 
@@ -124,6 +125,14 @@
   become: true
   roles:
     - postgres_exporter
+
+# Before k3s: etcd and the pod network use the addresses in the tunnel
+- name: Connect the k3s nodes with each other
+  hosts: has_wireguard
+  become: true
+  roles:
+    - role: wireguard
+      tags: wireguard
 
 - name: Install k3s
   hosts: has_k3s

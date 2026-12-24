@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# Network between the k3s nodes (docs/ansible.md: Network between the nodes)
+[Interface]
+Address = {{ k3s_nodes[_scope_host].cluster_address }}/{{ wireguard_prefix_length }}
+ListenPort = {{ wireguard_port }}
+PrivateKey = {{ wireguard_private_key.content | b64decode | trim }}
+MTU = {{ wireguard_mtu }}
+{% for node in k3s_nodes | dict2items | rejectattr('key', 'equalto', _scope_host) | selectattr('value.wireguard_public_key', 'defined') %}
+
+# {{ node.key }}
+[Peer]
+PublicKey = {{ node.value.wireguard_public_key }}
+AllowedIPs = {{ node.value.cluster_address }}/32
+# Only the first address to try: WireGuard knows a peer by its key and follows it when its public IP changes
+Endpoint = {{ node.value.public_address }}:{{ wireguard_port }}
+# Lets a node with a new public IP report to the others on its own
+PersistentKeepalive = 25
+{% endfor %}

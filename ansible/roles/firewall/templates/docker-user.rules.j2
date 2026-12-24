@@ -1,4 +1,4 @@
-{% set public_rules = firewall_rules | selectattr('port', 'defined') | rejectattr('from_ip', 'defined') | list %}
+{% set public_rules = firewall_rules | selectattr('port', 'defined') | rejectattr('from_ip', 'defined') | rejectattr('interface', 'defined') | list %}
 *filter
 :DOCKER-USER - [0:0]
 -A DOCKER-USER -i {{ firewall_public_interface }} -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN

@@ -10,7 +10,7 @@ Host setup for `docker01` (Docker host) and `k8sdev01` (k3s node). Run everythin
 | Collections | `cd gitops/ansible && ansible-galaxy collection install -r requirements.yml` |
 | Dry run | `ansible-playbook -i inventory.ini site.yml --check --diff` |
 | Apply | `ansible-playbook -i inventory.ini site.yml` |
-| One role | add `--tags <firewall\|k3s\|node_exporter\|gitops_deploy\|postgresql_apply\|mariadb_apply>` |
+| One role | add `--tags <firewall\|k3s\|node_exporter\|wireguard\|gitops_deploy\|postgresql_apply\|mariadb_apply>` |
 
 - Playbook runs **locally on each host** (`/root/gitops/ansible`), the checkout comes via `git pull`
 - Hosts cannot push to Git; edit on the workstation
@@ -35,17 +35,18 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 | `mariadb`, `mariadb_exporter` | none (not deployed since 2026-12-09) | MariaDB, exporter on 9104 |
 | `mariadb_apply` | none (not deployed) | timer that runs `scripts/mariadb/apply_declared.sh` |
 | `database_tuning` | via `postgresql`, `mariadb` | sysctls, limits, THP |
+| `wireguard` | hosts in `k3s_nodes` (none yet) | tunnel between the k3s nodes, see [below](#network-between-the-nodes) |
 | `k3s` | `k8sdev01` | k3s server configuration |
 
 ## Firewall
 
-- Rules: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip` optional (no port = all ports for `from_ip`)
+- Rules: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip`/`interface` optional (no port = all ports for `from_ip`)
 - Default: deny incoming
 - UFW only filters host processes (sshd, PostgreSQL, node_exporter, NetBird client); **Docker-published ports bypass it** (FORWARD chain)
 - So on hosts in `docker_hosts` the role also writes the chain `DOCKER-USER` into `/etc/ufw/after.rules`: from the public interface (`firewall_public_interface`, default the interface of the default route) only the ports of the rules **with `port` and without `from_ip`** reach a container, every other published port is dropped. NetBird (`wt0`) and the Docker bridges are not filtered, so the NetBird reverse proxy, Prometheus and the Forgejo backup still reach Arcane, cAdvisor and RustFS. A new public container port needs an entry in `firewall_rules`
 - Check from outside NetBird: `curl -m5 http://<public IP>:3552` must time out, `curl -I https://proxy.rjst.de` must answer; on the host `iptables -L DOCKER-USER -n -v`
 - SSH (22) is public on every host, with a key only (role `base`): the way in when NetBird is down. Day to day use NetBird
-- Hosts in `k3s_node_addresses` also open the cluster ports (`k3s_peer_ports`) for the other nodes in this map, for nobody else
+- Hosts in `k3s_nodes` get their rules from `_k3s_node_firewall_rules`: everything on the interface `wg0`, from outside only SSH, 80, 443 and the WireGuard port
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
 - Removing an entry from `firewall_rules` does not delete the rule: move it to `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it. Drop the entry once it has run on the host
 - Check: `--tags firewall --check --diff`, compare with `ufw status verbose`
@@ -102,8 +103,8 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Item | Detail |
 |---|---|
 | Install | pinned `k3s_version`, official install script, `/etc/rancher/k3s/config.yaml` |
-| Flags | `k3s_common_config` for all nodes. `k8sdev01` adds its own in `host_config.k8sdev01.k3s_config`, hosts in `k3s_node_addresses` get `k3s_server_config` (longer etcd timers, `tls-san`) |
-| Nodes of the new cluster | `k3s_node_addresses` (host name to public IPv4, empty until the server exists): decides `node-ip`, the join (`k3s_first_server` starts the cluster) and the firewall rules between the nodes, see the [concept](concepts/k3s-three-nodes.md) |
+| Flags | `k3s_common_config` for all nodes. `k8sdev01` adds its own in `host_config.k8sdev01.k3s_config`, hosts in `k3s_nodes` get `k3s_server_config` (VXLAN in the tunnel, longer etcd timers, `tls-san`) |
+| Nodes of the new cluster | `k3s_nodes` (empty until the server exists): decides `node-ip`, the tunnel, the join (`k3s_first_server` starts the cluster) and the firewall rules, see the [concept](concepts/k3s-three-nodes.md) |
 | Image pulls | k3s pulls from the registry named in each image reference |
 | Node address | `k8sdev01`: fixed `k3s_node_ip` (`10.254.0.1`) on the dummy interface `dummy0`, created by the unit `k3s-node-address.service` before every start of k3s. It is the `node-ip`, so a new **public** IP does not touch the cluster. The role refuses to change an existing `node-ip` (see [below](#change-the-node-address)) |
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |
@@ -117,9 +118,22 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 - Upgrade: change `k3s_version`, dry run (`--tags k3s --check --diff`), then apply. Renovate only raises the version
 - Retiring the Harbor mirrors: the `k3s` role removes `/etc/rancher/k3s/registries.yaml` when it contains exactly the former Ansible mirror configuration for Docker Hub and GHCR. The removal triggers a k3s restart. For a customized file, remove the old Harbor mirror entries manually, keep any registry credentials, and restart k3s
 
+### Network between the nodes
+
+Role `wireguard`, only for hosts in `k3s_nodes`. The interface `wg0` has a fixed address (`cluster_address`), etcd, the k3s API and the pod network use only this one. So a new **public** IP does not touch the cluster.
+
+| Item | Detail |
+|---|---|
+| Keys | the role creates the private key on the host (`/etc/wireguard/wg0.key`, root only, never leaves it) and stops with the public key in the message. The public key is no secret and belongs into `k3s_nodes` |
+| New node | add it to `k3s_nodes` without a key, run the playbook there, add the printed key, run the playbook on **every** node |
+| Change of peers | reload, the interface stays. **Do not restart** `wg-quick@wg0`: the pod network goes with the interface until k3s restarts |
+| Public IP of one node changes | heals by itself. Afterwards correct `public_address` in Git, run the playbook on every node, update the DNS records |
+| Public IPs of several nodes change at once | these nodes do not find each other: correct `public_address` in Git and run the playbook with `--tags wireguard` on them |
+| Check | `wg show wg0`: a handshake younger than 3 minutes for every peer |
+
 ### Join token
 
-Only for hosts in `k3s_node_addresses`. Whoever has the token can add a control plane node and read every Secret, so it is not in Git and not in Vault, only in the password manager and on the nodes. The role stops before it installs anything if the file is missing.
+Only for hosts in `k3s_nodes`. Whoever has the token can add a control plane node and read every Secret, so it is not in Git and not in Vault, only in the password manager and on the nodes. The role stops before it installs anything if the file is missing.
 
 ```bash
 openssl rand -hex 32                                              # first server only, save it in the password manager

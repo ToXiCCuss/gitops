@@ -3,7 +3,7 @@
 # on the next run and restarts k3s.
 k3s_version: "v1.37.4+k3s1"
 
-# Interface that holds k3s_node_ip on a host that is not in k3s_node_addresses (group_vars/all/main.yml)
+# Interface that holds k3s_node_ip on a host that is not in k3s_nodes (group_vars/all/main.yml)
 k3s_node_interface: dummy0
 
 # Kernel settings the kubelet expects (/etc/sysctl.d/90-kubelet.conf). Without

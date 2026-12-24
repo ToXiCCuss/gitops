@@ -1,0 +1,35 @@
+---
+- name: Read the public key of this host
+  ansible.builtin.shell: wg pubkey < {{ wireguard_private_key_file }}
+  register: wireguard_public_key
+  changed_when: false
+  check_mode: false
+
+- name: Refuse to continue while the public key in Git is not the one of this host
+  ansible.builtin.assert:
+    that: k3s_nodes[_scope_host].wireguard_public_key | default('') == wireguard_public_key.stdout
+    fail_msg: >-
+      The public key of this host is {{ wireguard_public_key.stdout }}. Set it as
+      k3s_nodes.{{ _scope_host }}.wireguard_public_key in group_vars/all/main.yml, then run the playbook again on every node.
+
+- name: Read the private key
+  ansible.builtin.slurp:
+    src: "{{ wireguard_private_key_file }}"
+  register: wireguard_private_key
+  no_log: true
+
+- name: Write the configuration of the tunnel
+  ansible.builtin.template:
+    src: wireguard.conf.j2
+    dest: "/etc/wireguard/{{ wireguard_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: reload wireguard
+
+- name: Ensure the tunnel is up and enabled
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ wireguard_interface }}"
+    state: started
+    enabled: true

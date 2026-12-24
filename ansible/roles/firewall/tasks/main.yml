@@ -8,6 +8,7 @@
     port: "{{ (item.port | string) if item.port is defined else omit }}"
     proto: "{{ item.proto | default(omit) }}"
     from_ip: "{{ item.from_ip | default('any') }}"
+    interface_in: "{{ item.interface | default(omit) }}"
     comment: "{{ item.comment }}"
   loop: "{{ firewall_rules }}"
   loop_control:
@@ -21,6 +22,7 @@
     port: "{{ (item.port | string) if item.port is defined else omit }}"
     proto: "{{ item.proto | default(omit) }}"
     from_ip: "{{ item.from_ip | default('any') }}"
+    interface_in: "{{ item.interface | default(omit) }}"
   loop: "{{ firewall_rules_removed }}"
   loop_control:
     label: "{{ item.comment }}"

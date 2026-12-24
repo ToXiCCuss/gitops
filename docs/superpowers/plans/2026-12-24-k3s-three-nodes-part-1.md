@@ -4,7 +4,7 @@
 
 **Goal:** `nodecw01` runs a new, empty k3s cluster that Argo CD fills from the branch `project/nodecw`, and all backups were proven to be restorable from pCloud alone.
 
-**Architecture:** The third server is first a test bench for disk and restore, then it is reinstalled as `nodecw01`. The Ansible roles learn the new nodes through a map of node addresses that decides `node-ip`, the join and the firewall rules between them. The old servers stay on `master`, the new cluster follows the branch `project/nodecw`; files that must not be deployed yet are in `kubernetes/parked/`.
+**Architecture:** The third server is first a test bench for disk and restore, then it is reinstalled as `nodecw01`. The Ansible roles learn the new nodes through a map that decides `node-ip`, the WireGuard tunnel between them, the join and the firewall rules. The old servers stay on `master`, the new cluster follows the branch `project/nodecw`; files that must not be deployed yet are in `kubernetes/parked/`.
 
 **Tech Stack:** k3s v1.37.4+k3s1, Ansible (runs locally on each host from `/root/gitops/ansible`), UFW, Istio (`istioctl`), Argo CD (Helm), restic, rclone, fio
 
@@ -13,10 +13,10 @@
 ## Global Constraints
 
 - Host names: `nodecw01` now, `nodecw02` and `nodecw03` in part 6. OS: Debian 13
-- `node-ip` is the public IPv4. Cluster ports 6443, 2379-2380, 10250 TCP and 51820 UDP are open only for the other nodes
+- `node-ip` is the address in the WireGuard tunnel `wg0` (`10.254.0.11` for `nodecw01`). Everything between the nodes goes through it, public is only its port 51820 UDP
 - SSH with key only is open on the public IP (emergency access without NetBird)
 - etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 60/45/5 s as on `k8sdev01`
-- `flannel-backend: wireguard-native`, `disable: [traefik, servicelb]`
+- `flannel-backend: vxlan` with `flannel-iface: wg0`, `disable: [traefik, servicelb]`
 - Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4. Task 0 only reads, starts the backup jobs and stops Forgejo and Valheim for a short time
 - No secret in Git, in logs or in the chat. Tokens are placed by hand
 - **[operator]** marks steps that touch a host, a cluster, ZAP or a merge: they need the operator's approval or hand
@@ -189,70 +189,28 @@ No-go: a failed line is fixed and repeated before Task 5.
 ### Task 3: Ansible knows the new nodes
 
 **Files:**
-- Modify: `ansible/group_vars/all/main.yml`
-- Modify: `ansible/roles/k3s/defaults/main.yml`, `ansible/roles/k3s/tasks/main.yml`
-- Create: `ansible/tests/k3s_nodes.yml`, `ansible/tests/k3s_token.yml`
+- Modify: `ansible/group_vars/all/main.yml`, `ansible/site.yml`, `ansible/inventory.ini`
+- Modify: `ansible/roles/k3s/`, `ansible/roles/firewall/` (rules can name an interface)
+- Create: `ansible/roles/wireguard/`, `ansible/tests/k3s_nodes.yml`, `ansible/tests/k3s_token.yml`, `ansible/tests/k3s_token_case.yml`
 
 **Interfaces:**
 - Consumes: public IPv4 of `nodecw01` (Task 2), only in Step 8
 - Produces in `group_vars`:
-  - `k3s_node_addresses`: map of host name to public IPv4, only the new nodes (now `nodecw01`)
-  - `k3s_first_server: nodecw01`
-  - `k3s_node_ip`: address of `_scope_host` from the map, for any other host `10.254.0.1` (`k8sdev01` keeps its dummy address)
-  - `k3s_join_config`: `{}` for hosts outside the map; `{cluster-init: true, token-file: /etc/rancher/k3s/cluster-token}` for the first server; `{server: https://<address of the first server>:6443, token-file: ...}` for the others
-  - `k3s_server_config`: the flags all new nodes share
-  - `k3s_peer_ports` and `_k3s_peer_firewall_rules`: as in `gitops-prod/ansible/group_vars/all/main.yml`
+  - `k3s_nodes`: map of host name to `public_address`, `cluster_address`, `wireguard_public_key`. Empty until Step 8
+  - `k3s_first_server`, `k3s_join_config`, `k3s_node_ip`, `k3s_server_config`, `firewall_rules`: resolved from the map. `k8sdev01` keeps its dummy address and its flags
 
-- [x] **Step 1: Write the failing test `ansible/tests/k3s_nodes.yml`**
-
-A play on `localhost` without facts and without `become` that gets the variables through the inventory and has one `assert` task per host, chosen with `-e _scope_host=<name>`. The play sets example addresses (`192.0.2.11` to `.13`), so the test does not depend on real values.
-
-```yaml
-# k8sdev01: unchanged
-- k3s_node_ip == '10.254.0.1'
-- k3s_join_config == {}
-- k3s_config['cluster-init'] and 'etcd-arg' not in k3s_config
-- firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'search', '^192\.0\.2\.') | list | length == 0
-# nodecw01
-- k3s_node_ip == '192.0.2.11'
-- k3s_join_config == {'cluster-init': true, 'token-file': '/etc/rancher/k3s/cluster-token'}
-- k3s_config['etcd-arg'] == ['heartbeat-interval=1000', 'election-timeout=10000']
-- k3s_config['flannel-backend'] == 'wireguard-native' and k3s_config['disable'] == ['traefik', 'servicelb']
-- "'leader-elect-lease-duration=60s' in k3s_config['kube-scheduler-arg']"
-- firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'in', ['192.0.2.12', '192.0.2.13']) | list | length == 2 * (k3s_peer_ports | length)
-- firewall_rules | selectattr('from_ip', 'undefined') | map(attribute='port') | map('int') | sort | list == [22, 80, 443]
-# nodecw02
-- k3s_join_config == {'server': 'https://192.0.2.11:6443', 'token-file': '/etc/rancher/k3s/cluster-token'}
-- "'cluster-init' not in k3s_config"
-```
-
-- [x] **Step 2: Run it.** There is no Ansible on the PC: use a container with Ansible or a checkout of the branch on `docker01` (writes nothing)
-
-Run: `for host in k8sdev01 nodecw01 nodecw02; do ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host || break; done`
-Expected: FAIL, `k3s_join_config` is undefined
-
+- [x] **Step 1: Write the failing tests** for the variables and the token
+- [x] **Step 2: Run them.** There is no Ansible on the PC: use a Debian 13 container with Ansible. Expected: FAIL
 - [x] **Step 3: Implement the variables**
-
-- `k3s_node_addresses` stays empty and `nodecw01` is in no host list yet: without its address the role would treat it like `k8sdev01`. Both come together in Step 8. It joins `netbird_hosts` in part 3, when the new NetBird server runs
-- `k3s_server_config` has the flags of `host_config.k8sdev01.k3s_config` without `cluster-init`, plus the two `etcd-arg` values and `tls-san` with all addresses of the map. `k3s_config` of every host in the map is `k3s_server_config`
-- Rules of the new nodes: pod CIDR, service CIDR, 80, 443 as on `k8sdev01`, and `{ port: 22, proto: tcp, comment: "SSH with key, emergency access without NetBird" }`. The SSH rule also goes to `k8sdev01` and `docker01`
-
-- [x] **Step 4: Implement the role**
-
-- `k3s_node_ip` leaves `defaults/main.yml`. The tasks of the unit `k3s-node-address` only run for hosts that are not in `k3s_node_addresses`
-- Hosts in the map: an `assert` before the installation that the token file exists, message: `/etc/rancher/k3s/cluster-token is missing. Place the join token by hand first (docs/ansible.md, 'Join token').`
-- Hosts in the map except the first server: a second `assert` that the token starts with `K10`, message: `The token has no CA hash. Use the content of /var/lib/rancher/k3s/server/token of the first server.` Both checks are in `ansible/roles/k3s/tasks/token.yml` with the variable `k3s_token_file`; the task that reads the file has `no_log: true`
-- `ansible/tests/k3s_token.yml` includes that file with three temporary token files and expects: no file fails, a short token fails for `nodecw02` and passes for `nodecw01`, `K10aa::server:bb` passes for `nodecw02`
-- `config.yaml` is `{'node-ip': k3s_node_ip}` combined with `k3s_join_config` and `k3s_config`
-
-- [x] **Step 5: Run the test of Step 2 again and `tests/k3s_token.yml`.** Expected: PASS for all hosts and all token cases. Then `ansible-playbook -i inventory.ini site.yml --syntax-check` and `yamllint ansible/group_vars ansible/roles/k3s ansible/tests` without an error
+- [x] **Step 4: Implement the roles.** `wireguard` creates the key pair on the host and stops until the public key is in Git. `k3s` stops without a token, refuses the short one on every node but the first, and starts after the tunnel
+- [x] **Step 5: Run the tests again**, then the roles `firewall`, `wireguard` and `k3s` on three containers with systemd: join, second run without a change, new public IP, reboot (results: concept, "Network between the nodes")
 
 - [ ] **Step 6 [operator]: Prove that `k8sdev01` does not change**, in a checkout of the branch there: `ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff`
 Expected: `changed=0` for the k3s role
 
 - [x] **Step 7: Commit** `feat(ansible): support the nodes of the new cluster`
 
-- [ ] **Step 8: After Task 2**, when the public IPv4 is known: `k3s_node_addresses: { nodecw01: <address> }` and `nodecw01` into `k3s_hosts`, `firewall_hosts`, `node_exporter_hosts` and `node_exporter_pvc_usage_hosts`, commit `feat(ansible): add nodecw01`. Steps 1 to 7 do not need the address
+- [ ] **Step 8: After Task 2**, when the public IPv4 is known: `k3s_nodes: { nodecw01: { public_address: <address>, cluster_address: 10.254.0.11 } }` and `nodecw01` into `k3s_hosts`, `firewall_hosts`, `node_exporter_hosts` and `node_exporter_pvc_usage_hosts`, commit `feat(ansible): add nodecw01`. `netbird_hosts` follows in part 3. The public key comes in Task 5
 
 ### Task 4: Emergency access to the old servers
 
@@ -275,7 +233,7 @@ Expected: the only new rule on each host is SSH. If the firewall in the ZAP pane
 - [ ] **Step 1: Write the section "Add a node"** with the steps below, the rules of the concept ("Join token") and the table updates, commit `docs: describe how a node is added`
 
 - [ ] **Step 2 [operator]: Base setup:** `hostnamectl set-hostname nodecw01`, install `ansible` and `git`, clone the repository to `/root/gitops`, run `site.yml` once
-Expected: it stops at the `assert` for the token, `/usr/local/bin/k3s` does not exist
+Expected: it stops in the role `wireguard` and prints the public key of the host. Add it to `k3s_nodes` in Git, `git pull`, run `site.yml` again. Expected: it stops at the `assert` for the token, `ip addr show wg0` has `10.254.0.11`, `/usr/local/bin/k3s` does not exist
 
 - [ ] **Step 3: No NetBird yet.** `nodecw01` does not join the old network (`proxy.rjst.de`): nothing in the new cluster may reach the old databases. Until part 3 the only access is SSH over the public IP. Check on the node: `command -v netbird` prints nothing
 
@@ -285,10 +243,11 @@ Expected: it stops at the `assert` for the token, `/usr/local/bin/k3s` does not 
 
 | Check | Expected |
 |---|---|
-| `k3s kubectl get nodes -o wide` | `nodecw01` `Ready`, public IP as `INTERNAL-IP` |
+| `k3s kubectl get nodes -o wide` | `nodecw01` `Ready`, `10.254.0.11` as `INTERNAL-IP` |
 | `k3s kubectl get --raw /healthz/etcd` | `ok` |
 | `ps` of k3s and `config.yaml` | both `etcd-arg` values are set |
-| from the PC without NetBird: 6443, 2379, 2380, 10250, 10257, 10259, 2381 | time out |
+| from the PC without NetBird: 6443, 2379, 2380, 10250, 10257, 10259, 2381 TCP | time out |
+| on the node: `ufw status`, `ss -lunp` | 8472 UDP (VXLAN) is only allowed on `wg0` |
 | from the PC without NetBird: SSH | works |
 | `site.yml --check --diff` once more | `changed=0` |
 

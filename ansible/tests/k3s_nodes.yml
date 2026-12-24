@@ -9,13 +9,14 @@
   gather_facts: false
   become: false
   vars:
-    k3s_node_addresses:
-      nodecw01: 192.0.2.11
-      nodecw02: 192.0.2.12
-      nodecw03: 192.0.2.13
+    k3s_nodes:
+      nodecw01: { public_address: 192.0.2.11, cluster_address: 10.254.0.11 }
+      nodecw02: { public_address: 192.0.2.12, cluster_address: 10.254.0.12 }
+      nodecw03: { public_address: 192.0.2.13, cluster_address: 10.254.0.13 }
     token_file: /etc/rancher/k3s/cluster-token
-    public_ports: "{{ firewall_rules | rejectattr('from_ip', 'defined') | map(attribute='port') | map('int') | sort | list }}"
-    peer_rules: "{{ firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'in', k3s_node_addresses.values() | list) | list }}"
+    open_rules: "{{ firewall_rules | rejectattr('from_ip', 'defined') | rejectattr('interface', 'defined') | list }}"
+    public_ports: "{{ open_rules | map(attribute='port') | map('int') | sort | list }}"
+    tunnel_rules: "{{ firewall_rules | selectattr('interface', 'defined') | list }}"
   tasks:
     - name: The old k3s node keeps its settings and gets SSH
       ansible.builtin.assert:
@@ -26,7 +27,8 @@
           - "'etcd-arg' not in k3s_config"
           - "'tls-san' not in k3s_config"
           - k3s_config['flannel-backend'] == 'wireguard-native'
-          - peer_rules | length == 0
+          - tunnel_rules == []
+          - _scope_host not in wireguard_hosts
           - public_ports == [22, 80, 443]
       when: _scope_host == 'k8sdev01'
 
@@ -35,40 +37,46 @@
         that:
           - k3s_config == {}
           - k3s_join_config == {}
-          - peer_rules | length == 0
+          - tunnel_rules == []
+          - _scope_host not in wireguard_hosts
           - 22 in public_ports
       when: _scope_host == 'docker01'
 
     - name: Every new node gets the shared flags and its own address
       ansible.builtin.assert:
         that:
-          - k3s_node_ip == k3s_node_addresses[_scope_host]
+          - k3s_node_ip == k3s_nodes[_scope_host].cluster_address
           - k3s_config['etcd-arg'] == ['heartbeat-interval=1000', 'election-timeout=10000']
-          - k3s_config['flannel-backend'] == 'wireguard-native'
+          - k3s_config['flannel-backend'] == 'vxlan'
+          - k3s_config['flannel-iface'] == wireguard_interface
+          - _scope_host in wireguard_hosts
           - k3s_config['disable'] == ['traefik', 'servicelb']
-          - k3s_config['tls-san'] == ['192.0.2.11', '192.0.2.12', '192.0.2.13']
+          - k3s_config['tls-san'] == ['10.254.0.11', '10.254.0.12', '10.254.0.13']
           - "'leader-elect-lease-duration=60s' in k3s_config['kube-scheduler-arg']"
           - "'cluster-init' not in k3s_config"
-      when: _scope_host in k3s_node_addresses
+      when: _scope_host in k3s_nodes
 
-    - name: The cluster ports of a new node are open for the other nodes only
+    # A sender address can be forged from outside, the interface cannot
+    - name: The nodes reach each other through the tunnel only
       ansible.builtin.assert:
         that:
-          - peer_rules | length == 2 * (k3s_peer_ports | length)
-          - peer_rules | map(attribute='port') | unique | sort | list == ['10250', '2379:2380', '51820', '6443']
-          - peer_rules | selectattr('from_ip', 'equalto', k3s_node_addresses[_scope_host]) | list | length == 0
-          - peer_rules | rejectattr('comment', 'defined') | list | length == 0
-      when: _scope_host in k3s_node_addresses
+          - tunnel_rules | length == 1
+          - tunnel_rules[0].interface == wireguard_interface
+          - tunnel_rules[0].comment is defined
+          - public_ports == [22, 80, 443, wireguard_port]
+          - firewall_rules | selectattr('from_ip', 'defined') | map(attribute='from_ip') | sort | list == cluster_networks
+      vars:
+        cluster_networks: [10.42.0.0/16, 10.43.0.0/16]
+      when: _scope_host in k3s_nodes
 
     - name: The first server starts the cluster
       ansible.builtin.assert:
         that:
           - "k3s_join_config == {'cluster-init': true, 'token-file': token_file}"
-          - public_ports == [22, 80, 443]
       when: _scope_host == 'nodecw01'
 
     - name: The other servers join the first one
       ansible.builtin.assert:
         that:
-          - "k3s_join_config == {'server': 'https://192.0.2.11:6443', 'token-file': token_file}"
+          - "k3s_join_config == {'server': 'https://10.254.0.11:6443', 'token-file': token_file}"
       when: _scope_host in ['nodecw02', 'nodecw03']

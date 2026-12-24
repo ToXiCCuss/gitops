@@ -1,0 +1,26 @@
+---
+- name: Install the WireGuard tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# The private key is created here and never leaves the host
+- name: Create the private key of this host
+  ansible.builtin.shell: umask 077 && wg genkey > {{ wireguard_private_key_file }}
+  args:
+    creates: "{{ wireguard_private_key_file }}"
+
+- name: Check whether the private key exists
+  ansible.builtin.stat:
+    path: "{{ wireguard_private_key_file }}"
+  register: wireguard_private_key_stat
+
+# In check mode on a new host there is no key yet
+- name: Configure the tunnel
+  ansible.builtin.include_tasks:
+    file: tunnel.yml
+    apply:
+      tags: wireguard
+  when: wireguard_private_key_stat.stat.exists

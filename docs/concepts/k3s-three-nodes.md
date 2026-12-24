@@ -27,7 +27,7 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 | Servers | exactly three Colossus, no server outside the cluster | one platform |
 | Names | `nodecw01`, `nodecw02`, `nodecw03` (`cw` = control plane and worker), later pure workers `nodew01` | names show the role |
 | Build | **new cluster, filled from the backups**; the old servers are only wiped when it runs | no risky changes on the live cluster, the move can be rehearsed, and there is a way back |
-| Node network | WireGuard built into k3s (`flannel-backend: wireguard-native`) over the public IPs | the cluster must not depend on NetBird, which runs inside it |
+| Node network | own WireGuard tunnel (`wg0`) with fixed addresses, set up by Ansible. etcd, the k3s API and the pod network (flannel VXLAN) run inside it | a changed public IP does not touch the cluster, and the cluster does not depend on NetBird, which runs inside it |
 | Public access | three A records per host plus the DNS failover of `gitops-prod` (finished with tests, taken over) | ZAP has no floating IP and no load balancer |
 | Storage | `local-path` only | Forgejo does not need HA, and Longhorn would add write load to slow disks |
 | PostgreSQL | CloudNativePG, three instances | failover included, `pg_partman` as an official image, CNCF incubating project |
@@ -51,8 +51,8 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 ### Nodes and etcd
 
 - All three nodes are k3s servers with embedded etcd and also run apps
-- `node-ip` is the public IP from the start. If ZAP changes it, the etcd membership must be reset ([ansible.md](../ansible.md#change-the-node-address))
-- UFW opens the cluster ports (6443, 2379-2380, 10250 TCP, 51820 UDP) only for the other two nodes. Public: 80 and 443 TCP, 3478 UDP (NetBird), 51821 UDP (NetBird client), 2456-2457 UDP (Valheim)
+- `node-ip` is the address in the tunnel (`10.254.0.11` to `.13`). WireGuard knows a node by its key: if its public IP changes, it reports to the others and they follow. If two change at once, these two need the new address by hand ([ansible.md](../ansible.md#network-between-the-nodes))
+- UFW allows everything between the nodes on the interface `wg0`, and nothing of it on the public interface: VXLAN neither encrypts nor checks the sender. Public: 22 TCP (SSH), 80 and 443 TCP, 51820 UDP (WireGuard of the nodes), 3478 UDP (NetBird), 51821 UDP (NetBird client), 2456-2457 UDP (Valheim)
 - The API server also needs both k3s ranges (10.42.0.0/16, 10.43.0.0/16) in UFW, as today
 - **Emergency access without NetBird:** SSH with key only on the public IP, plus the ZAP console. Without it an outage of the cluster locks the operator out
 
@@ -66,6 +66,24 @@ The disks are the main risk: `fdatasync` p99 is 20 to 45 ms and stalls of up to 
 | Alerts | existing `K3sRestarted` and `EtcdDiskStalled`, new: leader changes, fewer than three etcd members |
 
 **Plan B** if etcd stays unstable with three members: one server and two agents. Running apps survive the loss of an agent. While the server is down, running apps continue, but nothing is rescheduled.
+
+### Network between the nodes
+
+| Option | Why not |
+|---|---|
+| WireGuard of k3s (`wireguard-native`) over the public IPs | covers only the pod network. etcd knows its members by the public IP, a changed one means joining again by hand |
+| Own tunnel plus `wireguard-native` | encrypts twice. The way out if VXLAN makes problems at ZAP: only `flannel-backend` changes |
+| NetBird | its server runs in the cluster: after a full restart both would wait for each other |
+| Tailscale | depends on a service outside, or on a server of its own |
+
+Tested on 2026-12-24 in local containers with k3s `v1.37.4+k3s1`, the Ansible roles and UFW:
+
+- One node gets a new public IP, also the first server: connected again after about a second, k3s does not restart
+- Two at once: they do not find each other, the cluster keeps working over the third
+- Restart of a node, reload of the tunnel with outdated addresses: heals without help
+- **With exactly two members** a restart at the wrong moment threw k3s on both into a loop of crashes, until the third one joined. The cause was a double start in the role, which is fixed. The time with two members is still kept short
+
+Not tested: the network cards of ZAP. Some combinations of kernel and virtual card lose VXLAN packets because of wrong checksums, the way out is to switch off that offload on the card. Checked when `nodecw02` joins.
 
 ### What happens when a node is lost
 
@@ -200,7 +218,7 @@ k3s nodes prove with a shared token that they belong to the cluster. Whoever has
 - Created once with `openssl rand -hex 32`, kept in the password manager and on each node in `/etc/rancher/k3s/cluster-token` (root only, mode 600). Placed by hand; Ansible only checks that the file exists
 - Not in Git, and not in Vault: Vault runs inside the cluster that needs the token to start
 - `nodecw02` and `nodecw03` get the long form from `/var/lib/rancher/k3s/server/token` of `nodecw01` (`K10<hash of the CA>::server:<token>`). With it a node checks that it really talks to `nodecw01`. With the short form it would trust any server that answers, and the nodes share their network with other customers
-- Port 6443 is open only for the other nodes, so a leaked token alone is not enough from outside
+- Port 6443 is only reachable through the tunnel, so a leaked token alone is not enough from outside
 - It is also needed to restore an etcd snapshot. Leaked: `k3s token rotate`, then replace the file on every node
 - Pure workers get their own `agent-token` later, which cannot add a control plane node
 

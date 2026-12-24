@@ -2,7 +2,7 @@
 # Without the token the first server would invent one, and the others could not join
 - name: Check the join token
   ansible.builtin.import_tasks: token.yml
-  when: _scope_host in k3s_node_addresses
+  when: _scope_host in k3s_nodes
 
 - name: Set the kernel parameters the kubelet expects
   ansible.posix.sysctl:
@@ -13,8 +13,8 @@
     reload: true
   loop: "{{ k3s_kernel_sysctls | dict2items }}"
 
-# The unit creates the dummy interface with the node-ip before every start of k3s. The nodes in k3s_node_addresses use
-# their public IP instead.
+# The unit creates the dummy interface with the node-ip before every start of k3s. The nodes in k3s_nodes use
+# their address in the WireGuard tunnel instead.
 - name: Install the unit that holds the fixed node address
   ansible.builtin.template:
     src: k3s-node-address.service.j2
@@ -23,7 +23,7 @@
     group: root
     mode: "0644"
   register: k3s_node_address_unit
-  when: _scope_host not in k3s_node_addresses
+  when: _scope_host not in k3s_nodes
   tags: [k3s, k3s_node_address]
 
 - name: Reload systemd after the node address unit changed
@@ -39,8 +39,32 @@
     state: started
     enabled: true
   ignore_errors: "{{ ansible_check_mode }}"
-  when: _scope_host not in k3s_node_addresses
+  when: _scope_host not in k3s_nodes
   tags: [k3s, k3s_node_address]
+
+# etcd and the pod network need the tunnel. Wants and not Requires, so that a problem with the tunnel does not stop k3s
+- name: Make sure the folder for the k3s unit settings exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/k3s.service.d
+    state: directory
+    mode: "0755"
+  when: _scope_host in k3s_nodes
+
+- name: Start k3s after the tunnel
+  ansible.builtin.copy:
+    content: |
+      [Unit]
+      Wants=wg-quick@{{ wireguard_interface }}.service
+      After=wg-quick@{{ wireguard_interface }}.service
+    dest: /etc/systemd/system/k3s.service.d/wireguard.conf
+    mode: "0644"
+  register: k3s_tunnel_order
+  when: _scope_host in k3s_nodes
+
+- name: Reload systemd after the start order changed
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: k3s_tunnel_order is changed
 
 # Both checks only read, so they also run in check mode and the dry run is accurate.
 - name: Read the installed k3s version
@@ -136,6 +160,11 @@
     == (k3s_legacy_registries | hash('sha256'))
   diff: false
   notify: restart k3s
+
+# Before the start: on a new node the restart is its first start. Started first and restarted right after, it would leave
+# etcd in the middle of the join, and a cluster of two members loses its majority with that
+- name: Restart k3s now if something changed
+  ansible.builtin.meta: flush_handlers
 
 - name: Ensure the k3s service is enabled and running
   ansible.builtin.systemd:
