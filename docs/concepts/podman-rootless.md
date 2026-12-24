@@ -1,6 +1,6 @@
 # Concept: rootless Podman on docker01
 
-Status: proposal (2026-12-20). Nothing is implemented yet. Everything marked **verify** has only been derived from the repository and must be tested on the host before it is relied on.
+Status: not pursued (2026-12-24), replaced by [k3s-three-nodes.md](k3s-three-nodes.md). Nothing was implemented. Everything marked **verify** has only been derived from the repository and must be tested on the host before it is relied on.
 
 ## Context
 
