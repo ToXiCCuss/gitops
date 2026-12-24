@@ -1,0 +1,21 @@
+---
+# One case of k3s_token.yml: runs the check of the role and compares whether it accepted the token
+- name: Run the check of the role
+  block:
+    - name: Include the check
+      ansible.builtin.include_tasks: ../roles/k3s/tasks/token.yml
+      vars:
+        _scope_host: "{{ token_case.host }}"
+        k3s_token_file: "{{ token_folder.path }}/{{ token_case.file }}"
+
+    - name: Note that the token was accepted
+      ansible.builtin.set_fact:
+        token_accepted: true
+  rescue:
+    - name: Note that the token was refused
+      ansible.builtin.set_fact:
+        token_accepted: false
+
+- name: Compare with the expected result
+  ansible.builtin.assert:
+    that: token_accepted == token_case.accepted

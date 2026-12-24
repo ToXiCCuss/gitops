@@ -194,7 +194,7 @@ No-go: a failed line is fixed and repeated before Task 5.
 - Create: `ansible/tests/k3s_nodes.yml`, `ansible/tests/k3s_token.yml`
 
 **Interfaces:**
-- Consumes: public IPv4 of `nodecw01` (Task 2)
+- Consumes: public IPv4 of `nodecw01` (Task 2), only in Step 8
 - Produces in `group_vars`:
   - `k3s_node_addresses`: map of host name to public IPv4, only the new nodes (now `nodecw01`)
   - `k3s_first_server: nodecw01`
@@ -203,9 +203,9 @@ No-go: a failed line is fixed and repeated before Task 5.
   - `k3s_server_config`: the flags all new nodes share
   - `k3s_peer_ports` and `_k3s_peer_firewall_rules`: as in `gitops-prod/ansible/group_vars/all/main.yml`
 
-- [ ] **Step 1: Write the failing test `ansible/tests/k3s_nodes.yml`**
+- [x] **Step 1: Write the failing test `ansible/tests/k3s_nodes.yml`**
 
-A play on `localhost` without facts and without `become` that loads `../group_vars/all/main.yml` with `vars_files` and has one `assert` task per host, chosen with `-e _scope_host=<name>`. The addresses are overridden with `-e '{"k3s_node_addresses": {"nodecw01": "192.0.2.11", "nodecw02": "192.0.2.12", "nodecw03": "192.0.2.13"}}'`, so the test does not depend on real values.
+A play on `localhost` without facts and without `become` that gets the variables through the inventory and has one `assert` task per host, chosen with `-e _scope_host=<name>`. The play sets example addresses (`192.0.2.11` to `.13`), so the test does not depend on real values.
 
 ```yaml
 # k8sdev01: unchanged
@@ -226,36 +226,38 @@ A play on `localhost` without facts and without `become` that loads `../group_va
 - "'cluster-init' not in k3s_config"
 ```
 
-- [ ] **Step 2: Run it.** There is no Ansible on the PC: use a container with Ansible or a checkout of the branch on `docker01` (writes nothing)
+- [x] **Step 2: Run it.** There is no Ansible on the PC: use a container with Ansible or a checkout of the branch on `docker01` (writes nothing)
 
-Run: `for host in k8sdev01 nodecw01 nodecw02; do ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host -e '<addresses of Step 1>' || break; done`
+Run: `for host in k8sdev01 nodecw01 nodecw02; do ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host || break; done`
 Expected: FAIL, `k3s_join_config` is undefined
 
-- [ ] **Step 3: Implement the variables**
+- [x] **Step 3: Implement the variables**
 
-- `nodecw01` joins the lists `node_exporter_hosts`, `node_exporter_pvc_usage_hosts`, `firewall_hosts`, `k3s_hosts`. It joins `netbird_hosts` in part 3, when the new NetBird server runs
+- `k3s_node_addresses` stays empty and `nodecw01` is in no host list yet: without its address the role would treat it like `k8sdev01`. Both come together in Step 8. It joins `netbird_hosts` in part 3, when the new NetBird server runs
 - `k3s_server_config` has the flags of `host_config.k8sdev01.k3s_config` without `cluster-init`, plus the two `etcd-arg` values and `tls-san` with all addresses of the map. `k3s_config` of every host in the map is `k3s_server_config`
 - Rules of the new nodes: pod CIDR, service CIDR, 80, 443 as on `k8sdev01`, and `{ port: 22, proto: tcp, comment: "SSH with key, emergency access without NetBird" }`. The SSH rule also goes to `k8sdev01` and `docker01`
 
-- [ ] **Step 4: Implement the role**
+- [x] **Step 4: Implement the role**
 
 - `k3s_node_ip` leaves `defaults/main.yml`. The tasks of the unit `k3s-node-address` only run for hosts that are not in `k3s_node_addresses`
-- Hosts in the map: an `assert` before the installation that the token file exists, message: `/etc/rancher/k3s/cluster-token is missing. Place the cluster token by hand first (docs/ansible.md, 'Add a node').`
+- Hosts in the map: an `assert` before the installation that the token file exists, message: `/etc/rancher/k3s/cluster-token is missing. Place the join token by hand first (docs/ansible.md, 'Join token').`
 - Hosts in the map except the first server: a second `assert` that the token starts with `K10`, message: `The token has no CA hash. Use the content of /var/lib/rancher/k3s/server/token of the first server.` Both checks are in `ansible/roles/k3s/tasks/token.yml` with the variable `k3s_token_file`; the task that reads the file has `no_log: true`
 - `ansible/tests/k3s_token.yml` includes that file with three temporary token files and expects: no file fails, a short token fails for `nodecw02` and passes for `nodecw01`, `K10aa::server:bb` passes for `nodecw02`
 - `config.yaml` is `{'node-ip': k3s_node_ip}` combined with `k3s_join_config` and `k3s_config`
 
-- [ ] **Step 5: Run the test of Step 2 again and `tests/k3s_token.yml`.** Expected: PASS for all hosts and all token cases. Then `ansible-playbook -i inventory.ini site.yml --syntax-check` and `yamllint ansible/group_vars ansible/roles/k3s ansible/tests` without an error
+- [x] **Step 5: Run the test of Step 2 again and `tests/k3s_token.yml`.** Expected: PASS for all hosts and all token cases. Then `ansible-playbook -i inventory.ini site.yml --syntax-check` and `yamllint ansible/group_vars ansible/roles/k3s ansible/tests` without an error
 
 - [ ] **Step 6 [operator]: Prove that `k8sdev01` does not change**, in a checkout of the branch there: `ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff`
 Expected: `changed=0` for the k3s role
 
-- [ ] **Step 7: Commit** `feat(ansible): support the nodes of the new cluster`
+- [x] **Step 7: Commit** `feat(ansible): support the nodes of the new cluster`
+
+- [ ] **Step 8: After Task 2**, when the public IPv4 is known: `k3s_node_addresses: { nodecw01: <address> }` and `nodecw01` into `k3s_hosts`, `firewall_hosts`, `node_exporter_hosts` and `node_exporter_pvc_usage_hosts`, commit `feat(ansible): add nodecw01`. Steps 1 to 7 do not need the address
 
 ### Task 4: Emergency access to the old servers
 
 - [ ] **Step 1 [operator]: After the merge of Task 3**, on `docker01` and `k8sdev01`: `git pull`, `ansible-playbook -i inventory.ini site.yml --tags firewall --check --diff`, then apply
-Expected: the only new rule on each host is SSH
+Expected: the only new rule on each host is SSH. If the firewall in the ZAP panel is on, open 22 TCP there too
 
 - [ ] **Step 2 [operator]: Test from the PC with NetBird switched off:** `ssh root@<public IP>` works with the key, `ssh -o PubkeyAuthentication=no root@<public IP>` is refused without a password prompt
 

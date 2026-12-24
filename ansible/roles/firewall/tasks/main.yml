@@ -34,7 +34,7 @@
     comment: "NetBird client (WireGuard)"
   when: ansible_hostname in netbird_hosts
 
-# Port 22 is closed to the Internet, the host is reached through NetBird. Denying everything
+# Everything but the public rules is only reached through NetBird. Denying everything
 # before the host has joined would lock us out, so the policy waits for the connection.
 - name: Check the NetBird connection
   command: netbird status

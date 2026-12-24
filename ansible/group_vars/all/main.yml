@@ -70,7 +70,7 @@ gameserver_access_users:
       - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ557k6uQaq3TV0Li8Y3+S3tOgQUPU6y0IM8E/TWSJGA robert@pc"
 
 # Hosts with a UFW policy (default deny incoming, rules from host_config).
-# k8sdev01 only allows the k3s pod and service CIDRs: it is reached through NetBird, everything else is denied.
+# Public are only the services of a host and SSH with a key, everything else is reached through NetBird.
 firewall_hosts:
    - docker01
    - k8sdev01
@@ -102,6 +102,7 @@ host_config:
   all: {}
   docker01:
     firewall_rules:
+      - { port: 22,    proto: tcp, comment: "SSH with key, emergency access without NetBird" }
       - { port: 80,    proto: tcp, comment: "NetBird server (HTTP)" }
       - { port: 443,   proto: tcp, comment: "NetBird server (HTTPS)" }
       - { port: 3478,  proto: udp, comment: "NetBird server (STUN/TURN)" }
@@ -115,40 +116,79 @@ host_config:
       - { port: 15637, proto: udp, comment: "Enshrouded query (Steam)" }
       - { port: 2458,  proto: udp, comment: "Valheim game server" }
   k8sdev01:
-    # Only reached through NetBird, but UFW also filters what the pods send to the host
-    # (e.g. the Kubernetes service address of the API server). docs.k3s.io asks for both CIDRs.
+    # UFW also filters what the pods send to the host (e.g. the Kubernetes service address of the API server).
+    # docs.k3s.io asks for both CIDRs.
     firewall_rules:
+      - { port: 22,  proto: tcp, comment: "SSH with key, emergency access without NetBird" }
       - { from_ip: 10.42.0.0/16, comment: "k3s pod CIDR" }
       - { from_ip: 10.43.0.0/16, comment: "k3s service CIDR" }
       - { port: 80,  proto: tcp, comment: "Public ingress gateway (HTTP, redirects to HTTPS)" }
       - { port: 443, proto: tcp, comment: "Public ingress gateway (HTTPS)" }
-    k3s_config:
-      cluster-init: true
-      flannel-backend: wireguard-native
-      disable:
-        - traefik
-        # A Service of type LoadBalancer would be published on the node's public IP, past UFW. Nothing uses it:
-        # the public Istio gateway binds 80/443 by hostPort, the internal one is a ClusterIP (docs/kubernetes.md)
-        - servicelb
-      # The disk of the vServer stands still for up to 7 s at times and etcd with it. With the default (renew within 10 s)
-      # these components then give up their lease and end the whole k3s process, see docs/ansible.md
-      kube-controller-manager-arg:
-        - bind-address=0.0.0.0
-        - leader-elect-lease-duration=60s
-        - leader-elect-renew-deadline=45s
-        - leader-elect-retry-period=5s
-      kube-proxy-arg:
-        - metrics-bind-address=0.0.0.0
-      kube-scheduler-arg:
-        - bind-address=0.0.0.0
-        - leader-elect-lease-duration=60s
-        - leader-elect-renew-deadline=45s
-        - leader-elect-retry-period=5s
-      kube-cloud-controller-manager-arg:
-        - leader-elect-lease-duration=60s
-        - leader-elect-renew-deadline=45s
-        - leader-elect-retry-period=5s
-      etcd-expose-metrics: true
+    k3s_config: "{{ k3s_common_config | combine({'cluster-init': true}) }}"
+  nodecw01:
+    firewall_rules:
+      - { port: 22,  proto: tcp, comment: "SSH with key, emergency access without NetBird" }
+      - { from_ip: 10.42.0.0/16, comment: "k3s pod CIDR" }
+      - { from_ip: 10.43.0.0/16, comment: "k3s service CIDR" }
+      - { port: 80,  proto: tcp, comment: "Public ingress gateway (HTTP, redirects to HTTPS)" }
+      - { port: 443, proto: tcp, comment: "Public ingress gateway (HTTPS)" }
+
+# ── k3s nodes ────────────────────────────────────────────────────────────────
+# Public IPv4 of the nodes of the new cluster (docs/concepts/k3s-three-nodes.md). Used for node-ip, tls-san, the join
+# and the UFW rules between the nodes. A host in this map gets k3s_server_config and never the dummy address of k8sdev01.
+# Add the address before the host goes into k3s_hosts.
+k3s_node_addresses: {}
+
+# The first server starts the etcd cluster (cluster-init), the others join over its address
+k3s_first_server: nodecw01
+
+# Join token, placed on every node of the map by hand (a secret, not in Git), see docs/ansible.md: Join token
+k3s_token_file: /etc/rancher/k3s/cluster-token
+
+# Ports the k3s servers need from each other (https://docs.k3s.io/installation/requirements)
+k3s_peer_ports:
+  - { port: "6443",      proto: tcp, comment: "k3s API and supervisor from the other nodes" }
+  - { port: "2379:2380", proto: tcp, comment: "etcd client and peer from the other nodes" }
+  - { port: "10250",     proto: tcp, comment: "kubelet from the other nodes" }
+  - { port: "51820",     proto: udp, comment: "flannel WireGuard from the other nodes" }
+
+# k3s flags that k8sdev01 and the new nodes share
+k3s_common_config:
+  flannel-backend: wireguard-native
+  disable:
+    - traefik
+    # A Service of type LoadBalancer would be published on the node's public IP, past UFW. Nothing uses it:
+    # the public Istio gateway binds 80/443 by hostPort, the internal one is a ClusterIP (docs/kubernetes.md)
+    - servicelb
+  # The disk of the vServer stands still for up to 7 s at times and etcd with it. With the default (renew within 10 s)
+  # these components then give up their lease and end the whole k3s process, see docs/ansible.md
+  kube-controller-manager-arg:
+    - bind-address=0.0.0.0
+    - leader-elect-lease-duration=60s
+    - leader-elect-renew-deadline=45s
+    - leader-elect-retry-period=5s
+  kube-proxy-arg:
+    - metrics-bind-address=0.0.0.0
+  kube-scheduler-arg:
+    - bind-address=0.0.0.0
+    - leader-elect-lease-duration=60s
+    - leader-elect-renew-deadline=45s
+    - leader-elect-retry-period=5s
+  kube-cloud-controller-manager-arg:
+    - leader-elect-lease-duration=60s
+    - leader-elect-renew-deadline=45s
+    - leader-elect-retry-period=5s
+  etcd-expose-metrics: true
+
+# k3s flags of every host in k3s_node_addresses. k3s expects the same values on all servers
+k3s_server_config: "{{ k3s_common_config | combine(_k3s_new_node_config) }}"
+_k3s_new_node_config:
+  tls-san: "{{ k3s_node_addresses.values() | list }}"
+  # The defaults (100 and 1000 ms) are too short for the disks of the vServers: fdatasync p99 up to 45 ms, single stalls
+  # of several seconds. With them every stall would start a new leader election
+  etcd-arg:
+    - heartbeat-interval=1000
+    - election-timeout=10000
 
 # ── Resolution helpers ───────────────────────────────────────────────────────
 # Merge the "all" layer with the current host's layer once; host entries win.
@@ -163,6 +203,19 @@ _scope_host: "{{ ansible_hostname | default(inventory_hostname) }}"
 _config: "{{ (host_config | default({})).get('all', {}) | combine((host_config | default({})).get(_scope_host, {})) }}"
 
 # ── Per-host settings resolved from host_config ──────────────────────────────
-firewall_rules: "{{ _config['firewall_rules'] | default([]) }}"
+# The cluster ports are open for the other nodes only
+_k3s_peer_sources: "{{ k3s_node_addresses | dict2items(key_name='node', value_name='from_ip') | rejectattr('node', 'equalto', _scope_host) | list }}"
+_k3s_peer_firewall_rules: "{{ _k3s_peer_sources | product(k3s_peer_ports) | map('combine') | list if _scope_host in k3s_node_addresses else [] }}"
+firewall_rules: "{{ (_config['firewall_rules'] | default([])) + _k3s_peer_firewall_rules }}"
 firewall_rules_removed: "{{ _config['firewall_rules_removed'] | default([]) }}"
-k3s_config: "{{ _config['k3s_config'] | default({}) }}"
+k3s_config: "{{ k3s_server_config if _scope_host in k3s_node_addresses else (_config['k3s_config'] | default({})) }}"
+
+# k8sdev01 has a fixed address on a dummy interface: its public IP may change without touching the cluster. It must be
+# an address that no other network uses (pods 10.42.0.0/16, services 10.43.0.0/16, NetBird 100.67.0.0/16). A changed
+# node-ip needs the etcd reset, see docs/ansible.md "Change the node address"
+k3s_node_ip: "{{ k3s_node_addresses[_scope_host] | default('10.254.0.1') }}"
+
+_k3s_join_start: { cluster-init: true }
+_k3s_join_first_server: { server: "https://{{ k3s_node_addresses[k3s_first_server] }}:6443" }
+_k3s_join_target: "{{ _k3s_join_start if _scope_host == k3s_first_server else _k3s_join_first_server }}"
+k3s_join_config: "{{ {'token-file': k3s_token_file} | combine(_k3s_join_target) if _scope_host in k3s_node_addresses else {} }}"

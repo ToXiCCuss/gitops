@@ -1,0 +1,45 @@
+---
+# Checks when the k3s role refuses the join token. Uses temporary files with example tokens, changes nothing else:
+#   ansible-playbook -i inventory.ini tests/k3s_token.yml
+- name: Check the validation of the join token
+  hosts: localhost
+  gather_facts: false
+  become: false
+  vars:
+    k3s_node_addresses:
+      nodecw01: 192.0.2.11
+      nodecw02: 192.0.2.12
+    token_cases:
+      - { host: nodecw01, file: missing, accepted: false }
+      - { host: nodecw01, file: short,   accepted: true }
+      - { host: nodecw02, file: missing, accepted: false }
+      - { host: nodecw02, file: short,   accepted: false }
+      - { host: nodecw02, file: long,    accepted: true }
+  tasks:
+    - name: Create a folder for the example tokens
+      ansible.builtin.tempfile:
+        state: directory
+      register: token_folder
+
+    - name: Check every case and remove the folder again
+      block:
+        - name: Write the example tokens
+          ansible.builtin.copy:
+            content: "{{ item.content }}\n"
+            dest: "{{ token_folder.path }}/{{ item.name }}"
+            mode: "0600"
+          loop:
+            - { name: short, content: "0123abcd" }
+            - { name: long,  content: "K10aa::server:bb" }
+
+        - name: Check one case
+          ansible.builtin.include_tasks: k3s_token_case.yml
+          loop: "{{ token_cases }}"
+          loop_control:
+            loop_var: token_case
+            label: "{{ token_case.host }}, {{ token_case.file }}"
+      always:
+        - name: Remove the folder
+          ansible.builtin.file:
+            path: "{{ token_folder.path }}"
+            state: absent

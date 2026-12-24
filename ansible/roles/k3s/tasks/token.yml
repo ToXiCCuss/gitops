@@ -1,0 +1,24 @@
+---
+- name: Look for the join token
+  ansible.builtin.stat:
+    path: "{{ k3s_token_file }}"
+  register: k3s_token_stat
+
+- name: Refuse to continue without the join token
+  ansible.builtin.assert:
+    that: k3s_token_stat.stat.exists
+    fail_msg: "{{ k3s_token_file }} is missing. Place the join token by hand first (docs/ansible.md, 'Join token')."
+
+- name: Read the join token
+  ansible.builtin.slurp:
+    src: "{{ k3s_token_file }}"
+  register: k3s_token
+  no_log: true
+  when: _scope_host != k3s_first_server
+
+# The long form holds the hash of the cluster CA. With the short one a node would trust any server that answers
+- name: Refuse a join token without the CA hash
+  ansible.builtin.assert:
+    that: (k3s_token.content | b64decode) is match('K10[0-9a-f]+::server:.+')
+    fail_msg: "The join token has no CA hash. Use the content of /var/lib/rancher/k3s/server/token of {{ k3s_first_server }}."
+  when: _scope_host != k3s_first_server

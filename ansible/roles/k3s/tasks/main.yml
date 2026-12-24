@@ -1,4 +1,9 @@
 ---
+# Without the token the first server would invent one, and the others could not join
+- name: Check the join token
+  ansible.builtin.import_tasks: token.yml
+  when: _scope_host in k3s_node_addresses
+
 - name: Set the kernel parameters the kubelet expects
   ansible.posix.sysctl:
     name: "{{ item.key }}"
@@ -8,7 +13,8 @@
     reload: true
   loop: "{{ k3s_kernel_sysctls | dict2items }}"
 
-# The unit creates the dummy interface with the node-ip before every start of k3s.
+# The unit creates the dummy interface with the node-ip before every start of k3s. The nodes in k3s_node_addresses use
+# their public IP instead.
 - name: Install the unit that holds the fixed node address
   ansible.builtin.template:
     src: k3s-node-address.service.j2
@@ -17,6 +23,7 @@
     group: root
     mode: "0644"
   register: k3s_node_address_unit
+  when: _scope_host not in k3s_node_addresses
   tags: [k3s, k3s_node_address]
 
 - name: Reload systemd after the node address unit changed
@@ -32,6 +39,7 @@
     state: started
     enabled: true
   ignore_errors: "{{ ansible_check_mode }}"
+  when: _scope_host not in k3s_node_addresses
   tags: [k3s, k3s_node_address]
 
 # Both checks only read, so they also run in check mode and the dry run is accurate.
@@ -94,7 +102,7 @@
 
 - name: Write config.yaml
   ansible.builtin.copy:
-    content: "{{ {'node-ip': k3s_node_ip} | combine(k3s_config) | to_nice_yaml }}"
+    content: "{{ {'node-ip': k3s_node_ip} | combine(k3s_join_config, k3s_config) | to_nice_yaml }}"
     dest: /etc/rancher/k3s/config.yaml
     owner: root
     group: root

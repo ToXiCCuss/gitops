@@ -44,7 +44,8 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 - UFW only filters host processes (sshd, PostgreSQL, node_exporter, NetBird client); **Docker-published ports bypass it** (FORWARD chain)
 - So on hosts in `docker_hosts` the role also writes the chain `DOCKER-USER` into `/etc/ufw/after.rules`: from the public interface (`firewall_public_interface`, default the interface of the default route) only the ports of the rules **with `port` and without `from_ip`** reach a container, every other published port is dropped. NetBird (`wt0`) and the Docker bridges are not filtered, so the NetBird reverse proxy, Prometheus and the Forgejo backup still reach Arcane, cAdvisor and RustFS. A new public container port needs an entry in `firewall_rules`
 - Check from outside NetBird: `curl -m5 http://<public IP>:3552` must time out, `curl -I https://proxy.rjst.de` must answer; on the host `iptables -L DOCKER-USER -n -v`
-- No SSH rule: hosts are reached through NetBird, port 22 is closed
+- SSH (22) is public on every host, with a key only (role `base`): the way in when NetBird is down. Day to day use NetBird
+- Hosts in `k3s_node_addresses` also open the cluster ports (`k3s_peer_ports`) for the other nodes in this map, for nobody else
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
 - Removing an entry from `firewall_rules` does not delete the rule: move it to `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it. Drop the entry once it has run on the host
 - Check: `--tags firewall --check --diff`, compare with `ufw status verbose`
@@ -69,11 +70,12 @@ Incoming, source any, everything else dropped; outgoing all allowed:
 | `docker01` | 51820 | UDP | NetBird reverse proxy (WireGuard) |
 | `docker01` | 2456-2457 | UDP | Valheim |
 | `k8sdev01` | 80, 443 | TCP | public Istio gateway |
+| both | 22 | TCP | SSH with a key, emergency access without NetBird |
 | both | 51821 | UDP | NetBird client (`netbird_wireguard_port`) |
 | both | - | ICMP | ping, path MTU |
 
 - A public port needs an entry in both places: `firewall_rules` and the panel. Rules with `from_ip` (Docker, pod and service networks) stay out of the panel, that traffic never leaves the host
-- Before enabling: check that the firewall is stateful (a stateless one also drops the replies to outgoing connections: DNS, image pulls, Let's Encrypt), that it covers IPv6 if the host has a public IPv6 address, and that the console of the hoster works (port 22 is closed)
+- Before enabling: check that the firewall is stateful (a stateless one also drops the replies to outgoing connections: DNS, image pulls, Let's Encrypt), that it covers IPv6 if the host has a public IPv6 address, and that the console of the hoster works
 - Start with `k8sdev01`: the NetBird server, and with it the access to both hosts, runs on `docker01`
 - Check: from outside NetBird `curl -I https://proxy.rjst.de` and `curl -I https://rt-games.de`, on each host `curl -I https://github.com`, on your machine `netbird status -d` shows `P2P` for both hosts
 
@@ -100,9 +102,10 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Item | Detail |
 |---|---|
 | Install | pinned `k3s_version`, official install script, `/etc/rancher/k3s/config.yaml` |
-| Flags | keys of `host_config.<host>.k3s_config` (`node-ip` defaults to primary IPv4) |
+| Flags | `k3s_common_config` for all nodes. `k8sdev01` adds its own in `host_config.k8sdev01.k3s_config`, hosts in `k3s_node_addresses` get `k3s_server_config` (longer etcd timers, `tls-san`) |
+| Nodes of the new cluster | `k3s_node_addresses` (host name to public IPv4, empty until the server exists): decides `node-ip`, the join (`k3s_first_server` starts the cluster) and the firewall rules between the nodes, see the [concept](concepts/k3s-three-nodes.md) |
 | Image pulls | k3s pulls from the registry named in each image reference |
-| Node address | fixed `k3s_node_ip` (`10.254.0.1`) on the dummy interface `dummy0`, created by the unit `k3s-node-address.service` before every start of k3s. It is the `node-ip`, so a new **public** IP does not touch the cluster. The role refuses to change an existing `node-ip` (see [below](#change-the-node-address)) |
+| Node address | `k8sdev01`: fixed `k3s_node_ip` (`10.254.0.1`) on the dummy interface `dummy0`, created by the unit `k3s-node-address.service` before every start of k3s. It is the `node-ip`, so a new **public** IP does not touch the cluster. The role refuses to change an existing `node-ip` (see [below](#change-the-node-address)) |
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |
 | Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots`, **not backed up** |
 | Leader election | `kube-scheduler`, `kube-controller-manager` and the cloud controller manager get 60 s lease, 45 s renew deadline, 5 s retry (default 15/10/2), see [below](#k3s-restarts-by-itself) |
@@ -110,9 +113,29 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Istio | installed by hand, see [kubernetes.md](kubernetes.md#istio-installation) |
 | Disabled | `traefik` (Istio is the ingress) and `servicelb`: a Service of type `LoadBalancer` stays `<pending>` instead of being published on the public IP past UFW. Several server nodes need the same `disable` list |
 
-- Change a flag: edit `k3s_config`, `--tags k3s` (k3s restarts once, pods keep running)
+- Change a flag: edit `k3s_common_config` (all nodes) or the `k3s_config` of the host, `--tags k3s` (k3s restarts once, pods keep running)
 - Upgrade: change `k3s_version`, dry run (`--tags k3s --check --diff`), then apply. Renovate only raises the version
 - Retiring the Harbor mirrors: the `k3s` role removes `/etc/rancher/k3s/registries.yaml` when it contains exactly the former Ansible mirror configuration for Docker Hub and GHCR. The removal triggers a k3s restart. For a customized file, remove the old Harbor mirror entries manually, keep any registry credentials, and restart k3s
+
+### Join token
+
+Only for hosts in `k3s_node_addresses`. Whoever has the token can add a control plane node and read every Secret, so it is not in Git and not in Vault, only in the password manager and on the nodes. The role stops before it installs anything if the file is missing.
+
+```bash
+openssl rand -hex 32                                              # first server only, save it in the password manager
+install -D -m 600 /dev/stdin /etc/rancher/k3s/cluster-token       # paste the token, Ctrl-D
+```
+
+- The other servers need the **long form** `K10<CA hash>::server:<token>` from `/var/lib/rancher/k3s/server/token` of the first server. With the short one they would trust any server that answers, so the role refuses it
+
+### Tests
+
+They read variables and temporary files only and change nothing on the host. Run them after a change to the role `k3s` or to the node variables:
+
+```bash
+for host in k8sdev01 docker01 nodecw01 nodecw02; do ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host || break; done
+ansible-playbook -i inventory.ini tests/k3s_token.yml
+```
 
 ### k3s restarts by itself
 

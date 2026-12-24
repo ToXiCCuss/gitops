@@ -1,0 +1,74 @@
+---
+# Checks which node address, join settings, k3s flags and firewall rules a host gets. Reads the variables only,
+# changes nothing. The addresses are examples, so the test does not depend on real values:
+#   for host in k8sdev01 docker01 nodecw01 nodecw02; do
+#     ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host || break
+#   done
+- name: Check the variables of the k3s nodes
+  hosts: localhost
+  gather_facts: false
+  become: false
+  vars:
+    k3s_node_addresses:
+      nodecw01: 192.0.2.11
+      nodecw02: 192.0.2.12
+      nodecw03: 192.0.2.13
+    token_file: /etc/rancher/k3s/cluster-token
+    public_ports: "{{ firewall_rules | rejectattr('from_ip', 'defined') | map(attribute='port') | map('int') | sort | list }}"
+    peer_rules: "{{ firewall_rules | selectattr('from_ip', 'defined') | selectattr('from_ip', 'in', k3s_node_addresses.values() | list) | list }}"
+  tasks:
+    - name: The old k3s node keeps its settings and gets SSH
+      ansible.builtin.assert:
+        that:
+          - k3s_node_ip == '10.254.0.1'
+          - k3s_join_config == {}
+          - k3s_config['cluster-init']
+          - "'etcd-arg' not in k3s_config"
+          - "'tls-san' not in k3s_config"
+          - k3s_config['flannel-backend'] == 'wireguard-native'
+          - peer_rules | length == 0
+          - public_ports == [22, 80, 443]
+      when: _scope_host == 'k8sdev01'
+
+    - name: The Docker host gets SSH and nothing of the cluster
+      ansible.builtin.assert:
+        that:
+          - k3s_config == {}
+          - k3s_join_config == {}
+          - peer_rules | length == 0
+          - 22 in public_ports
+      when: _scope_host == 'docker01'
+
+    - name: Every new node gets the shared flags and its own address
+      ansible.builtin.assert:
+        that:
+          - k3s_node_ip == k3s_node_addresses[_scope_host]
+          - k3s_config['etcd-arg'] == ['heartbeat-interval=1000', 'election-timeout=10000']
+          - k3s_config['flannel-backend'] == 'wireguard-native'
+          - k3s_config['disable'] == ['traefik', 'servicelb']
+          - k3s_config['tls-san'] == ['192.0.2.11', '192.0.2.12', '192.0.2.13']
+          - "'leader-elect-lease-duration=60s' in k3s_config['kube-scheduler-arg']"
+          - "'cluster-init' not in k3s_config"
+      when: _scope_host in k3s_node_addresses
+
+    - name: The cluster ports of a new node are open for the other nodes only
+      ansible.builtin.assert:
+        that:
+          - peer_rules | length == 2 * (k3s_peer_ports | length)
+          - peer_rules | map(attribute='port') | unique | sort | list == ['10250', '2379:2380', '51820', '6443']
+          - peer_rules | selectattr('from_ip', 'equalto', k3s_node_addresses[_scope_host]) | list | length == 0
+          - peer_rules | rejectattr('comment', 'defined') | list | length == 0
+      when: _scope_host in k3s_node_addresses
+
+    - name: The first server starts the cluster
+      ansible.builtin.assert:
+        that:
+          - "k3s_join_config == {'cluster-init': true, 'token-file': token_file}"
+          - public_ports == [22, 80, 443]
+      when: _scope_host == 'nodecw01'
+
+    - name: The other servers join the first one
+      ansible.builtin.assert:
+        that:
+          - "k3s_join_config == {'server': 'https://192.0.2.11:6443', 'token-file': token_file}"
+      when: _scope_host in ['nodecw02', 'nodecw03']

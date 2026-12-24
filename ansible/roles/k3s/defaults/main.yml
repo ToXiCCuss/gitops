@@ -3,10 +3,7 @@
 # on the next run and restarts k3s.
 k3s_version: "v1.37.4+k3s1"
 
-# Fixed address of the node (node-ip), on a dummy interface. The public IP of the host may change without
-# touching the cluster. Pick an address that no other network uses (pods 10.42.0.0/16, services 10.43.0.0/16,
-# NetBird 100.67.0.0/16). A changed node-ip needs the etcd reset, see docs/ansible.md "Change the node address".
-k3s_node_ip: 10.254.0.1
+# Interface that holds k3s_node_ip on a host that is not in k3s_node_addresses (group_vars/all/main.yml)
 k3s_node_interface: dummy0
 
 # Kernel settings the kubelet expects (/etc/sysctl.d/90-kubelet.conf). Without
@@ -18,6 +15,6 @@ k3s_kernel_sysctls:
   kernel.panic: 10
   kernel.panic_on_oops: 1
 
-# Content of /etc/rancher/k3s/config.yaml: every k3s server flag as a key, merged over node-ip.
-# Set per host in host_config (group_vars/all/main.yml).
+# Content of /etc/rancher/k3s/config.yaml: every k3s server flag as a key, merged over node-ip and
+# k3s_join_config. Resolved per host in group_vars/all/main.yml.
 k3s_config: {}
