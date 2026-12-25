@@ -8,7 +8,7 @@ services:
     image: traefik:v3.8.3
     container_name: netbird-traefik
     restart: unless-stopped
-    # 7-day peak 194 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    # 7-day peak 194 MiB (2026-12)
     deploy:
       resources:
         limits:
@@ -114,7 +114,7 @@ services:
     image: netbirdio/dashboard:v2.103.1
     container_name: netbird-dashboard
     restart: unless-stopped
-    # 7-day peak 42 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    # 7-day peak 42 MiB (2026-12)
     deploy:
       resources:
         limits:
@@ -144,7 +144,7 @@ services:
     image: netbirdio/netbird-server:0.85.2
     container_name: netbird-server
     restart: unless-stopped
-    # 7-day peak 160 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    # 7-day peak 160 MiB (2026-12)
     deploy:
       resources:
         limits:
@@ -198,7 +198,7 @@ services:
     ports:
       - 51820:51820/udp
     restart: unless-stopped
-    # 7-day peak 182 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    # 7-day peak 182 MiB (2026-12)
     deploy:
       resources:
         limits:
@@ -233,7 +233,7 @@ services:
     image: crowdsecurity/crowdsec:v1.8.3
     container_name: netbird-crowdsec
     restart: unless-stopped
-    # 7-day peak 274 MiB (2026-12); alert DockerContainerNearMemoryLimit at 90 %
+    # 7-day peak 274 MiB (2026-12)
     deploy:
       resources:
         limits:

@@ -87,8 +87,8 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 
 - kube-prometheus-stack: Prometheus-Retention `7d` / `20GB`, PVC 100Gi (`local-path`)
 - Logs: Alloy → Loki; Traces: Tempo
-- 34 Alert-Regeln (`alert-rules.yaml` 31, `alert-rules-os-updates.yaml` 3), Alertmanager → Discord
-- Dashboards als ConfigMaps (`monitoring/kubectl/dashboard-*.yaml`): Argo CD, Backups, Zertifikate, cAdvisor, etcd, Istio (5), k8s-Views (5), Logs, PostgreSQL, Node Exporter, Prometheus, Ressourcen, Spring Boot, Status, Traces/Tracing, Traffic, Valkey, Volumes
+- 35 Alert-Regeln (`alert-rules.yaml` 32, `alert-rules-os-updates.yaml` 3), Alertmanager → Discord
+- Dashboards als ConfigMaps (`monitoring/kubectl/dashboard-*.yaml`): Argo CD, Backups, Zertifikate, etcd, Istio (5), k8s-Views (5), Logs, PostgreSQL, Node Exporter, Prometheus, Ressourcen, Spring Boot, Status, Traces/Tracing, Traffic, Valkey, Volumes
 - Node Exporter läuft auf beiden Hosts per Ansible (ersetzt den Pod des Stacks), plus Textfile-Metriken für Updates und PVC-Belegung
 
 ### Secrets in Kubernetes
@@ -103,7 +103,6 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | `rustfs` | `rustfs/rustfs:1.0.7` | lokales S3 (:9000), Konsole `s3-admin.proxy.rjst.de` |
 | `restic-backup` | `alpine:3.24` | nächtliche Backups (Schlüsseldateien, SQL-Dumps) |
 | `offsite-sync` | `rclone/rclone:1.76.0` | S3 → pCloud, 05:00 UTC |
-| `cadvisor` | `gcr.io/cadvisor/cadvisor:v0.55.1` | Container-Metriken |
 
 Alle Images außer NetBird sind per Digest gepinnt. Konfiguration: `default.env` (Git) + `override.env` (nur auf dem Server) + Secrets aus Vault (`vault.env.example` als Vorlage).
 

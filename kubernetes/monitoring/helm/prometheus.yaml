@@ -229,19 +229,6 @@ spec:
                     memory: 4Gi
                     cpu: 1
                 additionalScrapeConfigs: |
-                  - job_name: cadvisor-docker
-                    scrape_interval: 30s
-                    metrics_path: /metrics
-                    static_configs:
-                      # Like node-exporter below: cAdvisor of the Docker host also exposes machine_cpu_cores and
-                      # container_*, which the Kubernetes dashboards would add to the cluster values.
-                      - targets:
-                          - docker01.server.lan:8081
-                        labels:
-                          cluster: docker
-                    relabel_configs:
-                      - target_label: job
-                        replacement: cadvisor-docker
                   - job_name: istiod
                     scrape_interval: 30s
                     kubernetes_sd_configs:

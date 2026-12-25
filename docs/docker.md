@@ -6,7 +6,6 @@ Compose projects in `docker/`, deployed by `scripts/docker/deploy.sh` on `docker
 |---|---|
 | `restic-backup`, `offsite-sync`, `rustfs` | backups, see [backups.md](backups.md) |
 | `netbird` | self-hosted NetBird server, see [netbird.md](netbird.md) |
-| `cadvisor` | container metrics |
 
 - Every service has the label `gitops.type`: `backup` or `infra`. A new service gets one too, on every service of a project with several (list style `- gitops.type=infra` where the labels are a list, as in `netbird`). The label sorts containers (`docker ps --filter label=gitops.type=backup`); nothing else reads it yet
 - Compose recreates a container only when its own configuration changed, never when the content of a mounted file did. A project that mounts a script (`restic-backup`: `backup.sh`, `offsite-sync`: `sync.sh`) therefore has the label `gitops.files-hash: "${GITOPS_FILES_HASH:-}"`: `deploy.sh` sets the variable to a checksum of the files of the project folder, so a changed script recreates the container (a running backup of `restic-backup` stops with it, the nightly run is at 04:00 local time, the deploy window 08:00-20:00). Use `deploy.sh` for such projects, a bare `docker compose up -d` sets an empty hash and recreates the container. Another project that mounts files and should be recreated on a change gets the same label
@@ -16,7 +15,7 @@ Compose projects in `docker/`, deployed by `scripts/docker/deploy.sh` on `docker
 
 ## Network
 
-- Projects with one container (`cadvisor`, `offsite-sync`, `restic-backup`, `rustfs`) share the network `shared` (`172.28.0.0/24`). `deploy.sh` creates it when it is missing; the compose files declare it `external`. Containers reach each other by container name
+- Projects with one container (`offsite-sync`, `restic-backup`, `rustfs`) share the network `shared` (`172.28.0.0/24`). `deploy.sh` creates it when it is missing; the compose files declare it `external`. Containers reach each other by container name
 - Their access to the host (PostgreSQL, MariaDB, S3) goes through `host.docker.internal`; Keycloak is no longer on this host: it runs in the cluster ([keycloak.md](keycloak.md)). The UFW rules allow `172.16.0.0/12`: a network outside of it (Docker takes `192.168.x` when `172.16.0.0/12` is used up) would lose that access
 - `netbird` (fixed subnet `172.30.0.0/24`, Traefik `172.30.0.10`) stays as it is
 - After the first deploy the old networks (`cadvisor_default`, `offsite-sync_default`, `restic-backup_default`, `rustfs_default`, `keycloak`) are empty: `scripts/docker/cleanup.sh` lists them, remove by hand with `docker network rm <name>`
@@ -69,13 +68,9 @@ sudo systemctl stop gitops-deploy.timer     # pause, e.g. while editing /root/gi
 
 ## Memory limits
 
-`deploy.resources.limits.memory` in the compose files under `docker/` caps each long-running container of the compose projects in this repo, so a leak in one of them cannot starve the host. Other workloads on docker01 that are not deployed from here have no limit from this repo, and several containers growing at once can still exhaust the host RAM. Exception: the limit of `cadvisor` (256M) predates this rule. Each value is the 7-day peak of the container times 1.5, rounded up to 64M, at least 128M (measured 2026-12). Re-measure when an alert fires and raise the limit if the new peak is legitimate:
+`deploy.resources.limits.memory` in the compose files under `docker/` caps each long-running container of the compose projects in this repo, so a leak in one of them cannot starve the host. Other workloads on docker01 that are not deployed from here have no limit from this repo, and several containers growing at once can still exhaust the host RAM. Each value is the 7-day peak of the container times 1.5, rounded up to 64M, at least 128M (measured 2026-12).
 
-```promql
-max_over_time(container_memory_working_set_bytes{job="cadvisor-docker"}[7d])
-```
-
-Alerts (`alert-rules.yaml`, group `docker-containers`, via Alertmanager to Discord): `DockerContainerNearMemoryLimit` (working set above 90 % of the limit for 15 min; containers without a limit are skipped) and `DockerContainerOOM` (an OOM kill in the last 10 min).
+There are no metrics and no alerts per container (cAdvisor was removed in 2026-12, Docker itself goes with the [three-node cluster](concepts/k3s-three-nodes.md)). Check by hand on the host: `docker stats --no-stream` shows the use against the limit, `journalctl -k | grep -i "out of memory"` the OOM kills.
 
 A changed limit recreates the container. **The timer does not deploy `netbird`** (not in `ALL_PROJECTS` of `scripts/docker/deploy.sh`), so its limit only applies after `sudo scripts/docker/deploy.sh netbird`. Recreating NetBird briefly drops the VPN (SSH and Vault go through it), so run it from a session that survives that.
 
