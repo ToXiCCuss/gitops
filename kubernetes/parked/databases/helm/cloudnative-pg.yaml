@@ -16,6 +16,15 @@ spec:
       env:
         - name: HELM_VALUES
           value: |
+            # Only the operator starts a failover. A single pod on the node of the primary would be lost together with it,
+            # and Kubernetes replaces a pod of a lost node only after five minutes.
+            replicaCount: 2
+            topologySpreadConstraints:
+              - maxSkew: 1
+                topologyKey: kubernetes.io/hostname
+                whenUnsatisfiable: DoNotSchedule
+                labelSelector:
+                  matchLabels: {app.kubernetes.io/name: cloudnative-pg}
             # Starting values without measurements: check the real use in the Kubernetes dashboards after the sync.
             resources:
               requests: {cpu: 50m, memory: 128Mi}

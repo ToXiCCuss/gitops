@@ -175,6 +175,7 @@ Values that are decided:
 
 - [ ] **Step 1: Write the test:** three instances with the `synchronous` block, a client on another node writes a numbered row every 0.5 s. `docker kill` of the node of the primary. Asserts: writes work again within 150 s, every confirmed number is in the table, after `docker start` the cluster is `Ready` with three instances within 120 s
 - [ ] **Step 2: Add the frozen node:** `docker pause` instead of `docker kill`. When the operator has chosen the new primary, the test deletes the pod of the remaining replica. Assert: writes work again within 60 s after that. If this does not help, the runbook says "switch the frozen server off in the ZAP console" and the test asserts that instead
+- [ ] **Step 2a: Put the operator on the node of the primary** before each case. Found while executing: with one operator pod nobody starts the failover then. It needs two pods on different nodes
 - [ ] **Step 3: Run it three times.** Expected: passes each time. Note the times
 - [ ] **Step 4: Write the section "PostgreSQL in the cluster"** in `docs/databases.md`: access, superuser, declared databases, audit log, loss of a node with the measured times and the frozen server
 - [ ] **Step 5: Commit** `test(databases): prove the failover of PostgreSQL`
@@ -203,7 +204,7 @@ Order of the move: `export_roles.sh` into the new cluster, then `CREATE DATABASE
 | Nightly dumps as a CronJob with the login `backup` | plan for the backups, part 2 |
 | Scrape job, alerts (failed or missing apply run, replication lag, instance missing) and the dashboard, which reads metrics of `postgres_exporter` today | part 4 |
 | New address in Keycloak, Forgejo and the Spring apps | parts 4 and 5 |
-| Three instances and `synchronous` | part 7 |
+| Three instances and `synchronous`, then restart the Deployment `cloudnative-pg` once so that its two pods are on different nodes | part 7 |
 | Ansible roles `postgresql`, `postgresql_apply`, `postgres_exporter` | removed in part 7 |
 
 ## Rollback

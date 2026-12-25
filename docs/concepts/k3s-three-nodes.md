@@ -108,6 +108,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 ### PostgreSQL and the database Job
 
 - CloudNativePG cluster with PostgreSQL 18, anti-affinity over the nodes, metrics from its built-in exporter
+- Two pods of the operator on different nodes: it does the failover, and a single pod on the node of the primary would be lost together with it (tested on 2026-12-25)
 - The official image of CloudNativePG, no extensions. Only the audit log would need `pg_partman` and `pg_cron`, for neither is there an official image, and no database uses it today (operator, 2026-12-25). Its monthly partitions are maintained by a small function of our own that the CronJob calls
 - A CronJob runs `apply_declared.sh` every 30 minutes during the day and replaces the timer `postgresql-apply`. An Argo CD hook would not start: `databases/postgresql.yaml` is outside the path of the Application, so a change of it starts no sync
 - The scripts connect over the network instead of the local socket and log in to Vault with a Kubernetes service account instead of the AppRole `dbadmin`. The Job needs a PostgreSQL superuser

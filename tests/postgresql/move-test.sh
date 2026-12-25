@@ -20,7 +20,7 @@ readonly AUDITED_DATABASE="edgerunner"
 
 source_sql() { docker exec "$SOURCE" psql -h 127.0.0.1 -U postgres -qAt -v ON_ERROR_STOP=1 -d "$1" -c "$2" 2>&1; }
 
-target_psql() { kube exec -i "$CLIENT_POD" -- psql --no-psqlrc -q -v ON_ERROR_STOP=1 "$@"; }
+target_psql() { kube exec -i postgresql-1 -c postgres -- psql --no-psqlrc -q -v ON_ERROR_STOP=1 "$@"; }
 
 # as_login <login> <database> <statement>: on the target, with the password the login had on the source
 as_login() {

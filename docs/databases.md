@@ -163,6 +163,8 @@ kubectl -n postgresql get pods -o wide                               # the repli
 kubectl -n postgresql delete pod <replica>
 ```
 
+The operator does the failover, so it runs with two pods on different nodes. With one pod, a node that carried both the operator and the primary stopped the writes for more than 150 s, because Kubernetes replaces a pod of a lost node only after five minutes. The test puts both on one node on purpose.
+
 A new instance copies the data only after the next checkpoint, that can take five minutes. `CHECKPOINT;` as the superuser starts it at once.
 
 ### Move to the cluster

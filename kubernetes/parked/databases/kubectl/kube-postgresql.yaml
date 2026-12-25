@@ -25,6 +25,7 @@ spec:
   # One node until part 6. With three nodes: instances: 3, and in postgresql: below
   #   synchronous: {method: any, number: 1, dataDurability: preferred}
   # so that no confirmed write is lost with a node. The operator refuses it with one instance.
+  # Then restart the Deployment cloudnative-pg once: its two pods both started on the only node and do not move by themselves.
   instances: 1
   # The CronJob postgresql-apply needs the superuser (Secret postgresql-superuser)
   enableSuperuserAccess: true
