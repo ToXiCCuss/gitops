@@ -89,7 +89,6 @@ docker exec offsite-sync sh -c 'wget -q -O /dev/null --header "Content-Type: app
 |---|---|---|
 | `backup_last_success_timestamp_seconds{backup}` | the three jobs | older than 26 h / never reported |
 | `restic_step_success{repository,step}`, `restic_step_last_success_timestamp_seconds`, `restic_step_duration_seconds` | `restic-backup`, per step (`backup`, `forget`, `prune`, `check` of `docker`; `backup-postgresql`, `backup-mariadb`, `forget`, `prune`, `check` of `databases`; `check` of `vault`, `netbird`) in `restic-backup-<repository>-<step>.prom` | `ResticStepFailed` |
-| `gameserver_backup_success{server}`, `gameserver_backup_last_run_timestamp_seconds`, plus `backup_last_success_timestamp_seconds{backup="gameserver-<server>"}` and `backup_last_duration_seconds` | `gameserver-backup.sh` (timer per game server), `gameserver-backup-<server>.prom` | `GameserverBackupFailed`, `BackupTooOld` (26 h), `GameserverBackupNeverReported` |
 | `restic_repository_size_bytes`, `restic_repository_snapshots`, `restic_repository_newest_snapshot_timestamp_seconds` (UTC) | last step `stats`, `restic-backup-<repository>-repository.prom` | none; Backups dashboard tables/graph |
 
 - `restic-backup` deletes `restic-backup-<repository>-<step>.prom` of a repository it no longer knows (`REPOSITORIES` in `backup.sh`) at the start of every run: the node_exporter would serve such a file with its last values for ever. A new repository goes into `REPOSITORIES`/`CHECK_ONLY_REPOSITORIES`, a retired one needs no manual cleanup
@@ -131,7 +130,7 @@ vault kv patch argocd/vault-backup token=<token>
 
 ## Test the restore
 
-A backup never restored is not a backup. After the first nightly sync, then quarterly, restore a volume or database from **pCloud**, not the local S3. Key files: `sudo scripts/docker/restore.sh --from pcloud restore docker`. Game server saves: the test in [Game servers](#game-servers) (it does not touch the running server).
+A backup never restored is not a backup. After the first nightly sync, then quarterly, restore a volume or database from **pCloud**, not the local S3. Key files: `sudo scripts/docker/restore.sh --from pcloud restore docker`.
 
 ## Rotate restic passwords
 
@@ -182,7 +181,6 @@ vault login -method=oidc role=default
 | Data | Restore with |
 |---|---|
 | Key files (`rclone.conf`, `secret.key`; secrets are in Vault) | `scripts/docker/restore.sh`, repository `docker` |
-| Game server saves (world, config) | `scripts/docker/restore.sh`, repository `docker`, see [Game servers](#game-servers) |
 | PostgreSQL, MariaDB | `scripts/docker/restore.sh`, repository `databases` |
 | Vault | `scripts/vault/vault_restore.sh` |
 | NetBird server | `netbird_restore.sh` |
@@ -204,33 +202,6 @@ sudo scripts/docker/restore.sh restore docker <snapshot> --include /userdata/doc
 - Snapshot path `/userdata/docker` = host `/root/docker`, `/userdata/gitops` = `/root/gitops`
 - Copy the file back (`/root/docker/offsite-sync/rclone/rclone.conf`), check owner/mode `600`, deploy the project with `deploy.sh`
 - After a total RustFS loss: deploy it, run `setup-rustfs.sh` again (keys are in Vault), then fill it from pCloud ([below](#the-s3-is-lost))
-
-### Game servers
-
-The saves of the LinuxGSM servers are in the repository `docker` under `/userdata/docker/gameserver-backups/<server>/<time>/` (what is copied, when and why: [backup-services.md](backup-services.md#game-servers)). `<time>` is the UTC time of the copy, `20261128T023001Z`. Each copy holds the paths of `backup_paths`, for Valheim `.config/unity3d/IronGate/Valheim` (worlds in `worlds_local/<world>/`: `_main.<n>.db2`, `_main.<n>.fwl2`, `_main.<n>.chunks`, `_main.<n>.ok` and many `*.chunk` files; admin lists) and `config-lgsm` (the LinuxGSM config with `vhserver.cfg`, `secrets-vhserver.cfg` and the defaults).
-
-**Test (quarterly, the server keeps running):** nothing is written to `/srv/gameservers`, so the live world is safe.
-
-```bash
-sudo scripts/docker/restore.sh --from pcloud snapshots docker
-sudo scripts/docker/restore.sh --from pcloud files docker latest | grep gameserver-backups/vhserver
-sudo scripts/docker/restore.sh --from pcloud restore docker latest --include /userdata/docker/gameserver-backups/vhserver
-```
-
-- The test passes if the restored folder (`/root/docker/restic-backup/restore/docker-<snapshot>-<time>`, the snapshot path `userdata/docker/gameserver-backups/vhserver/...` below it) holds a copy that is not older than two days and the newest `_main.<n>.db2` and `_main.<n>.fwl2` of the world are there and not empty (the world files are folders of `.chunk` files, so the size of the folder matters more than one file): `find <folder> -path "*worlds_local*" -type f -size +0 -ls`, and `config-lgsm/vhserver/vhserver.cfg` and `secrets-vhserver.cfg` exist
-- `--from pcloud` also proves that the offsite sync works. Do not start a second server from the copy on the host: it would use the same ports
-- Delete the restore folder afterwards, `config-lgsm` holds the server password in plain text
-
-**Restore (world lost or broken):**
-
-1. Restore the copy you want, as above (with `restore docker <snapshot> --include /userdata/docker/gameserver-backups/vhserver/<time>`, from `s3`, or `--from pcloud` if the S3 is lost) and note the folder
-2. Stop the server so that it does not write while you copy: `docker stop vhserver`
-3. Keep what is there, in case the copy is the wrong one: `mv /srv/gameservers/vhserver/.config/unity3d/IronGate/Valheim /srv/gameservers/vhserver/.config/unity3d/IronGate/Valheim.before-restore`
-4. Copy the saves back and keep owner and group: `cp -a <restore folder>/userdata/docker/gameserver-backups/vhserver/<time>/. /srv/gameservers/vhserver/`
-5. Give the group of the server write access again, in case the restore did not bring the ACL back (it is not checked here): `setfacl -R -m g:gs-vhserver:rwX /srv/gameservers/vhserver` and `setfacl -R -d -m g:gs-vhserver:rwX /srv/gameservers/vhserver`
-6. Start it and read the log: `docker start vhserver`, `docker logs vhserver`. Join the world and check that it is the state you expect. Then delete the restore folder and `Valheim.before-restore`
-
-A server that was lost with the host (game files gone): deploy it with `deploy.sh` first, the container downloads the game files, then restore the saves into the fresh `/srv/gameservers/<server>` (the Ansible role gameserver_access creates the folder and the group).
 
 ### PostgreSQL and MariaDB
 

@@ -94,11 +94,6 @@ data:
             description: RT Games moderator, sets the status of feedback
           - name: viewer
             description: RT Games viewer, read only
-        # admin becomes role_admin in Arcane (ARCANE_OIDC_ROLE_MAPPINGS in docker/arcane/default.env). Arcane gives a user
-        # without a mapped role no permissions. Arcane controls the Docker socket: grant admin only to people who may be root on docker01.
-        arcane:
-          - name: admin
-            description: Arcane administrator
 
     # Every client has fullScopeAllowed: false (the switch is deprecated, Keycloak warns at every token otherwise): a token
     # then only carries the client's own roles, the roles of the requested client scopes (offline_access for Argo CD) and
@@ -315,34 +310,6 @@ data:
           - web-origins
           - service_account
           - kc-admin-api
-
-      - clientId: arcane
-        name: Arcane
-        protocol: openid-connect
-        enabled: true
-        publicClient: false
-        secret: $(env:ARCANE_CLIENT_SECRET)
-        standardFlowEnabled: true
-        directAccessGrantsEnabled: false
-        serviceAccountsEnabled: false
-        fullScopeAllowed: false
-        rootUrl: https://arcane.proxy.rjst.de
-        redirectUris:
-          - https://arcane.proxy.rjst.de/auth/oidc/callback
-        webOrigins:
-          - https://arcane.proxy.rjst.de
-        protocolMappers:
-          - name: arcane-roles
-            protocol: openid-connect
-            protocolMapper: oidc-usermodel-client-role-mapper
-            config:
-              usermodel.clientRoleMapping.clientId: arcane
-              claim.name: roles
-              jsonType.label: String
-              multivalued: "true"
-              id.token.claim: "true"
-              access.token.claim: "true"
-              userinfo.token.claim: "true"
 
       # Login in the backend of the app (server session, no token in the browser). One client for the dev and the prod
       # instance. No post logout URI: the backend ends the session with the refresh token.
