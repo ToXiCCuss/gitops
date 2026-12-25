@@ -50,8 +50,37 @@ From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the reposi
 6. Updates: add the repository to Renovate ([updates.md](updates.md#repositories-in-forgejo))
 
 - All repositories in use have moved (2026-12-22), except `gitops` and `gitops-prod`, which stay on GitHub. `kubernetes-values` is only pushed to Forgejo
-- **Bot `cicd`:** one user for all automation, one token per purpose with only the scopes it needs. `FORGEJO_USERNAME` in Vault `jenkins/jenkins` has the same name
-- `kubernetes-values` is private: `cicd` needs read access to it and its token the scope `read:repository`, otherwise `deploy` jobs cannot check it out
+
+### Bot `cicd`
+
+One user for all automation, one token per purpose with only the scopes it needs. A token can never do more than the user, so scope and team have to match.
+
+**Team `cicd` in `RJST`:** access to all repositories, may create repositories, custom access:
+
+| Unit | Access | Needed by |
+|---|---|---|
+| Code | write | Renovate, developer-portal |
+| Issues | write | Renovate |
+| Pull requests | write | Renovate, developer-portal |
+| Packages | write | pipelines |
+| Actions | write | release train (starts workflows) |
+| Releases, Wiki, Projects, external wiki and issues | none | |
+
+**Tokens:**
+
+| Token | Scopes | In Vault |
+|---|---|---|
+| pipelines | `package` and `repository`: read and write | `jenkins/jenkins`, key `FORGEJO_TOKEN` (the user is `FORGEJO_USERNAME`) |
+| `renovate` | `repository` and `issue`: read and write, `user` and `organization`: read | `argocd/renovate` ([updates.md](updates.md#repositories-in-forgejo)) |
+| `developer-portal` | `repository` and `organization`: read and write | `argocd/developer-portal` ([below](#developer-portal)) |
+
+- The pipelines need `repository` read to check out the private `kubernetes-values`, and write only for the release train
+- **Accepted risk:** every job that logs in to Vault can read the token of the pipelines. With write access it can push to every repository of `RJST`, also to `cicd-library`, whose `master` all pipelines run
+- Replace the token of the pipelines: write the new one to Vault, run one build that publishes and deploys, then delete the old one in Forgejo
+
+### Release train
+
+The repository `RJST/release-train` releases several applications with one start by hand and brings them to `dev`, on request also to `prod`, for example after a change of the shared chart `spring-boot`. It starts the workflows `release.yml` and `deploy.yml` of the applications with the token of the pipelines. Start and failures: `README.md` there.
 
 ### Package cleanup
 
