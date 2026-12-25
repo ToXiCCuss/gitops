@@ -90,20 +90,39 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | App | Setup | Effect |
 |---|---|---|
 | Spring apps | two replicas, spread over nodes | keep answering |
-| Public gateway | one per node (`hostPort` 80/443) | DNS failover removes the address |
+| Public gateway | one per node (`hostPort` 80/443) | DNS failover removes the address, see [below](#what-visitors-notice) |
 | Internal gateway, `istiod`, CoreDNS, Vault injector, NetBird router | two replicas, spread | keep working |
 | Vault | three Raft members, unsealed by `vault-unsealer` | keeps working |
 | PostgreSQL | three instances | no writes for about 80 s (measured 2026-12-25 in a local cluster), then the failover is done |
 | RustFS | one replica, local disk | no backups, and `er-launcher` has no file storage until the node is back |
-| Keycloak, Grafana | one replica, state in PostgreSQL or Git | restart on another node after a few minutes |
+| Keycloak, Grafana | one replica, state in PostgreSQL or Git | restart on another node, about 2 to 3 minutes with the shorter toleration below |
+| Argo CD | one replica, state in Git | the same. Apps keep running, only syncs wait |
+| Valkey | one replica, no volume | the same. The cache is empty afterwards |
 | NetBird server | one replica, SQLite on the local disk | direct connections stay up, no new ones until the node is back or the backup is restored on another node |
 | Prometheus, Alertmanager | two instances each | alerts keep working, one Prometheus has a gap |
 | Forgejo | one replica, local disk | no Git, CI or deployments until the node is back |
 | Loki, Tempo | one replica, local disk | down until the node is back |
 
+- **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. Keycloak, Grafana, Valkey and Argo CD get 60 s for `not-ready` and `unreachable`. Not for pods with a `local-path` volume: they cannot start elsewhere
+- **Spring apps:** `topologySpread` and `podDisruptionBudget` of `spring-boot-chart` are off by default because of the single node. Both are switched on in part 7, otherwise both replicas may be on the same node
 - While Forgejo is down, a pod only starts on a node that already has its image
 - All apps must fit on two nodes. Many requests are set to 0 today, so this is checked against measured usage, not requests
 - An external watchdog (for example healthchecks.io) reports when the whole cluster is silent
+
+### What visitors notice
+
+Calculated, except for PostgreSQL. Part 7 measures it from outside.
+
+| Case | Effect |
+|---|---|
+| Planned restart, one node after the other | apps with two replicas keep answering, single requests and the change of the primary may stall for a moment |
+| Node lost, browser | about every third request tries the dead address first, most browsers then take the next one: slower, not down |
+| Node lost, clients that only use the first address | fail for about 2 minutes: two checks 30 s apart and a TTL of 60 s. About 3 to 4 minutes if the DNS failover itself ran on the lost node |
+| Node of the PostgreSQL primary lost | everything that needs the database stops for 70 to 80 s, reads as well (the apps use `postgresql-rw`) |
+| Node of RustFS lost | `er-launcher` has no file storage until the node is back |
+| Whole location lost | everything is down (non-goal). ZAP had two such outages: about 12 minutes on 2026-10-25, about 4 hours on 2026-12-10 ([k3s-ha-cluster.md](k3s-ha-cluster.md)) |
+
+The DNS failover of `gitops-prod` only knows one zone (`ZONE: rjst.de` with `*.cloud`, `@`, `www`). **`rt-games.de` and `www.rt-games.de` have to be added**, otherwise a dead address stays in their records until it is removed by hand. `vpn.rjst.de` stays out on purpose.
 
 ### PostgreSQL and the database Job
 
@@ -236,7 +255,7 @@ Until the move the new cluster only works on copies:
 4. **Rehearse** the whole move with real backups, at least twice, until it runs from the written steps without improvising. The second run is timed
 5. **Move** in one window: stop the apps on the old servers, last backup, restore, public DNS records, start the Spring apps, switch on the CronJobs. The old servers are stopped, not deleted. Observe for a few days
 6. **Three members:** last restore test from pCloud, then reinstall `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`, directly one after the other, because with two members etcd needs both. Observe etcd for two weeks. If it stays unstable: Plan B
-7. **Spread** PostgreSQL, Vault, gateways and Prometheus, switch on the DNS failover, then switch off each node once as a test
+7. **Spread** PostgreSQL, Vault, gateways, Prometheus and the Spring apps, switch on the DNS failover for `rjst.de` and `rt-games.de`, then switch off each node once and measure from outside how long each public address is gone
 8. **Clean up:** `docker/`, the roles and scripts for Docker and `docker01`, docs, archive of `gitops-prod`
 
 Never run two instances against one database or one restic repository.

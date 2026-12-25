@@ -10,9 +10,21 @@ Concept: [k3s-three-nodes.md](../../concepts/k3s-three-nodes.md). The new cluste
 | **4** | Apps in the new cluster: Keycloak, Forgejo with runners, monitoring | 3 | none | login through Keycloak and a build in Forgejo work on the copies |
 | **5** | Runbook, two rehearsals, all other devices join the new NetBird, the move | 4, 5 | one window for everything, length from the timed rehearsal | 7 days without a reason to go back |
 | **6** | `k8sdev01` becomes `nodecw02`, check of the pod network over the tunnel, `docker01` becomes `nodecw03` right after it, `project/nodecw` is merged into `master`, etcd observed | 6 | none planned | two weeks without unplanned leader changes, otherwise Plan B |
-| **7** | Spread the apps, etcd snapshots to the S3, DNS failover, failure test of each node, cleanup | 7, 8 | none planned | done |
+| **7** | Spread the apps ([details](#part-7-availability)), etcd snapshots to the S3, DNS failover, failure test of each node, cleanup | 7, 8 | none planned | every node was off once and the measured times match the concept |
 
-Rules for all parts:
+## Part 7: availability
+
+Reasons and expected times: concept, sections [What happens when a node is lost](../../concepts/k3s-three-nodes.md#what-happens-when-a-node-is-lost) and [What visitors notice](../../concepts/k3s-three-nodes.md#what-visitors-notice).
+
+| Item | Done when |
+|---|---|
+| PostgreSQL: three instances, `synchronous`, restart of the operator | instances and operator pods are on different nodes |
+| Toleration of 60 s for Keycloak, Grafana, Valkey, Argo CD | the pod runs on another node about 2 to 3 minutes after its node was switched off |
+| `topologySpread` and `podDisruptionBudget` in `spring-boot-chart` (own repo), not before `k8sdev01` is wiped: there the budget would block a drain | the replicas of every `prod` app are on different nodes |
+| DNS failover for a second zone: `rt-games.de` and `www.rt-games.de` | a gateway that is switched off leaves the records of both zones |
+| Failure test: each node switched off once, a request per second to every public address from outside the cluster | downtime per address noted in the concept in place of the calculated times |
+
+## Rules for all parts
 
 - The operator merges. Until the old servers are wiped, manifests of the new cluster only go to `project/nodecw`, never to `master`: `master` is live on the old servers. Ansible changes go to `master`, they take effect only by hand
 - Every command on a host or against a cluster needs the approval of the operator, also read-only ones
