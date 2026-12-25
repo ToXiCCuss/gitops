@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Sourced by the tests that need Kubernetes: a local k3d cluster with three nodes and the manifests of
+# kubernetes/parked/databases. Needs Docker, k3d, kubectl, helm and python with PyYAML. containers.sh is sourced before.
+# The kubeconfig of the user is never read or changed. KEEP_TEST_CLUSTER=1 leaves the cluster for the next test.
+
+readonly CLUSTER_NAME="gitops-postgresql"
+readonly CLUSTER_NODES=("k3d-$CLUSTER_NAME-server-0" "k3d-$CLUSTER_NAME-agent-0" "k3d-$CLUSTER_NAME-agent-1")
+# The version of the new cluster (ansible/roles/k3s)
+readonly K3S_IMAGE="rancher/k3s:v1.37.4-k3s1"
+readonly MANIFESTS="$REPOSITORY_ROOT/kubernetes/parked/databases"
+readonly NAMESPACE="postgresql"
+readonly CLIENT_POD="test-client"
+
+KUBECONFIG_DIRECTORY=$(mktemp -d)
+export KUBECONFIG="$KUBECONFIG_DIRECTORY/config"
+if command -v cygpath >/dev/null; then
+  KUBECONFIG=$(cygpath -m "$KUBECONFIG")
+fi
+
+delete_test_cluster() {
+  k3d cluster delete "$CLUSTER_NAME" >/dev/null 2>&1
+}
+
+clean_up_cluster_test() {
+  # A test that stopped in the middle may have left a node frozen or switched off
+  docker unpause "${CLUSTER_NODES[@]}" >/dev/null 2>&1 || true
+  docker start "${CLUSTER_NODES[@]}" >/dev/null 2>&1 || true
+  if [[ -z ${KEEP_TEST_CLUSTER:-} ]]; then
+    delete_test_cluster
+  fi
+  rm -rf "$KUBECONFIG_DIRECTORY"
+}
+
+create_test_cluster() {
+  trap clean_up_cluster_test EXIT
+  if ! k3d cluster list "$CLUSTER_NAME" >/dev/null 2>&1; then
+    k3d cluster create "$CLUSTER_NAME" --image "$K3S_IMAGE" --agents 2 --no-lb --timeout 120s \
+      --kubeconfig-update-default=false --kubeconfig-switch-context=false \
+      --k3s-arg '--disable=traefik,metrics-server@server:0' >/dev/null 2>&1
+  fi
+  k3d kubeconfig get "$CLUSTER_NAME" >"$KUBECONFIG"
+}
+
+kube() { kubectl -n "$NAMESPACE" "$@"; }
+
+# application_field <file> <python expression on the Application a>
+application_field() {
+  python -I -c 'import sys, yaml
+a = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+sys.stdout.reconfigure(newline="\n")
+print(eval(sys.argv[2]))' "$(native_path "$1")" "$2" | tr -d '\r'
+}
+
+native_path() {
+  if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi
+}
+
+# Installs the operator with the chart, version and values of its Application
+install_operator() {
+  local application="$MANIFESTS/helm/cloudnative-pg.yaml" source='a["spec"]["source"]' chart repository version
+  chart=$(application_field "$application" "$source[\"chart\"]")
+  repository=$(application_field "$application" "$source[\"repoURL\"]")
+  version=$(application_field "$application" "$source[\"targetRevision\"]")
+  application_field "$application" "$source[\"plugin\"][\"env\"][0][\"value\"]" |
+    helm upgrade --install "$chart" "$chart" --repo "$repository" --version "$version" --namespace cnpg-system --create-namespace \
+      --wait --timeout 120s --values - >/dev/null
+}
+
+# apply_manifest <file>: the webhook of the operator needs a moment after the start
+apply_manifest() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if kubectl apply --server-side -f "$(native_path "$1")" >/dev/null 2>"$KUBECONFIG_DIRECTORY/error"; then return 0; fi
+    sleep 5
+  done
+  log "cannot apply $1 ($attempt attempts): $(cat "$KUBECONFIG_DIRECTORY/error")"
+  return 1
+}
+
+wait_until_ready() { kube wait cluster/postgresql --for=condition=Ready --timeout="${1:-150s}" >/dev/null; }
+
+# start_client_pod [node]: a pod with psql that logs in as the CronJob does
+start_client_pod() {
+  kube delete pod "$CLIENT_POD" --ignore-not-found --grace-period=1 >/dev/null
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: $CLIENT_POD, namespace: $NAMESPACE}
+spec:
+  nodeName: ${1:-${CLUSTER_NODES[0]}}
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: client
+      image: alpine:3.25
+      command: [sh, -c, "apk add --no-cache -q bash postgresql18-client && touch /tmp/ready && sleep infinity"]
+      readinessProbe: {exec: {command: [test, -f, /tmp/ready]}, periodSeconds: 1}
+      env:
+        - {name: PGHOST, value: postgresql-rw.postgresql.svc.cluster.local}
+        - {name: PGUSER, value: postgres}
+        - {name: PGDATABASE, value: postgres}
+        - {name: PGSSLMODE, value: verify-full}
+        - {name: PGSSLROOTCERT, value: /ca/ca.crt}
+        - {name: PGCONNECT_TIMEOUT, value: "3"}
+        - name: PGPASSWORD
+          valueFrom: {secretKeyRef: {name: postgresql-superuser, key: password}}
+      volumeMounts: [{name: ca, mountPath: /ca}]
+  volumes: [{name: ca, secret: {secretName: postgresql-ca, items: [{key: ca.crt, path: ca.crt}]}}]
+YAML
+  kube wait "pod/$CLIENT_POD" --for=condition=Ready --timeout=60s >/dev/null
+}
+
+# cluster_sql <database> <statement>
+cluster_sql() { kube exec "$CLIENT_POD" -- psql -qAt -v ON_ERROR_STOP=1 -d "$1" -c "$2" 2>&1; }
+
+# Everything of kubernetes/parked/databases that runs PostgreSQL, and a client
+deploy_postgresql() {
+  create_test_cluster
+  install_operator
+  apply_manifest "$MANIFESTS/kubectl/kube-postgresql.yaml"
+  wait_until_ready
+  start_client_pod
+}

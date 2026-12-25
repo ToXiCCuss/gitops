@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudnative-pg
+  namespace: argocd
+spec:
+  destination:
+    namespace: cnpg-system
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    repoURL: https://cloudnative-pg.github.io/charts
+    chart: cloudnative-pg
+    targetRevision: 0.30.0
+    plugin:
+      env:
+        - name: HELM_VALUES
+          value: |
+            # Starting values without measurements: check the real use in the Kubernetes dashboards after the sync.
+            resources:
+              requests: {cpu: 50m, memory: 128Mi}
+              limits: {cpu: "1", memory: 512Mi}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # The CRDs are too large for the annotation of a client-side apply
+      - ServerSideApply=true

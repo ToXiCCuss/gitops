@@ -1,0 +1,23 @@
+# The domain databases: PostgreSQL of the new cluster (docs/concepts/k3s-three-nodes.md). Parked: no Application reads this
+# folder. It moves to kubernetes/ on the branch project/nodecw when part 2 is rolled out.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: databases
+  namespace: argocd
+spec:
+  destination:
+    namespace: argocd
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    repoURL: https://github.com/ToXiCCuss/gitops.git
+    targetRevision: project/nodecw
+    path: kubernetes/databases
+    directory:
+      recurse: false
+      include: apps.yaml
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
