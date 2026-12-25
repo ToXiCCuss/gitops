@@ -38,7 +38,7 @@ No dashboard of its own. The ServiceMonitor of the chart scrapes the management 
 ## Setup (fresh install)
 
 1. Database `keycloak` in `databases/postgresql.yaml` (declared already); the timer `postgresql-apply` creates it after the merge, the password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`
-2. Vault secret `argocd/data/keycloak`: `scripts/vault/Generate-Secrets.ps1 -Mount argocd` creates `bootstrap_admin_password`, `rustfs.client_secret` and `arcane.client_secret`; type the rest: `database.username=keycloak_owner`, `database.password` (copy from `databases/postgresql/keycloak_owner`, like for Forgejo in [vault.md](vault.md#secrets)) and `config.username`, `config.password` (a user of realm `master` with role `admin` for the Job, created in step 5, so the first import runs with the bootstrap admin: put `admin` and the bootstrap password there first)
+2. Vault secret `argocd/data/keycloak`: `scripts/vault/Generate-Secrets.ps1 -Mount argocd` creates `bootstrap_admin_password` and `rustfs.client_secret`; type the rest: `database.username=keycloak_owner`, `database.password` (copy from `databases/postgresql/keycloak_owner`, like for Forgejo in [vault.md](vault.md#secrets)) and `config.username`, `config.password` (a user of realm `master` with role `admin` for the Job, created in step 5, so the first import runs with the bootstrap admin: put `admin` and the bootstrap password there first)
 3. NetBird: nothing by hand for the name, the nameserver group for `pcloud.rjst.de` is enough ([netbird.md](netbird.md#configuration-for-kubernetes))
 4. Merge. After the sync: pod `keycloak` ready, Job `keycloak-config` succeeded (`kubectl -n keycloak logs job/keycloak-config`)
 5. Log in as `admin` at `https://auth.pcloud.rjst.de/admin/`, create a personal admin and a user for the Job in realm `master` (role `admin`), put the Job user into `argocd/data/keycloak#config.*`, delete `admin` (bootstrap variables are only read while `master` has no user)
@@ -51,7 +51,7 @@ In December 2026 the internal domain changed from `k8sdev.rjst.de` to `pcloud.rj
 
 ## Containers on docker01
 
-Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpoints from a container. Before the move that went over the shared Docker network (`http://keycloak:8080`); now they use `https://auth.pcloud.rjst.de`. No special network setup is needed, as long as the container uses the Docker default DNS:
+RustFS (console login) calls Keycloak's token, userinfo and JWKS endpoints from a container. Before the move that went over the shared Docker network (`http://keycloak:8080`); now it uses `https://auth.pcloud.rjst.de`. No special network setup is needed, as long as the container uses the Docker default DNS:
 
 - The Docker DNS forwards to the NetBird resolver of the host (`100.67.0.1`), which knows the domain `pcloud.rjst.de` (nameserver group); the connection is routed through the host's NetBird interface (docker01 is in `k8s-users`). Tested 2026-12-09 (with the old domain `vault.k8sdev.rjst.de`) from a container in the network `shared`: resolved, valid certificate, HTTP 200
 - Public resolvers do not know the zone: a `dns:` override with `1.1.1.1` (RustFS had one for `auth.proxy.rjst.de`, removed) breaks it. Do not set `dns:` on a container that talks to Keycloak
@@ -68,7 +68,7 @@ Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpo
 - Permissions per app via client roles (Grafana: `admin`, `editor`, `viewer`); assign under **Users > Role mapping > Client roles**, or via a group (roles inherited). A user without an app's role is refused by that app only
 - **Session lifetime:** a new login every morning. SSO and offline sessions (`offline_access`, Argo CD) end 16 h after the login at the latest, also when used; "Remember me" keeps the login across a browser restart within that time. Apps with their own session can stay signed in until that session ends
 - A role change is effective at the next login. A mapper puts the roles into the token as claim `roles`; the app maps them (Grafana: `role_attribute_path` in `kubernetes/monitoring/helm/prometheus.yaml`). Apps create their user at first login
-- Client secrets: the Secret `keycloak-config` (`kubernetes/secrets/keycloak.yaml`) takes each one **from the app's own Vault secret** (explicit AVP path), so there is nothing to copy. The file refers to `$(env:GRAFANA_CLIENT_SECRET)`; the variable is required: without it the import stops. Only `rustfs` and `arcane` (outside the cluster) and `rt-games-admin-frontend` (one client for its dev and prod instance) keep theirs in `argocd/data/keycloak`
+- Client secrets: the Secret `keycloak-config` (`kubernetes/secrets/keycloak.yaml`) takes each one **from the app's own Vault secret** (explicit AVP path), so there is nothing to copy. The file refers to `$(env:GRAFANA_CLIENT_SECRET)`; the variable is required: without it the import stops. Only `rustfs` (outside the cluster) and `rt-games-admin-frontend` (one client for its dev and prod instance) keep theirs in `argocd/data/keycloak`
 
 | App | Secret source in Vault | Variable in the Secret `keycloak-config` |
 |---|---|---|
@@ -78,7 +78,6 @@ Arcane and RustFS (console login) call Keycloak's token, userinfo and JWKS endpo
 | Forgejo | `argocd/data/forgejo#oidc.client_secret` | `FORGEJO_CLIENT_SECRET` |
 | Developer Portal | `argocd/data/developer-portal#oidc.client_secret` | `DEVELOPER_PORTAL_CLIENT_SECRET` |
 | Developer Portal catalog sync | `argocd/data/developer-portal#keycloak_sync.client_secret` | `DEVELOPER_PORTAL_CATALOG_CLIENT_SECRET` |
-| Arcane | `argocd/data/keycloak#arcane.client_secret` (`docker/arcane` takes it over) | `ARCANE_CLIENT_SECRET` |
 | RustFS | `argocd/data/keycloak#rustfs.client_secret` (`docker/rustfs` takes it over) | `RUSTFS_CLIENT_SECRET` |
 | RT Games admin | `argocd/data/keycloak#rt_games_admin_frontend.client_secret` (copied to `dev` and `prod/data/rt-games-admin-frontend`) | `RT_GAMES_ADMIN_FRONTEND_CLIENT_SECRET` |
 

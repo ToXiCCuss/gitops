@@ -2,8 +2,7 @@
 # =============================================================================
 # backup-now.sh
 # Runs the backups of the Docker host once, right now, and then the offsite sync to pCloud:
-# the saves of the game servers (systemd services gameserver-backup-*), restic-backup, offsite-sync (in this
-# order, the sync last so that it copies the fresh data).
+# restic-backup, offsite-sync (in this order, the sync last so that it copies the fresh data).
 # The restic steps are "docker exec <container> sh <script> now", the same as the nightly run.
 #
 #   sudo scripts/docker/backup-now.sh [--background]
@@ -36,7 +35,7 @@ FAILED=()
 case "${1:-}" in
     "")           ;;
     --background) RUN_IN_BACKGROUND=1 ;;
-    -h|--help)    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)            error "Unknown argument: $1"; exit 1 ;;
 esac
 
@@ -55,19 +54,6 @@ fi
 # From here on everything goes to the terminal and to the log file
 exec > >(tee -a "$LOG_FILE") 2>&1
 info "Run started $(date '+%Y-%m-%d %H:%M:%S')"
-
-# The saves of the game servers first, so that restic reads the fresh copies. One systemd service per server
-# (Ansible role gameserver_backup); it stops the server for a short time. Without such a service nothing runs
-while read -r unit _; do
-    step "$unit"
-    started=$SECONDS
-    if systemctl start "$unit"; then
-        success "$unit finished after $((SECONDS - started))s"
-    else
-        error "$unit failed after $((SECONDS - started))s (log: journalctl -u $unit)"
-        FAILED+=("$unit")
-    fi
-done < <(systemctl list-unit-files 'gameserver-backup-*.service' --no-legend)
 
 for entry in "${STEPS[@]}"; do
     container="${entry%%:*}"

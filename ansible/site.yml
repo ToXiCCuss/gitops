@@ -22,8 +22,6 @@
         - node_exporter
         - docker
         - gitops_deploy
-        - gameserver_access
-        - gameserver_backup
         - mariadb
         - mariadb_exporter
         - mariadb_apply
@@ -68,22 +66,6 @@
   roles:
     - role: gitops_deploy
       tags: gitops_deploy
-
-# SFTP access to the game server folders with SSH keys (docs/ansible.md: Game server access)
-- name: Configure the SFTP access to the game servers
-  hosts: has_gameserver_access
-  become: true
-  roles:
-    - role: gameserver_access
-      tags: gameserver_access
-
-# Copies the saves of the game servers for the nightly restic run (docs/backup-services.md: Game servers)
-- name: Copy the saves of the game servers regularly
-  hosts: has_gameserver_backup
-  become: true
-  roles:
-    - role: gameserver_backup
-      tags: gameserver_backup
 
 - name: Install MariaDB
   hosts: has_mariadb

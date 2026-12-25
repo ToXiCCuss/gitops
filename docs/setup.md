@@ -103,15 +103,13 @@ Alle über das interne Istio-Gateway, erreichbar nur über NetBird; CoreDNS schr
 | `rustfs` | `rustfs/rustfs:1.0.7` | lokales S3 (:9000), Konsole `s3-admin.proxy.rjst.de` |
 | `restic-backup` | `alpine:3.24` | nächtliche Backups (Schlüsseldateien, SQL-Dumps) |
 | `offsite-sync` | `rclone/rclone:1.76.0` | S3 → pCloud, 05:00 UTC |
-| `arcane` | `ghcr.io/getarcaneapp/manager:v3.2.1` | Docker-Management-UI, `arcane.proxy.rjst.de` |
 | `cadvisor` | `gcr.io/cadvisor/cadvisor:v0.55.1` | Container-Metriken |
-| `vhserver` | `ghcr.io/gameservermanagers/gameserver:vh` | Valheim-Gameserver (`/srv/gameservers/vhserver`) |
 
 Alle Images außer NetBird sind per Digest gepinnt. Konfiguration: `default.env` (Git) + `override.env` (nur auf dem Server) + Secrets aus Vault (`vault.env.example` als Vorlage).
 
 ### Keycloak-Clients (Realm `rjst`)
 
-`grafana`, `vault`, `rustfs`, `forgejo`, `argocd`, `developer-portal`, `arcane`.
+`grafana`, `vault`, `rustfs`, `forgejo`, `argocd`, `developer-portal`.
 
 ## Ansible (Hosts)
 
@@ -123,7 +121,6 @@ Inventory: nur `localhost` (Playbook läuft lokal auf dem jeweiligen Host); welc
 | `netbird`, `firewall` (UFW) | ✓ | ✓ |
 | `node_exporter` | ✓ | ✓ (+ PVC-Usage) |
 | `docker`, `gitops_deploy` | ✓ | |
-| `gameserver_access` (SFTP), `gameserver_backup` (02:30 UTC) | ✓ | |
 | `mariadb`, `mariadb_apply`, `mariadb_exporter` | | |
 | `postgresql` (18), `postgresql_apply`, `postgres_exporter` | ✓ | |
 | `k3s` | | ✓ |
@@ -143,7 +140,6 @@ MariaDB ist auf `docker01` seit 2026-12-09 nicht mehr deployed (sie wurde nie be
 |---|---|---|
 | 02:00 | `forgejo-backup` (CronJob, Forgejo 1–2 min gestoppt) | `forgejo` |
 | 02:30 | `vault-backup` (CronJob, Raft-Snapshot) | `vault` |
-| 02:30 | `gameserver-backup` (Timer, kopiert Saves) | – (geht in restic-backup) |
 | 03:00 | `restic-backup` (Schlüsseldateien, SQL-Dumps, forget/prune, Checks aller Repos) | `backups`, `databases` |
 | 05:00 | `offsite-sync` + `rclone check` | pCloud |
 | von Hand / vor Upgrade | `netbird_backup.sh` | `netbird` |

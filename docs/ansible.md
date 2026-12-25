@@ -28,8 +28,6 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 | `node_exporter` | `docker01`, `k8sdev01` | exporter + textfile collector + update status |
 | `docker` | `docker01` | Docker CE, `daemon.json`, restart of socket containers |
 | `gitops_deploy` | `docker01` | timer that runs `deploy.sh` |
-| `gameserver_access` | `docker01` | SFTP users with SSH keys for the game server folders in `/srv/gameservers` |
-| `gameserver_backup` | `docker01` | one timer per game server that copies its saves for the restic run, see [backup-services.md](backup-services.md#game-servers) |
 | `postgresql`, `postgres_exporter` | `docker01` | PostgreSQL 18 (`pg_cron`, `pg_partman`), exporter on 9187 |
 | `postgresql_apply` | `docker01` | timer that runs `apply_declared.sh` |
 | `mariadb`, `mariadb_exporter` | none (not deployed since 2026-12-09) | MariaDB, exporter on 9104 |
@@ -42,8 +40,8 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 - Rules: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip` optional (no port = all ports for `from_ip`)
 - Default: deny incoming
 - UFW only filters host processes (sshd, PostgreSQL, node_exporter, NetBird client); **Docker-published ports bypass it** (FORWARD chain)
-- So on hosts in `docker_hosts` the role also writes the chain `DOCKER-USER` into `/etc/ufw/after.rules`: from the public interface (`firewall_public_interface`, default the interface of the default route) only the ports of the rules **with `port` and without `from_ip`** reach a container, every other published port is dropped. NetBird (`wt0`) and the Docker bridges are not filtered, so the NetBird reverse proxy, Prometheus and the Forgejo backup still reach Arcane, cAdvisor and RustFS. A new public container port needs an entry in `firewall_rules`
-- Check from outside NetBird: `curl -m5 http://<public IP>:3552` must time out, `curl -I https://proxy.rjst.de` must answer; on the host `iptables -L DOCKER-USER -n -v`
+- So on hosts in `docker_hosts` the role also writes the chain `DOCKER-USER` into `/etc/ufw/after.rules`: from the public interface (`firewall_public_interface`, default the interface of the default route) only the ports of the rules **with `port` and without `from_ip`** reach a container, every other published port is dropped. NetBird (`wt0`) and the Docker bridges are not filtered, so the NetBird reverse proxy, Prometheus and the Forgejo backup still reach cAdvisor and RustFS. A new public container port needs an entry in `firewall_rules`
+- Check from outside NetBird: `curl -m5 http://<public IP>:8081` must time out, `curl -I https://proxy.rjst.de` must answer; on the host `iptables -L DOCKER-USER -n -v`
 - No SSH rule: hosts are reached through NetBird, port 22 is closed
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
 - Removing an entry from `firewall_rules` does not delete the rule: move it to `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it. Drop the entry once it has run on the host
@@ -67,7 +65,6 @@ Incoming, source any, everything else dropped; outgoing all allowed:
 | `docker01` | 80, 443 | TCP | NetBird server and reverse proxy |
 | `docker01` | 3478 | UDP | NetBird STUN |
 | `docker01` | 51820 | UDP | NetBird reverse proxy (WireGuard) |
-| `docker01` | 2456-2457 | UDP | Valheim |
 | `k8sdev01` | 80, 443 | TCP | public Istio gateway |
 | both | 51821 | UDP | NetBird client (`netbird_wireguard_port`) |
 | both | - | ICMP | ping, path MTU |
@@ -197,7 +194,6 @@ All systemd timers set up by Ansible (no cron):
 | `gitops-deploy.timer` | `docker01` | every 3 hours 08:00-20:00 (`gitops_deploy_calendar`) and 3 minutes after every boot (`gitops_deploy_boot_delay`) | `deploy.sh --pull --metrics-file ...`, see [docker.md](docker.md#automatic-deploy) |
 | `postgresql-apply.timer` | `docker01` | every 3 hours 08:30-20:30 (`postgresql_apply_calendar`) | `apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
 | `mariadb-apply.timer` | none (not deployed) | every 3 hours 08:45-20:45 (`mariadb_apply_calendar`) | `scripts/mariadb/apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
-| `gameserver-backup-<server>.timer` | `docker01` | 02:30 UTC (`gameserver_backup_calendar`) | `gameserver-backup.sh <server> ...`, see [backup-services.md](backup-services.md#game-servers) |
 | `node-update-status.timer` | `docker01`, `k8sdev01` | 2 min after boot, then hourly | update metrics (above) |
 | `node-pvc-usage.timer` | `k8sdev01` | 3 min after boot, then every 15 minutes | volume usage metrics (above) |
 | unattended-upgrades | all | apt default | security updates, no reboot |
@@ -217,16 +213,3 @@ Included at the end of `postgresql` and `mariadb`, per database:
 PostgreSQL server settings (memory, planner, WAL) come from pgtune and live in `postgresql_settings` (role `postgresql`, `defaults/main.yml`). The role writes them to `/etc/postgresql/18/main/conf.d/60-gitops.conf` and restarts PostgreSQL when the file changes (short outage for Keycloak and the other containers on docker01). `io_method = io_uring` needs a PostgreSQL build with liburing and `kernel.io_uring_disabled = 0`, otherwise PostgreSQL does not start; check both on a new host (`SELECT enumvals FROM pg_settings WHERE name = 'io_method'`).
 
 MariaDB server settings (InnoDB buffer pool, redo log, I/O, connections, temporary tables, `performance_schema` for the statement panels of the dashboard) live in `mariadb_settings` (role `mariadb`, `defaults/main.yml`) and are sized for the same budget as PostgreSQL: 8 GB RAM, 4 CPUs, SSD. The role writes them to `/etc/mysql/mariadb.conf.d/60-gitops.cnf` and restarts MariaDB when the file changes. Re-check them with MySQLTuner once there is real load (the run of 2026-11-28 saw no application tables). The same file sets `skip_name_resolve = ON`, so logins must use `%`, IPs or `localhost`, never host names.
-
-## Game server access
-
-Role `gameserver_access`: people upload to the game server folders over SFTP with their own SSH key. The compose projects of the game servers are deployed by `deploy.sh` as usual; this role only handles the files.
-
-- Folders: `/srv/gameservers/<server>` (`gameserver_access_servers`), owner UID 1000 (the user in the LinuxGSM container, `debian` on docker01), group `gs-<server>` (GID from 20000), mode `2770` (setgid: new files stay in the group, others see nothing). `/srv/gameservers` itself belongs to root: it is the SFTP chroot and sshd refuses the login otherwise. `/root` is not used, it is `0700`.
-- Users: `gameserver_access_users` in `group_vars/all/main.yml` (name, UID from 2000, servers, `ssh_keys`). The account has no shell and is in exactly the groups of its servers. The keys are in `/etc/ssh/authorized_keys.d/<name>` and `exclusive`: only what is in Git works. The list is the desired state: a person removed from it loses the account, its primary group and its keys on the next run (files stay). This applies to every member of the group `gameserver-sftp`, so do not add other accounts to it.
-- ACL: a game server container creates its own folders with umask `022`, so the group could not write there (`Permission denied` in WinSCP). The role sets an ACL on every server folder (`g:gs-<server>:rwX`, also as default entry, so new files inherit it regardless of the umask). It applies only to what a program creates with a write mode for the group (usually `0666`/`0777`); a file it creates as `0644` explicitly stays read-only for the group.
-- sshd: drop-in `60-gameserver-sftp.conf` with `Match Group gameserver-sftp`: chroot, `internal-sftp -u 0002` (uploads are group-writable), no forwarding, no TTY. The key-only settings of `base` still apply.
-- Containers: the LinuxGSM image sets its user to `UID`/`GID` (`default.env`) and takes ownership of `/data` on every start. Set `GID` to the GID of `gs-<server>` (`UID=1000`), so the group of the folder survives and the people with SFTP access keep their rights. Other images that do not change the owner need `group_add: ["<gid>"]` instead.
-- Adding a server or person: extend the lists, merge, run the playbook (`--tags gameserver_access`, dry run first, see [Run](#run)).
-- The entry `example-person` (no key, so nobody can log in) is a placeholder: replace it. The only server so far is `vhserver` ([docker/vhserver](../docker/vhserver/docker-compose.yml)).
-- To be checked after the first run: `sshd -T -C user=<name>,host=x,addr=127.0.0.1 | grep -iE 'chroot|forcecommand'` shows the Match block, and an `sftp` login sees only `/<server>` folders. The `Match` block must end with its file (it is the last one in the drop-in and nothing else in the main `sshd_config` may fall under it).

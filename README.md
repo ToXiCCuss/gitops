@@ -38,7 +38,6 @@ flowchart TB
     nb["NetBird server"]
     db[("PostgreSQL")]
     s3[("RustFS S3")]
-    pel["Valheim game server"]
   end
   git --> argocd
   git --> timer
@@ -52,7 +51,6 @@ flowchart TB
   apps --> db
   timer -->|"Compose projects"| nb
   timer --> s3
-  timer --> pel
   nbop --- nb
   s3 -->|"offsite sync"| pcloud(["pCloud"])
 ```
@@ -60,7 +58,7 @@ flowchart TB
 | Host | Runs | Reached via |
 |---|---|---|
 | `k8sdev01` | k3s: Argo CD, Vault, Istio, Keycloak, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.pcloud.rjst.de`); public hosts only through the public Istio gateway |
-| `docker01` | Compose projects (NetBird server, RustFS, backups, game servers, cAdvisor), PostgreSQL 18, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
+| `docker01` | Compose projects (NetBird server, RustFS, backups, cAdvisor), PostgreSQL 18, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
 
 ## How a change goes live
 
