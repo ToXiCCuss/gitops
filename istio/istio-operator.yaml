@@ -9,6 +9,10 @@ metadata:
 spec:
   profile: default
   meshConfig:
+    # Envoy does not merge duplicate slashes by default, so //internal/... could pass the DENY policy
+    # ingress-deny-public-internal (kubernetes/infra/kubectl/kube-istio-security.yaml).
+    pathNormalization:
+      normalization: MERGE_SLASHES
     # The provider only exists here, the Telemetry resource in kubernetes/infra/kubectl/kube-istio-telemetry.yaml
     # switches it on. Tempo takes the spans as OTLP/gRPC.
     extensionProviders:
