@@ -1,0 +1,123 @@
+# Makes PostgreSQL match databases/postgresql.yaml: databases, logins and personal access, including every revoke and what
+# removed: lists (docs/databases.md). It replaces the timer postgresql-apply of docker01. A CronJob and no hook of Argo CD:
+# a change of databases/postgresql.yaml is outside the path of the Application and would not start a sync.
+# Run it now: kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-apply-now
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgresql-apply
+  namespace: postgresql
+
+---
+
+# Its login in Vault. The policy databases-write can store and delete passwords, not read them (kube-vault-config.yaml)
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: KubernetesAuthEngineRole
+metadata:
+  name: database-apply
+  namespace: vault
+spec:
+  authentication:
+    path: kubernetes
+    role: vault-config
+    serviceAccount:
+      name: vault-config
+  name: database_apply
+  path: kubernetes
+  policies:
+    - databases-write
+  targetNamespaces:
+    targetNamespaces:
+      - postgresql
+  targetServiceAccounts:
+    - postgresql-apply
+  audience: https://kubernetes.default.svc.cluster.local
+  # The scripts log in again for every password
+  tokenTTL: 300
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgresql-apply
+  namespace: postgresql
+data:
+  GIT_REPOSITORY: https://github.com/ToXiCCuss/gitops.git
+  # Becomes master when project/nodecw is merged
+  GIT_BRANCH: project/nodecw
+  PGHOST: postgresql-rw.postgresql.svc.cluster.local
+  PGUSER: postgres
+  PGDATABASE: postgres
+  PGSSLMODE: verify-full
+  PGSSLROOTCERT: /certificates/ca.crt
+  VAULT_ADDR: http://vault.vault:8200
+  VAULT_KUBERNETES_ROLE: database_apply
+
+---
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgresql-apply
+  namespace: postgresql
+spec:
+  # During the day only, so that nothing is deleted at night while nobody looks
+  schedule: "*/30 8-20 * * *"
+  timeZone: Europe/Berlin
+  # A missed run is dropped: the next one does the same work
+  startingDeadlineSeconds: 600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No second try in a loop, the next run is half an hour away
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          serviceAccountName: postgresql-apply
+          restartPolicy: Never
+          containers:
+            - name: apply
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "-c"]
+              args:
+                # yq-python, not yq: apply_declared.sh needs the wrapper of jq
+                - |
+                  set -eu
+                  apk add --no-cache --quiet bash coreutils curl git jq openssl postgresql18-client sed yq-python
+                  git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops
+                  echo "revision $(git -C /work/gitops rev-parse --short HEAD)"
+                  exec /work/gitops/scripts/postgresql/apply_declared.sh
+              envFrom:
+                - configMapRef:
+                    name: postgresql-apply
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgresql-superuser
+                      key: password
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "1", memory: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: certificates
+                  mountPath: /certificates
+                  readOnly: true
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: certificates
+              secret:
+                secretName: postgresql-ca
+                # Only the certificate, the Secret also holds the key of the CA
+                items:
+                  - key: ca.crt
+                    path: ca.crt

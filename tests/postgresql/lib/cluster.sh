@@ -112,9 +112,8 @@ YAML
 # cluster_sql <database> <statement>
 cluster_sql() { kube exec "$CLIENT_POD" -- psql -qAt -v ON_ERROR_STOP=1 -d "$1" -c "$2" 2>&1; }
 
-# Everything of kubernetes/parked/databases that runs PostgreSQL, and a client
+# Everything of kubernetes/parked/databases that runs PostgreSQL, and a client. After create_test_cluster
 deploy_postgresql() {
-  create_test_cluster
   install_operator
   apply_manifest "$MANIFESTS/kubectl/kube-postgresql.yaml"
   wait_until_ready

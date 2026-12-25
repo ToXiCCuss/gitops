@@ -21,6 +21,7 @@ check_parameters() {
 }
 
 main() {
+  create_test_cluster
   deploy_postgresql
   assert_equals "the superuser logs in with TLS and a checked certificate" "postgres t" \
     "$(cluster_sql postgres "SELECT current_user || ' ' || CASE WHEN ssl THEN 't' ELSE 'f' END FROM pg_stat_ssl WHERE pid = pg_backend_pid()")"
