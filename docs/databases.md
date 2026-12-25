@@ -139,7 +139,7 @@ sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root
 | Address | `postgresql-rw.postgresql.svc.cluster.local:5432`, always the primary |
 | Superuser | `postgres`, password in the Secret `postgresql-superuser`. The operator creates it |
 | Database `unused` | the operator insists on a first database. `apply_declared.sh` reports it as undeclared, that is fine |
-| Databases and logins | CronJob `postgresql-apply`, every 30 minutes from 08:00 to 20:30, instead of the timer. Same file, same scripts, same rules: `removed:` deletes, never `--prune` |
+| Databases and logins | CronJob `postgresql-apply`, every 30 minutes from 08:00 to 20:30, instead of the timer. Same file, same scripts, same rules: `removed:` deletes, never `--prune`. Suspended in Git until the move. A second run at the same time waits for the first one, at most 5 minutes |
 | Passwords | Vault as before, the CronJob logs in with its ServiceAccount (Vault role `database_apply`, policy `databases-write`) |
 
 ```bash
@@ -171,22 +171,23 @@ A new instance copies the data only after the next checkpoint, that can take fiv
 
 Tested by `tests/postgresql/move-test.sh`. The roles come over with the hashes of their passwords, so no app needs a new one. The nightly dumps do not have them.
 
-Before: the apps are stopped, Vault is restored, the CronJob `postgresql-apply` is suspended and never ran (it would create the logins with new passwords), and the operator has started PostgreSQL. On the PC, with the context of the new cluster (check it first):
+Before: the apps are stopped, Vault is restored, the CronJob `postgresql-apply` is suspended (`suspend: true` in Git) and never ran in this PostgreSQL (it would create the logins with new passwords), and the operator has started PostgreSQL. On the PC, with the context of the new cluster (check it first):
 
 ```bash
 target() { kubectl -n postgresql exec -i postgresql-1 -c postgres -- psql --no-psqlrc -q -v ON_ERROR_STOP=1 "$@"; }
 set -o pipefail
 
-ssh root@docker01 /root/gitops/scripts/postgresql/export_roles.sh | target
+ssh root@docker01 /root/gitops/scripts/postgresql/export_roles.sh | target --single-transaction
 for database in er_launcher er_launcher_dev developer_portal forgejo keycloak edgerunner edgerunner_dev; do
   target -c "CREATE DATABASE \"$database\"" </dev/null || break
   ssh -n root@docker01 "sudo -u postgres pg_dump $database" | target --single-transaction -d "$database" || break
 done
 ```
 
-- Then run the CronJob once: it must succeed and report nothing as `created` or `stored`. Only then switch it on
+- Then run the CronJob once: it must succeed and report nothing as `created` or `stored`. Only then switch it on: remove `suspend: true` from `kube-postgresql-apply.yaml` with a commit
+- **After a rehearsal, or when the import of the roles failed,** start with an empty PostgreSQL: `suspend: true` is back in Git, `kubectl -n postgresql delete cluster postgresql` (**deletes all databases of the new cluster**, Argo CD creates an empty one; check the context first), and restore Vault again, because the rehearsal may have stored new passwords
 - The hashes are secrets: they go through the pipe only, never into a file. `export_roles.sh` refuses a terminal
-- No `pg_dump --create`: the locale of `docker01` may be missing in the image. Texts are sorted by the default of the new server afterwards
+- No `pg_dump --create`: the locale of `docker01` may be missing in the image. The new server uses `C.UTF-8`: umlauts work in `lower()` and `ILIKE`, but texts are sorted by code point, so upper case comes before lower case and umlauts come after `z`
 - A step failed: delete the database (`DROP DATABASE`) and repeat it from there. The roles stay
 
 ## MariaDB

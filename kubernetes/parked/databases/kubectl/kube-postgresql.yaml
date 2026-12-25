@@ -35,6 +35,10 @@ spec:
       # Secret postgresql-app, and postgresql-superuser would no longer fit
       database: unused
       owner: unused
+      # The default C knows no umlauts: lower() and ILIKE would not match them. Cannot be changed later
+      localeProvider: builtin
+      builtinLocale: C.UTF-8
+      localeCType: C.UTF-8
   storage:
     storageClass: local-path
     # local-path does not enforce the size

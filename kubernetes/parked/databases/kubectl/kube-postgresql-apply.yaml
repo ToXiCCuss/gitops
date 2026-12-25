@@ -62,6 +62,9 @@ metadata:
   name: postgresql-apply
   namespace: postgresql
 spec:
+  # Until the logins came over from docker01 (docs/databases.md, "Move to the cluster"): it would create them with new
+  # passwords. A commit that removes this line switches it on
+  suspend: true
   # During the day only, so that nothing is deleted at night while nobody looks
   schedule: "*/30 8-20 * * *"
   timeZone: Europe/Berlin

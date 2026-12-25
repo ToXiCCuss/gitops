@@ -31,6 +31,9 @@ main() {
   check_parameters
   assert_equals "no database an app could use by mistake" "postgres unused" \
     "$(cluster_sql postgres "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE NOT datistemplate")"
+  assert_equals "umlauts have upper and lower case" "äöü t" \
+    "$(cluster_sql postgres "SELECT lower('ÄÖÜ') || ' ' || CASE WHEN 'Käse MÜLLER' ILIKE '%müller%' THEN 't' ELSE 'f' END")"
+  assert_equals "umlauts are letters" "C.UTF-8" "$(cluster_sql postgres "SELECT datctype FROM pg_database WHERE datname = 'postgres'")"
   finish_tests
 }
 

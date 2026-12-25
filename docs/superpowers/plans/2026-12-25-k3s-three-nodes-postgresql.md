@@ -67,7 +67,7 @@ Local k3d cluster with three nodes, chart 0.30.0, PostgreSQL 18.7. It changes th
 
 The variables `PGHOST`, `PGUSER`, `PGDATABASE`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT` are those of libpq, the scripts do not read them.
 
-- [ ] **Step 1: Write `connection-test.sh`** with the Vault functions replaced by stubs that log their calls. Cases:
+- [x] **Step 1: Write `connection-test.sh`** with the Vault functions replaced by stubs that log their calls. Cases:
 
 | Case | Setup | Assertion |
 |---|---|---|
@@ -76,10 +76,10 @@ The variables `PGHOST`, `PGUSER`, `PGDATABASE`, `PGPASSWORD`, `PGSSLMODE`, `PGSS
 | `same result` | after both | `export_declared.sh` prints the same in both cases |
 | `unreachable` | `PGHOST` points to a closed port | exit code not 0, no call of the Vault stub |
 
-- [ ] **Step 2: Run it.** Expected: `local` passes, `network` fails with `sudo is missing`
-- [ ] **Step 3: Implement the library**, replace the calls, and replace `sudo psql` in every `require_commands` by `require_postgres_client`
-- [ ] **Step 4: Run the test and `shellcheck` on the changed files.** Expected: all four cases pass, `grep -rn 'sudo -u postgres' scripts/postgresql` finds nothing
-- [ ] **Step 5: Commit** `feat(postgresql): let the database scripts connect over the network`
+- [x] **Step 2: Run it.** Expected: `local` passes, `network` fails with `sudo is missing`
+- [x] **Step 3: Implement the library**, replace the calls, and replace `sudo psql` in every `require_commands` by `require_postgres_client`
+- [x] **Step 4: Run the test and `shellcheck` on the changed files.** Expected: all four cases pass, `grep -rn 'sudo -u postgres' scripts/postgresql` finds nothing
+- [x] **Step 5: Commit** `feat(postgresql): let the database scripts connect over the network`
 
 ### Task 2: Vault login with the ServiceAccount
 
@@ -87,11 +87,11 @@ The variables `PGHOST`, `PGUSER`, `PGDATABASE`, `PGPASSWORD`, `PGSSLMODE`, `PGSS
 
 **Interfaces:** `vault_login` keeps its signature and prints a token. New variables: `VAULT_KUBERNETES_ROLE` (empty: AppRole as today) and `VAULT_KUBERNETES_TOKEN_FILE` (default `/var/run/secrets/kubernetes.io/serviceaccount/token`).
 
-- [ ] **Step 1: Write the test** against `hashicorp/vault` in dev mode with the AppRole of the policy `databases-write`, and a small HTTP stub for the Kubernetes login. Cases: without the variable the login goes to `/v1/auth/approle/login`; with `VAULT_KUBERNETES_ROLE=database_apply` it goes to `/v1/auth/kubernetes/login` with the body `{"role": "database_apply", "jwt": "<content of the file>"}`; a missing token file stops `require_vault_access`; the token does not show up in the process list (`ps` in the stub run)
-- [ ] **Step 2: Run it.** Expected: the AppRole case passes, the others fail
-- [ ] **Step 3: Implement.** The token file is read by `jq --rawfile`, as the `secret_id` is today
-- [ ] **Step 4: Run the test and `shellcheck`.** Expected: pass
-- [ ] **Step 5: Commit** `feat(vault): let the database scripts log in with a ServiceAccount`
+- [x] **Step 1: Write the test** against `hashicorp/vault` in dev mode with the AppRole of the policy `databases-write`, and a small HTTP stub for the Kubernetes login. Cases: without the variable the login goes to `/v1/auth/approle/login`; with `VAULT_KUBERNETES_ROLE=database_apply` it goes to `/v1/auth/kubernetes/login` with the body `{"role": "database_apply", "jwt": "<content of the file>"}`; a missing token file stops `require_vault_access`; the token does not show up in the process list (`ps` in the stub run)
+- [x] **Step 2: Run it.** Expected: the AppRole case passes, the others fail
+- [x] **Step 3: Implement.** The token file is read by `jq --rawfile`, as the `secret_id` is today
+- [x] **Step 4: Run the test and `shellcheck`.** Expected: pass
+- [x] **Step 5: Commit** `feat(vault): let the database scripts log in with a ServiceAccount`
 
 ### Task 3: Audit log without extensions
 
@@ -102,11 +102,11 @@ The variables `PGHOST`, `PGUSER`, `PGDATABASE`, `PGPASSWORD`, `PGSSLMODE`, `PGSS
 - `audit.maintain_partitions() RETURNS SETOF text`: creates the current month and the 3 after it, drops the months before the retention, prints one line per change. Partitions are named `audit_log_p<YYYY>_<MM>`, the bounds are UTC. Rows of a missing month that landed in the default partition move into the new one, rows before the retention are deleted there
 - `audit_maintain <database>` in `lib/`: calls it. `apply_declared.sh` runs it at the end for every database that has the function, so the timer today and the CronJob later do the maintenance. It only calls a function that belongs to a superuser
 
-- [ ] **Step 1: Write `audit-test.sh`** against `postgres:18` without extensions. Cases: setup creates 4 monthly partitions and the default one; a second setup keeps the rows and the retention; an insert, update and delete on an audited table are logged; a partition 7 months old is dropped with the retention 6 and one 6 months old stays; a row in the default partition for a month without partition moves; `apply_declared.sh` creates a missing month; a function `audit.maintain_partitions()` made by `developer_portal_owner` is not run and the run says so; `apply_declared.sh --dry-run` changes nothing
-- [ ] **Step 2: Run it.** Expected: fails, `pg_partman` is not available
-- [ ] **Step 3: Implement.** `audit_setup.sh` stops with a message if `partman.part_config` lists `audit.audit_log`. The job code of `pg_cron` in `audit_setup.sh`, `audit_list.sh` and `lib/db_delete.sh` goes
-- [ ] **Step 4: Run the test and `shellcheck`.** Expected: pass
-- [ ] **Step 5: Update `docs/databases.md`** and commit `feat(postgresql): maintain the audit partitions without extensions`
+- [x] **Step 1: Write `audit-test.sh`** against `postgres:18` without extensions. Cases: setup creates 4 monthly partitions and the default one; a second setup keeps the rows and the retention; an insert, update and delete on an audited table are logged; a partition 7 months old is dropped with the retention 6 and one 6 months old stays; a row in the default partition for a month without partition moves; `apply_declared.sh` creates a missing month; a function `audit.maintain_partitions()` made by `developer_portal_owner` is not run and the run says so; `apply_declared.sh --dry-run` changes nothing
+- [x] **Step 2: Run it.** Expected: fails, `pg_partman` is not available
+- [x] **Step 3: Implement.** `audit_setup.sh` stops with a message if `partman.part_config` lists `audit.audit_log`. The job code of `pg_cron` in `audit_setup.sh`, `audit_list.sh` and `lib/db_delete.sh` goes
+- [x] **Step 4: Run the test and `shellcheck`.** Expected: pass
+- [x] **Step 5: Update `docs/databases.md`** and commit `feat(postgresql): maintain the audit partitions without extensions`
 
 ### Task 4: Operator and database cluster
 
@@ -130,11 +130,11 @@ Values that are decided:
 | `failoverDelay` | `0` | Kubernetes already waits about 50 s |
 | Only with three instances | `synchronous: {method: any, number: 1, dataDurability: preferred}` | no confirmed write is lost; with one instance the operator refuses it. A comment in the manifest says so |
 
-- [ ] **Step 1: Write `cluster-test.sh`:** creates the test cluster, installs the chart with the values of `helm/cloudnative-pg.yaml`, applies `kube-postgresql.yaml`. Asserts: `Ready` within 150 s, login with `postgresql-superuser` and `sslmode=verify-full` works, `SHOW shared_preload_libraries` contains `pg_stat_statements`
-- [ ] **Step 2: Run it.** Expected: fails, the manifests do not exist
-- [ ] **Step 3: Write the manifests** after the pattern of `kubernetes/infra/apps.yaml` with `targetRevision: project/nodecw`
-- [ ] **Step 4: Run the test, `yamllint` and `kubeconform`.** Expected: pass
-- [ ] **Step 5: Commit** `feat(databases): add CloudNativePG for the new cluster`
+- [x] **Step 1: Write `cluster-test.sh`:** creates the test cluster, installs the chart with the values of `helm/cloudnative-pg.yaml`, applies `kube-postgresql.yaml`. Asserts: `Ready` within 150 s, login with `postgresql-superuser` and `sslmode=verify-full` works, `SHOW shared_preload_libraries` contains `pg_stat_statements`
+- [x] **Step 2: Run it.** Expected: fails, the manifests do not exist
+- [x] **Step 3: Write the manifests** after the pattern of `kubernetes/infra/apps.yaml` with `targetRevision: project/nodecw`
+- [x] **Step 4: Run the test, `yamllint` and `kubeconform`.** Expected: pass
+- [x] **Step 5: Commit** `feat(databases): add CloudNativePG for the new cluster`
 
 ### Task 5: CronJob for the declared databases
 
@@ -153,7 +153,7 @@ Values that are decided:
 | Connection | `PGHOST=postgresql-rw.postgresql.svc.cluster.local`, `PGUSER=postgres`, `PGDATABASE=postgres`, `PGSSLMODE=verify-full`, CA from `postgresql-ca` |
 | Vault | `VAULT_ADDR=http://vault.vault:8200`, `VAULT_KUBERNETES_ROLE=database_apply`: a `KubernetesAuthEngineRole` in the namespace `vault` for the ServiceAccount `postgresql-apply` in `postgresql` with the policy `databases-write` |
 
-- [ ] **Step 1: Write `apply-test.sh`** on the cluster of Task 4 with a Vault in dev mode as a pod that has the Kubernetes login, the policy and the role. The repository comes from a local `git daemon`. Cases:
+- [x] **Step 1: Write `apply-test.sh`** on the cluster of Task 4 with a Vault in dev mode as a pod that has the Kubernetes login, the policy and the role. The repository comes from a local `git daemon`. Cases:
 
 | Case | Assertion |
 |---|---|
@@ -164,21 +164,21 @@ Values that are decided:
 | Vault not reachable | Job fails, no new role in PostgreSQL |
 | Log of all runs | contains none of the passwords |
 
-- [ ] **Step 2: Run it.** Expected: fails, there is no CronJob
-- [ ] **Step 3: Write the manifest**
-- [ ] **Step 4: Run the test, `yamllint`, `kubeconform`.** Expected: pass
-- [ ] **Step 5: Commit** `feat(databases): apply the declared databases with a CronJob`
+- [x] **Step 2: Run it.** Expected: fails, there is no CronJob
+- [x] **Step 3: Write the manifest**
+- [x] **Step 4: Run the test, `yamllint`, `kubeconform`.** Expected: pass
+- [x] **Step 5: Commit** `feat(databases): apply the declared databases with a CronJob`
 
 ### Task 6: Loss of a node
 
 **Files:** Create `tests/postgresql/failover-test.sh`. Modify `docs/databases.md`
 
-- [ ] **Step 1: Write the test:** three instances with the `synchronous` block, a client on another node writes a numbered row every 0.5 s. `docker kill` of the node of the primary. Asserts: writes work again within 150 s, every confirmed number is in the table, after `docker start` the cluster is `Ready` with three instances within 120 s
-- [ ] **Step 2: Add the frozen node:** `docker pause` instead of `docker kill`. When the operator has chosen the new primary, the test deletes the pod of the remaining replica. Assert: writes work again within 60 s after that. If this does not help, the runbook says "switch the frozen server off in the ZAP console" and the test asserts that instead
-- [ ] **Step 2a: Put the operator on the node of the primary** before each case. Found while executing: with one operator pod nobody starts the failover then. It needs two pods on different nodes
-- [ ] **Step 3: Run it three times.** Expected: passes each time. Note the times
-- [ ] **Step 4: Write the section "PostgreSQL in the cluster"** in `docs/databases.md`: access, superuser, declared databases, audit log, loss of a node with the measured times and the frozen server
-- [ ] **Step 5: Commit** `test(databases): prove the failover of PostgreSQL`
+- [x] **Step 1: Write the test:** three instances with the `synchronous` block, a client on another node writes a numbered row every 0.5 s. `docker kill` of the node of the primary. Asserts: writes work again within 150 s, every confirmed number is in the table, after `docker start` the cluster is `Ready` with three instances within 120 s
+- [x] **Step 2: Add the frozen node:** `docker pause` instead of `docker kill`. When the operator has chosen the new primary, the test deletes the pod of the remaining replica. Assert: writes work again within 60 s after that. If this does not help, the runbook says "switch the frozen server off in the ZAP console" and the test asserts that instead
+- [x] **Step 2a: Put the operator on the node of the primary** before each case. Found while executing: with one operator pod nobody starts the failover then. It needs two pods on different nodes
+- [x] **Step 3: Run it three times.** Expected: passes each time. Note the times
+- [x] **Step 4: Write the section "PostgreSQL in the cluster"** in `docs/databases.md`: access, superuser, declared databases, audit log, loss of a node with the measured times and the frozen server
+- [x] **Step 5: Commit** `test(databases): prove the failover of PostgreSQL`
 
 ### Task 7: Move of the data and the logins
 
@@ -190,12 +190,12 @@ The nightly dumps have no passwords, and the CronJob would create new ones. So t
 
 Order of the move: `export_roles.sh` into the new cluster, then `CREATE DATABASE` and `pg_dump` of every declared database piped into `psql` as `postgres`, then the CronJob once. Without `pg_dump --create`: the locale of `docker01` may be missing in the minimal image.
 
-- [ ] **Step 1: Write the test:** source is a `postgres:18` container, filled by `apply_declared.sh`, with rows, an audit log and a personal login. Target is the cluster of Task 4. Asserts after the move: every login of the source logs in with its **old** password; row counts are equal; a table created by `<db>_owner` belongs to `<db>_role_owner`; the login of `postgres` still works with `postgresql-superuser`; the audit log writes; the CronJob reports nothing as `created` and stores nothing in Vault
-- [ ] **Step 2: Run it.** Expected: fails, there is no `export_roles.sh`
-- [ ] **Step 3: Implement** with `pg_dumpall --roles-only`
-- [ ] **Step 4: Run the test and `shellcheck`.** Expected: pass
-- [ ] **Step 5: Write the section "Move to the cluster"** in `docs/databases.md` with the exact commands, they become part of the runbook in part 5
-- [ ] **Step 6: Commit** `feat(postgresql): export the roles for the move to the cluster`
+- [x] **Step 1: Write the test:** source is a `postgres:18` container, filled by `apply_declared.sh`, with rows, an audit log and a personal login. Target is the cluster of Task 4. Asserts after the move: every login of the source logs in with its **old** password; row counts are equal; a table created by `<db>_owner` belongs to `<db>_role_owner`; the login of `postgres` still works with `postgresql-superuser`; the audit log writes; the CronJob reports nothing as `created` and stores nothing in Vault
+- [x] **Step 2: Run it.** Expected: fails, there is no `export_roles.sh`
+- [x] **Step 3: Implement** with `pg_dumpall --roles-only`
+- [x] **Step 4: Run the test and `shellcheck`.** Expected: pass
+- [x] **Step 5: Write the section "Move to the cluster"** in `docs/databases.md` with the exact commands, they become part of the runbook in part 5
+- [x] **Step 6: Commit** `feat(postgresql): export the roles for the move to the cluster`
 
 ## Left for later parts
 

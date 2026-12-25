@@ -47,10 +47,18 @@ fill_source() {
   source_sql "$AUDITED_DATABASE" "UPDATE thing SET name = 'changed' WHERE id = 1" >/dev/null
 }
 
+# import_roles: the pipe of the section "Move to the cluster", with what the caller sends
+import_roles() { target_psql --single-transaction >/dev/null 2>&1; }
+
+check_broken_role_import() {
+  { docker exec "$SOURCE" "$WORK_DIR/scripts/postgresql/export_roles.sh"; echo "SELECT 1 / 0;"; } | import_roles || true
+  assert_equals "a failed import of the roles leaves none behind" 0 "$(cluster_sql postgres "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'keycloak%'")"
+}
+
 # The commands of the section "Move to the cluster"
 move() {
   local database
-  docker exec "$SOURCE" "$WORK_DIR/scripts/postgresql/export_roles.sh" | target_psql >/dev/null
+  docker exec "$SOURCE" "$WORK_DIR/scripts/postgresql/export_roles.sh" | import_roles
   for database in "${DATABASES[@]}"; do
     target_psql -c "CREATE DATABASE \"$database\"" </dev/null
     docker exec "$SOURCE" sudo -u postgres pg_dump "$database" | target_psql --single-transaction -d "$database" >/dev/null
@@ -96,6 +104,9 @@ main() {
   fill_source
   deploy_apply_job
 
+  assert_equals "the CronJob does not create logins before the move" True \
+    "$(manifest_value "$APPLY_MANIFEST" CronJob postgresql-apply 'o["spec"].get("suspend", False)')"
+  check_broken_role_import
   move
   assert_equals "the superuser still logs in with the Secret of the operator" postgres "$(cluster_sql postgres "SELECT current_user")"
   check_apply_run
