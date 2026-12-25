@@ -61,7 +61,7 @@ The disks are the main risk: `fdatasync` p99 is 20 to 45 ms and stalls of up to 
 | Measure | Value |
 |---|---|
 | etcd timers | `heartbeat-interval=1000`, `election-timeout=10000` (ms), above the longest measured stall |
-| Leader election of the k3s components | 60/45/5 s, as on `k8sdev01` |
+| Leader election of the k3s components | 120/90/10 s, as on `k8sdev01` |
 | Write load | no Longhorn, a limit for parallel CI jobs |
 | Alerts | existing `K3sRestarted` and `EtcdDiskStalled`, new: leader changes, fewer than three etcd members |
 

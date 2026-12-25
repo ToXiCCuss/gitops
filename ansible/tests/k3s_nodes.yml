@@ -32,6 +32,18 @@
           - public_ports == [22, 80, 443]
       when: _scope_host == 'k8sdev01'
 
+    # One component with a shorter time is enough to end the whole k3s process during a disk stall
+    - name: Every component of a k3s node gets the same leader election times
+      ansible.builtin.assert:
+        that:
+          - k3s_config['kube-scheduler-arg'] == ['bind-address=0.0.0.0'] + election_args
+          - k3s_config['kube-controller-manager-arg'] == ['bind-address=0.0.0.0'] + election_args
+          - k3s_config['kube-cloud-controller-manager-arg'] == election_args
+          - "k3s_leader_election == {'lease_duration': '120s', 'renew_deadline': '90s', 'retry_period': '10s'}"
+      vars:
+        election_args: [leader-elect-lease-duration=120s, leader-elect-renew-deadline=90s, leader-elect-retry-period=10s]
+      when: _scope_host != 'docker01'
+
     - name: The Docker host gets SSH and nothing of the cluster
       ansible.builtin.assert:
         that:
@@ -52,7 +64,6 @@
           - _scope_host in wireguard_hosts
           - k3s_config['disable'] == ['traefik', 'servicelb']
           - k3s_config['tls-san'] == ['10.254.0.11', '10.254.0.12', '10.254.0.13']
-          - "'leader-elect-lease-duration=60s' in k3s_config['kube-scheduler-arg']"
           - "'cluster-init' not in k3s_config"
       when: _scope_host in k3s_nodes
 

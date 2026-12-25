@@ -15,7 +15,7 @@
 - Host names: `nodecw01` now, `nodecw02` and `nodecw03` in part 6. OS: Debian 13
 - `node-ip` is the address in the WireGuard tunnel `wg0` (`10.254.0.11` for `nodecw01`). Everything between the nodes goes through it, public is only its port 51820 UDP
 - SSH with key only is open on the public IP (emergency access without NetBird)
-- etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 60/45/5 s as on `k8sdev01`
+- etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 120/90/10 s as on `k8sdev01`
 - `flannel-backend: vxlan` with `flannel-iface: wg0`, `disable: [traefik, servicelb]`
 - Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4. Task 0 only reads, starts the backup jobs and stops Forgejo for a short time
 - No secret in Git, in logs or in the chat. Tokens are placed by hand
@@ -204,8 +204,8 @@ No-go: a failed line is fixed and repeated before Task 5.
 - [x] **Step 4: Implement the roles.** `wireguard` creates the key pair on the host and stops until the public key is in Git. `k3s` stops without a token, refuses the short one on every node but the first, and starts after the tunnel
 - [x] **Step 5: Run the tests again**, then the roles `firewall`, `wireguard` and `k3s` on three containers with systemd: join, second run without a change, new public IP, reboot (results: concept, "Network between the nodes")
 
-- [ ] **Step 6 [operator]: Prove that `k8sdev01` does not change**, in a checkout of the branch there: `ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff`
-Expected: `changed=0` for the k3s role
+- [ ] **Step 6 [operator]: Prove that nothing else changes on `k8sdev01`**, in a checkout of the branch there: `ansible-playbook -i inventory.ini site.yml --tags k3s --check --diff`
+Expected for the k3s role: only the longer leader election times (`config.yaml`, `/etc/default/k3s`) and the restart of k3s for them
 
 - [x] **Step 7: Commit** `feat(ansible): support the nodes of the new cluster`
 

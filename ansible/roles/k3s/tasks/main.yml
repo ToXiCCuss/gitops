@@ -109,6 +109,20 @@
     state: directory
     mode: "0755"
 
+# The leases k3s and k3s-etcd ignore the leader-elect flags of config.yaml. Not in k3s.service.env: the install script
+# rewrites that file
+- name: Write the leader election times of the k3s controllers
+  ansible.builtin.copy:
+    content: |
+      CATTLE_ELECTION_LEASE_DURATION={{ k3s_leader_election.lease_duration }}
+      CATTLE_ELECTION_RENEW_DEADLINE={{ k3s_leader_election.renew_deadline }}
+      CATTLE_ELECTION_RETRY_PERIOD={{ k3s_leader_election.retry_period }}
+    dest: /etc/default/k3s
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart k3s
+
 # k3s does not survive a changed node-ip on its own: the embedded etcd keeps the old peer address and k3s
 # restarts in a loop. The role therefore refuses to rewrite it, the change is a manual procedure.
 - name: Read the current config.yaml
