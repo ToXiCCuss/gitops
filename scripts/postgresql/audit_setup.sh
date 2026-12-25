@@ -3,12 +3,16 @@
 # then switch the audit on for single tables with audit_enable.sh.
 #
 # It creates in the database:
-#   audit.audit_log      table, partitioned by month with pg_partman (plus a default partition)
+#   audit.audit_log      table, partitioned by month (UTC) plus a default partition
+#   audit.settings       the retention in months
+#   audit.maintain_partitions
+#                        adds the partitions of the next months and drops the ones older than the retention
 #   audit.log_change     trigger function that writes the old and new row as JSON
 #   audit.enable_table / audit.disable_table
 #                        create and remove the triggers of one table
-# and a daily pg_cron job (03:00, cron.timezone) that runs partman.run_maintenance(): it adds the
-# partitions of the next months and drops the ones older than the retention.
+# No extension is needed. apply_declared.sh runs the maintenance in every declared database that has it, so its timer is
+# also the schedule. If it does not run for months, the default partition catches every row and the log keeps working.
+# The next run moves these rows into partitions of their month.
 #
 # The audit schema is not readable for the application roles of db_create.sh, only for postgres and
 # the backup role. The trigger function runs with the rights of its owner, so the
@@ -17,12 +21,6 @@
 # Idempotent: running it again keeps the data of audit_log and reports what it created or changed.
 # The retention is replaced by the given months, without months the current value is kept (first run: 6).
 # A retention of 6 keeps the current month and the 6 before it.
-#
-# The job lives in the pg_cron database (cron.database_name, default postgres), not in the
-# database itself. Run this script again after the database was restored from a dump, and
-# db_delete.sh removes the job together with the database. Without pg_cron (not preloaded) the
-# job is skipped with a warning, the default partition then catches every row and the log
-# keeps working, only the partitions are not maintained.
 #
 # Usage: audit_setup.sh [--dry-run] <database_name> [retention_months]
 #        --dry-run  only report what would be changed
@@ -38,13 +36,10 @@ readonly MAX_IDENTIFIER_LENGTH=63
 readonly DEFAULT_RETENTION_MONTHS=6
 readonly MAXIMUM_RETENTION_MONTHS=600
 readonly PARTITIONS_AHEAD=3
-readonly MAINTENANCE_SCHEDULE="0 3 * * *"
-readonly MAINTENANCE_COMMAND="SELECT partman.run_maintenance()"
 
 DB_NAME=""
 RETENTION_MONTHS=""
 CURRENT_RETENTION_MONTHS=""
-JOB_NAME=""
 
 usage() {
   log "Usage: $0 [--dry-run] <database_name> [retention_months]"
@@ -57,7 +52,6 @@ parse_arguments() {
 
   DB_NAME=${POSITIONAL[0]}
   validate_pattern "database name" "$DB_NAME" "$MAX_IDENTIFIER_LENGTH" "$IDENTIFIER_PATTERN"
-  JOB_NAME="audit-maintenance-$DB_NAME"
   if ((${#POSITIONAL[@]} == 2)); then
     [[ ${POSITIONAL[1]} =~ ^[0-9]+$ ]] || die "the retention must be a number of months between 1 and $MAXIMUM_RETENTION_MONTHS"
     RETENTION_MONTHS=$((10#${POSITIONAL[1]}))
@@ -95,10 +89,24 @@ require_database() {
     die "database $DB_NAME does not exist"
 }
 
-# Without pg_partman there is no retention yet
-resolve_retention() {
+# The maintenance runs functions of this schema as the superuser, so nobody else may own it
+require_own_schema() {
+  [[ $(query_value "SELECT r.rolsuper FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE n.nspname = 'audit'" -d "$DB_NAME") != f ]] ||
+    die "the schema audit of $DB_NAME belongs to the application, the audit log needs this name"
+}
+
+# An audit log of the time before 2026-12-25: pg_partman would go on maintaining the same table
+require_no_partman() {
   if [[ $(query_value "SELECT to_regclass('partman.part_config') IS NOT NULL" -d "$DB_NAME") == t ]]; then
-    CURRENT_RETENTION_MONTHS=$(query_value "SELECT regexp_replace(retention, '[^0-9]', '', 'g') FROM partman.part_config WHERE parent_table = 'audit.audit_log'" -d "$DB_NAME")
+    [[ -z $(query_value "SELECT 1 FROM partman.part_config WHERE parent_table = 'audit.audit_log'" -d "$DB_NAME") ]] ||
+      die "pg_partman maintains the audit log of $DB_NAME, remove it from partman.part_config first"
+  fi
+}
+
+# Without the table there is no retention yet
+resolve_retention() {
+  if [[ $(query_value "SELECT to_regclass('audit.settings') IS NOT NULL" -d "$DB_NAME") == t ]]; then
+    CURRENT_RETENTION_MONTHS=$(query_value "SELECT retention_months FROM audit.settings" -d "$DB_NAME")
   fi
   RETENTION_MONTHS=${RETENTION_MONTHS:-${CURRENT_RETENTION_MONTHS:-$DEFAULT_RETENTION_MONTHS}}
   if [[ $CURRENT_RETENTION_MONTHS == "$RETENTION_MONTHS" ]]; then
@@ -108,17 +116,14 @@ resolve_retention() {
   fi
 }
 
-# Everything in the block can be repeated without effect (IF NOT EXISTS, OR REPLACE, create_parent only
-# when there is no parent yet), so it is applied on every run and a changed script reaches existing databases
+# Everything in the block can be repeated without effect (IF NOT EXISTS, OR REPLACE), so it is applied on every run and
+# a changed script reaches existing databases
 apply_audit_objects() {
   local outcome=applied
   [[ $(query_value "SELECT to_regclass('audit.audit_log') IS NOT NULL" -d "$DB_NAME") == t ]] || outcome=created
   apply_sql "$DB_NAME" "$outcome" "audit schema, table audit.audit_log and its functions in $DB_NAME" \
     -v retention_months="$RETENTION_MONTHS" -v partitions_ahead="$PARTITIONS_AHEAD" <<'SQL'
 SET client_min_messages = warning;
-
-CREATE SCHEMA IF NOT EXISTS partman;
-CREATE EXTENSION IF NOT EXISTS pg_partman SCHEMA partman;
 
 CREATE SCHEMA IF NOT EXISTS audit;
 REVOKE ALL ON SCHEMA audit FROM PUBLIC;
@@ -135,6 +140,17 @@ CREATE TABLE IF NOT EXISTS audit.audit_log (
     user_name      text        NOT NULL DEFAULT session_user,
     PRIMARY KEY (id, timestamp)
 ) PARTITION BY RANGE (timestamp);
+
+CREATE TABLE IF NOT EXISTS audit.audit_log_default PARTITION OF audit.audit_log DEFAULT;
+
+CREATE TABLE IF NOT EXISTS audit.settings (
+    only_row         boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+    retention_months integer NOT NULL,
+    partitions_ahead integer NOT NULL
+);
+
+INSERT INTO audit.settings (retention_months, partitions_ahead) VALUES (:retention_months, :partitions_ahead)
+    ON CONFLICT (only_row) DO UPDATE SET retention_months = excluded.retention_months, partitions_ahead = excluded.partitions_ahead;
 
 CREATE INDEX IF NOT EXISTS audit_log_table_record ON audit.audit_log (table_name, record_id);
 
@@ -224,52 +240,67 @@ BEGIN
 END;
 $$;
 
+-- Returns one line per change, no row if nothing had to be done. A new partition is filled from the default partition
+-- before it is attached: PostgreSQL refuses a partition whose rows are still in the default one.
+CREATE OR REPLACE FUNCTION audit.maintain_partitions() RETURNS SETOF text
+LANGUAGE plpgsql
+SET search_path = pg_catalog, audit
+SET timezone = 'UTC'
+SET client_min_messages = warning
+AS $$
+DECLARE
+    v_this_month   timestamptz := date_trunc('month', now());
+    v_oldest_month timestamptz;
+    v_ahead        integer;
+    v_month        timestamptz;
+    v_partition    name;
+BEGIN
+    SELECT v_this_month - make_interval(months => retention_months), partitions_ahead
+      INTO STRICT v_oldest_month, v_ahead
+      FROM audit.settings;
+
+    FOR v_partition IN
+        SELECT c.relname
+          FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+         WHERE i.inhparent = 'audit.audit_log'::regclass
+           AND c.relname ~ '^audit_log_p[0-9]{4}_[0-9]{2}$'
+           AND to_date(right(c.relname, 7), 'YYYY_MM') < v_oldest_month::date
+         ORDER BY c.relname
+    LOOP
+        EXECUTE format('DROP TABLE audit.%I', v_partition);
+        RETURN NEXT 'dropped: partition ' || v_partition;
+    END LOOP;
+
+    DELETE FROM audit.audit_log_default WHERE timestamp < v_oldest_month;
+
+    FOR v_month IN
+        SELECT v_this_month + make_interval(months => n) FROM generate_series(0, v_ahead) AS n
+        UNION
+        SELECT date_trunc('month', timestamp) FROM audit.audit_log_default
+        ORDER BY 1
+    LOOP
+        v_partition := to_char(v_month, '"audit_log_p"YYYY_MM');
+        CONTINUE WHEN to_regclass(format('audit.%I', v_partition)) IS NOT NULL;
+
+        -- No new row may land in the default partition between the move and the attach
+        LOCK TABLE audit.audit_log_default IN ACCESS EXCLUSIVE MODE;
+        EXECUTE format('CREATE TABLE audit.%I (LIKE audit.audit_log INCLUDING DEFAULTS INCLUDING CONSTRAINTS)', v_partition);
+        EXECUTE format('WITH moved AS (DELETE FROM audit.audit_log_default WHERE timestamp >= %L AND timestamp < %L RETURNING *)
+                        INSERT INTO audit.%I SELECT * FROM moved', v_month, v_month + interval '1 month', v_partition);
+        EXECUTE format('ALTER TABLE audit.audit_log ATTACH PARTITION audit.%I FOR VALUES FROM (%L) TO (%L)',
+                       v_partition, v_month, v_month + interval '1 month');
+        RETURN NEXT 'created: partition ' || v_partition;
+    END LOOP;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION audit.maintain_partitions() FROM PUBLIC;
 REVOKE ALL ON FUNCTION audit.log_change() FROM PUBLIC;
 REVOKE ALL ON FUNCTION audit.enable_table(regclass) FROM PUBLIC;
 REVOKE ALL ON FUNCTION audit.disable_table(regclass) FROM PUBLIC;
 
-SELECT partman.create_parent(p_parent_table => 'audit.audit_log',
-                             p_control      => 'timestamp',
-                             p_interval     => '1 month',
-                             p_premake      => :partitions_ahead)
- WHERE NOT EXISTS (SELECT 1 FROM partman.part_config WHERE parent_table = 'audit.audit_log');
-
-UPDATE partman.part_config
-   SET retention = (:retention_months || ' months'),
-       retention_keep_table = false,
-       infinite_time_partitions = true
- WHERE parent_table = 'audit.audit_log';
-
-SELECT partman.run_maintenance();
+SELECT audit.maintain_partitions();
 SQL
-}
-
-# The job is only written when it is missing or differs, pg_cron keeps jobs by their name
-ensure_maintenance_job() {
-  local cron_database job_found="" outcome=created
-  cron_database=$(query_value "SELECT coalesce(current_setting('cron.database_name', true), '')")
-  if [[ -z $cron_database ]]; then
-    log "Warning: pg_cron is not loaded (shared_preload_libraries, set by the Ansible role postgresql, restart needed)."
-    log "         The partitions are not maintained until it is."
-  else
-    # cron.job exists only after CREATE EXTENSION pg_cron, and a query on a missing table fails even in an unused branch
-    if [[ $(query_value "SELECT to_regclass('cron.job') IS NOT NULL" -d "$cron_database") == t ]]; then
-      job_found=$(query_value "SELECT string_agg(CASE WHEN schedule = :'schedule' AND command = :'command' AND database = :'db_name' AND active
-                                                      THEN 'same' ELSE 'different' END, ',') FROM cron.job WHERE jobname = :'job_name'" \
-        -d "$cron_database" -v job_name="$JOB_NAME" -v schedule="$MAINTENANCE_SCHEDULE" -v command="$MAINTENANCE_COMMAND")
-    fi
-    [[ -z $job_found ]] || outcome=updated
-    if [[ $job_found == same ]]; then
-      log "unchanged: pg_cron job $JOB_NAME ($MAINTENANCE_SCHEDULE) in $cron_database"
-    else
-      apply_sql "$cron_database" "$outcome" "pg_cron job $JOB_NAME ($MAINTENANCE_SCHEDULE) in $cron_database" \
-        -v job_name="$JOB_NAME" -v schedule="$MAINTENANCE_SCHEDULE" -v command="$MAINTENANCE_COMMAND" <<'SQL'
-SET client_min_messages = warning;
-CREATE EXTENSION IF NOT EXISTS pg_cron;
-SELECT cron.schedule_in_database(:'job_name', :'schedule', :'command', :'db_name') > 0 AS scheduled;
-SQL
-    fi
-  fi
 }
 
 main() {
@@ -278,9 +309,10 @@ main() {
   require_postgres_client
   require_database
 
+  require_own_schema
+  require_no_partman
   resolve_retention
   apply_audit_objects
-  ensure_maintenance_job
   log "Audit log ready. Switch it on per table: audit_enable.sh $DB_NAME <table> [table ...]"
 }
 

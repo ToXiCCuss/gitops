@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shows the audit of a database: the tables with audit triggers, the retention, the maintenance job
+# Shows the audit of a database: the tables with audit triggers, the retention
 # and the partitions of audit.audit_log with their size and approximate row count. Read only.
 #
 # Usage: audit_list.sh <database_name>
@@ -53,23 +53,8 @@ SQL
 print_retention() {
   echo "Retention:"
   psql_admin -d "$DB_NAME" <<'SQL'
-SELECT retention, premake AS partitions_ahead FROM partman.part_config WHERE parent_table = 'audit.audit_log';
+SELECT retention_months, partitions_ahead FROM audit.settings;
 SQL
-}
-
-print_maintenance_job() {
-  local cron_database
-  echo "Maintenance job (pg_cron):"
-  cron_database=$(psql_admin --no-align --tuples-only <<<"SELECT coalesce(current_setting('cron.database_name', true), '')")
-  if [[ -z $cron_database ]]; then
-    echo "  pg_cron is not loaded."
-  elif [[ $(psql_admin -d "$cron_database" --no-align --tuples-only <<<"SELECT to_regclass('cron.job') IS NOT NULL") != t ]]; then
-    echo "  the extension pg_cron is not created in $cron_database."
-  else
-    psql_admin -d "$cron_database" -v job_name="audit-maintenance-$DB_NAME" <<'SQL'
-SELECT jobname, schedule, active FROM cron.job WHERE jobname = :'job_name';
-SQL
-  fi
 }
 
 print_partitions() {
@@ -92,7 +77,6 @@ main() {
   echo
   print_audited_tables
   print_retention
-  print_maintenance_job
   print_partitions
 }
 

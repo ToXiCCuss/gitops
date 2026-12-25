@@ -18,6 +18,7 @@
 #                                            login that is not listed is dropped, a database that is not listed for
 #                                            it is taken away)
 #   removed databases and logins             db_delete, user_delete (only what the key "removed:" lists, see below)
+#   partitions of the audit log              audit_maintain (only in databases with the log of audit_setup.sh)
 # A database or an application login that is not declared is only reported. --prune also deletes the undeclared
 # databases (db_delete), after you typed the name of each one at the terminal.
 #
@@ -63,6 +64,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/person_grant.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/person_revoke.sh"
 # shellcheck source=lib/schema_create.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/schema_create.sh"
+# shellcheck source=lib/audit_maintain.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/audit_maintain.sh"
 
 readonly ACCESS_ROLE_PATTERN='^(.+)_role_(ro|rw)$'
 readonly LOGIN_ROLE_PATTERN='^(.+)_role_(ro|rw|owner)$'
@@ -175,8 +178,8 @@ register_schema() {
   require_declared_database "the schema $2" "$1"
   validate_name "schema name of $1" "$2" "$MAX_SCHEMA_NAME_LENGTH"
   [[ $2 != pg_* && $2 != information_schema ]] || die "the schema $2 of $1 is reserved for PostgreSQL"
-  # audit_setup.sh makes them, closed for the roles of the database: schema_create would open them
-  [[ $2 != audit && $2 != partman ]] || die "the schema $2 of $1 belongs to audit_setup.sh, leave it out of 'schemas:'"
+  # audit_setup.sh makes it, closed for the roles of the database: schema_create would open it
+  [[ $2 != audit ]] || die "the schema $2 of $1 belongs to audit_setup.sh, leave it out of 'schemas:'"
   [[ $2 != public ]] || die "the schema public of $1 is set up with the database, leave it out of 'schemas:'"
   DECLARED_SCHEMAS+=("$1 $2")
 }
@@ -412,6 +415,15 @@ ensure_removed_databases() {
   done
 }
 
+maintain_audit_logs() {
+  local database
+  for database in "${DECLARED_DATABASES[@]}"; do
+    if database_ready "$database" "audit partitions of $database"; then
+      run_step audit_maintain "$database"
+    fi
+  done
+}
+
 # revoke_access_if_undeclared <login> <role the login is a member of>
 revoke_access_if_undeclared() {
   local database access_key
@@ -507,6 +519,7 @@ main() {
   fi
   ensure_removed_logins
   ensure_removed_databases
+  maintain_audit_logs
   report_undeclared_logins
   report_undeclared_databases
 }

@@ -1,6 +1,6 @@
 # Databases
 
-PostgreSQL 18 runs on `docker01` (Ansible role `postgresql`). MariaDB is **not deployed** on any host since 2026-12-09 (it was never used): its roles, scripts (`scripts/mariadb/`) and `databases/mariadb.yaml` stay in the repository and the sections below describe them for a later deployment (host lists in `ansible/group_vars/all/main.yml`). Scripts in `scripts/postgresql/`, run on the host with `sudo`.
+PostgreSQL 18 runs on `docker01` (Ansible role `postgresql`). MariaDB is **not deployed** on any host since 2026-12-09 (it was never used): its roles, scripts (`scripts/mariadb/`) and `databases/mariadb.yaml` stay in the repository and the sections below describe them for a later deployment (host lists in `ansible/group_vars/all/main.yml`). Scripts in `scripts/postgresql/`, run on the host with `sudo`. With `PGHOST` set they connect over the network instead of the local socket (`scripts/lib/postgresql-connection.sh`), and with `VAULT_KUBERNETES_ROLE` they log in to Vault as a ServiceAccount: that is how they run in the new cluster. Tests: `tests/postgresql/*-test.sh`, need only Docker
 
 ## Script rules
 
@@ -99,7 +99,7 @@ people:                # personal logins, ro or rw per database
 | Apply | the timer applies it after a merge to `master` ([Automatic apply](#automatic-apply)); by hand `sudo scripts/<dbms>/apply_declared.sh --dry-run`, then without; each part reported as created/updated/unchanged |
 | Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay. `databases/postgresql.yaml` has the key: personal logins are made through the file only, one made by hand is dropped by the next run |
 | `ownerPrivileges` | `create` (schemas) and/or `temporary` on the database; unlisted privileges are revoked. With `create`, default privileges give `ro`/`rw` `USAGE` on schemas the owner creates later (existing schemas stay closed) |
-| `schemas` | further schemas besides `public` (refused: `public`, `pg_*`, `information_schema`, and `audit`/`partman` of `audit_setup.sh`, which stay closed for the roles): created owned by `<db>_role_owner`, the grants and default privileges of `ro`, `rw` and owner are applied on every run, also to an existing schema. One taken out of the list is kept with its data (there is no delete); drop it by hand as `postgres` if needed |
+| `schemas` | further schemas besides `public` (refused: `public`, `pg_*`, `information_schema`, and `audit` of `audit_setup.sh`, which stays closed for the roles): created owned by `<db>_role_owner`, the grants and default privileges of `ro`, `rw` and owner are applied on every run, also to an existing schema. One taken out of the list is kept with its data (there is no delete); drop it by hand as `postgres` if needed |
 | Deleting | only what the key `removed:` lists (below); undeclared databases/logins are only reported. `--prune` deletes undeclared databases (`db_delete.sh`), asks for each name and needs a terminal |
 | `removed:` | `databases: [shop]` and `logins: {forgejo: [app]}` (`<database>: [<name>]`) are deleted for good by the timer: databases with all data, roles and logins (`db_delete.sh`), logins with their password in Vault (`user_delete.sh`, objects go to `<db>_role_owner`). A name that is declared **and** removed stops the run before anything changes; `<db>_owner` is removed only with its database; `postgres` and the templates are refused. The entries are idempotent and can be deleted once the timer ran |
 | Backstage | reads the file to show databases and never writes to `master`; the templates "Request database access" and "Remove database access" open a pull request for an application login (`logins:`), a new database or a deletion (`removed:`), never for `people:`. Merge = live, as for every change of this file |
@@ -153,19 +153,19 @@ Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/
 
 ## PostgreSQL
 
-Audit log as for MariaDB. Role `postgresql` preloads `pg_cron` (`shared_preload_libraries`, first run restarts PostgreSQL) and installs `pg_partman`.
+Audit log as for MariaDB, without extensions (since 2026-12-25). The role `postgresql` still installs `pg_cron` and `pg_partman` on `docker01`, nothing here uses them any more; they go with the server.
 
 | Script | Purpose |
 |---|---|
-| `audit_setup.sh [--dry-run] <db> [months]` | schema `audit` with `audit.audit_log` (monthly partitions by `pg_partman` + default partition), trigger function, daily `pg_cron` job 03:00 running `partman.run_maintenance()` (adds months, drops partitions past retention, default 6). Re-run to change retention |
+| `audit_setup.sh [--dry-run] <db> [months]` | schema `audit` with `audit.audit_log` (monthly partitions in UTC + default partition), trigger function, `audit.settings` (retention, default 6 months) and `audit.maintain_partitions()`. Re-run to change retention |
 | `audit_enable.sh [--dry-run] <db> <table> ...` | triggers write old/new row as JSON. Tables: `name` (schema `public`) or `schema.name`. Re-run after a primary key change |
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers |
-| `audit_list.sh <db>` | audited tables, retention, `pg_cron` job, partitions with size and rows |
+| `audit_list.sh <db>` | audited tables, retention, partitions with size and rows |
 | `backup_user_create.sh [reset]` | login `backup` (fixed name, `db_create.sh` grants it `CONNECT` on new databases) with `pg_read_all_data` + `CONNECT` on all databases; password to Vault `databases/postgresql/backup` |
 
 - Application roles of `db_create.sh` cannot read or change `audit.audit_log`; the trigger function runs as its owner. `postgres` and the backup role can read it
-- The `pg_cron` job lives in the `pg_cron` database (`cron.database_name`, default `postgres`). After a restore from dump run `audit_setup.sh` again; `db_delete.sh` removes the job. Without `pg_cron` the default partition keeps logging, only maintenance stops
-- After the Ansible run check `SHOW shared_preload_libraries;`
+- `apply_declared.sh` runs `audit.maintain_partitions()` at the end of every run in each declared database that has it (`lib/audit_maintain.sh`): this month and three ahead are created, months older than the retention dropped. If it does not run for months, the default partition keeps logging, and the next run moves the rows into their months
+- The function runs as the superuser, so it is skipped if the schema `audit` or the function belongs to anybody else (`skipped: audit partitions of <db>`)
 - PostgreSQL accepts connections from every address (`pg_hba.conf` `0.0.0.0/0`, `listen_addresses = '*'`): the firewall allows only the Docker network for 5432
 - **Monitoring:** role `postgres_exporter` (port 9187, peer login as DB role `prometheus` with `pg_monitor`, extension `pg_stat_statements`, extra collectors in `postgres_exporter_collectors`), `pg_up` for alerts
 - **Dashboard:** own build in `kubernetes/monitoring/kubectl/dashboard-postgresql.yaml` (folder Databases, uid `postgresql`): sessions and locks, throughput, storage and transaction ID age, checkpoints, `pg_stat_statements` top 10, exporter health. Replaces the import 9628. The SQL text of a statement is not exported (only the Query ID), look it up in `pg_stat_statements`

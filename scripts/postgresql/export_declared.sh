@@ -8,7 +8,7 @@
 # schemas: lists the schemas that schema_create made: owned by <db>_role_owner and with default privileges IN SCHEMA
 # of postgres. A schema the application made itself (ownerPrivileges create) has none and only gets a comment: listed,
 # it would be created again after the application dropped it. A schema of another owner gets a comment too. public,
-# audit and partman (audit_setup.sh) and the schemas of PostgreSQL are left out.
+# audit (audit_setup.sh) and the schemas of PostgreSQL are left out.
 #
 # Usage: export_declared.sh > databases/postgresql.yaml
 set -euo pipefail
@@ -109,7 +109,7 @@ schema_lines() {
 SELECT n.nspname, pg_get_userbyid(n.nspowner) = :'owner_role',
   EXISTS (SELECT FROM pg_default_acl a WHERE a.defaclnamespace = n.oid AND pg_get_userbyid(a.defaclrole) = 'postgres')
 FROM pg_namespace n
-WHERE n.nspname NOT IN ('public', 'audit', 'partman', 'information_schema') AND n.nspname !~ '^pg_'
+WHERE n.nspname NOT IN ('public', 'audit', 'information_schema') AND n.nspname !~ '^pg_'
 ORDER BY 1
 SQL
 }

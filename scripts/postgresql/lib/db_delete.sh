@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ensures the database <database_name> and everything db_create.sh made for it does not exist: the
-# partition job of audit_setup.sh, the database, the logins that belong to its three roles and the roles.
+# database, the logins that belong to its three roles and the roles.
 #
 # Idempotent: parts that are already gone are reported as unchanged, so an aborted run can be repeated.
 # The data is deleted for good; use --dry-run first. The password of every login is deleted from Vault
@@ -67,19 +67,6 @@ db_delete() (
     fi
   }
 
-  # The job lives in the pg_cron database, not in the one that is dropped, and would fail every day afterwards
-  ensure_audit_job_absent() {
-    local cron_database job_name="audit-maintenance-$DB_NAME"
-    cron_database=$(query_value "SELECT current_setting('cron.database_name', true)")
-    if [[ -n $cron_database ]] &&
-      [[ $(query_value "SELECT to_regclass('cron.job') IS NOT NULL" -d "$cron_database") == t ]] &&
-      [[ -n $(query_value "SELECT 1 FROM cron.job WHERE jobname = :'job_name'" -d "$cron_database" -v job_name="$job_name") ]]; then
-      apply_sql "$cron_database" unscheduled "pg_cron job $job_name" -v job_name="$job_name" <<<"SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = :'job_name';" >/dev/null
-    else
-      log "unchanged: no pg_cron job $job_name"
-    fi
-  }
-
   ensure_database_absent() {
     if [[ -n $(query_value "SELECT 1 FROM pg_database WHERE datname = :'db_name'") ]]; then
       # FORCE ends the sessions in the same statement: a pool that connects again between a separate
@@ -124,7 +111,6 @@ db_delete() (
     require_postgres_client
     require_vault_access
 
-    ensure_audit_job_absent
     ensure_database_absent
     ensure_logins_absent
     ensure_role_absent role_ro "$ROLE_RO"
