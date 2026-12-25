@@ -5,7 +5,7 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 ## Context
 
 - `k8sdev01` is a single k3s node: a reboot or a failure stops every app
-- `docker01` runs PostgreSQL, the NetBird server, RustFS, the backups and Valheim. It is a second platform with its own deploy path, and a second single point of failure: Keycloak, Forgejo and the Spring apps need its database
+- `docker01` runs PostgreSQL, the NetBird server, RustFS and the backups. It is a second platform with its own deploy path, and a second single point of failure: Keycloak, Forgejo and the Spring apps need its database
 - Both servers were upgraded to the ZAP plan Colossus. A third Colossus will be ordered at the same location
 
 ## Goals
@@ -16,7 +16,7 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 
 ## Non-goals
 
-- High availability of every app. Forgejo, the NetBird server, RustFS, Loki, Tempo and Valheim may be down until their node is back
+- High availability of every app. Forgejo, the NetBird server, RustFS, Loki and Tempo may be down until their node is back
 - Replicated storage (Longhorn)
 - Protection against an outage of the whole ZAP location: then only the copy in pCloud is left
 
@@ -35,7 +35,7 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 | Prometheus | two instances on different nodes | alerts still work when one node is lost |
 | NetBird server | set up from scratch as `vpn.rjst.de`, SQLite, one replica on a fixed node | runs next to the old one (`proxy.rjst.de`), so the devices move one by one before the window; NetBird does not depend on PostgreSQL |
 | Object storage | RustFS stays, one replica | no change of the software; an outage of its node is accepted |
-| Dropped | Arcane, cAdvisor, Docker, Podman, NetBird reverse proxy, Traefik, CrowdSec | not needed any more; CrowdSec also for privacy reasons |
+| Dropped | Arcane, Valheim, cAdvisor, Docker, Podman, NetBird reverse proxy, Traefik, CrowdSec | not needed any more; CrowdSec also for privacy reasons |
 
 ## Approaches considered
 
@@ -52,7 +52,7 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 
 - All three nodes are k3s servers with embedded etcd and also run apps
 - `node-ip` is the address in the tunnel (`10.254.0.11` to `.13`). WireGuard knows a node by its key: if its public IP changes, it reports to the others and they follow. If two change at once, these two need the new address by hand ([ansible.md](../ansible.md#network-between-the-nodes))
-- UFW allows everything between the nodes on the interface `wg0`, and nothing of it on the public interface: VXLAN neither encrypts nor checks the sender. Public: 22 TCP (SSH), 80 and 443 TCP, 51820 UDP (WireGuard of the nodes), 3478 UDP (NetBird), 51821 UDP (NetBird client), 2456-2457 UDP (Valheim)
+- UFW allows everything between the nodes on the interface `wg0`, and nothing of it on the public interface: VXLAN neither encrypts nor checks the sender. Public: 22 TCP (SSH), 80 and 443 TCP, 51820 UDP (WireGuard of the nodes), 3478 UDP (NetBird), 51821 UDP (NetBird client)
 - The API server also needs both k3s ranges (10.42.0.0/16, 10.43.0.0/16) in UFW, as today
 - **Emergency access without NetBird:** SSH with key only on the public IP, plus the ZAP console. Without it an outage of the cluster locks the operator out
 
@@ -99,7 +99,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | NetBird server | one replica, SQLite on the local disk | direct connections stay up, no new ones until the node is back or the backup is restored on another node |
 | Prometheus, Alertmanager | two instances each | alerts keep working, one Prometheus has a gap |
 | Forgejo | one replica, local disk | no Git, CI or deployments until the node is back |
-| Loki, Tempo, Valheim | one replica, local disk | down until the node is back |
+| Loki, Tempo | one replica, local disk | down until the node is back |
 
 - While Forgejo is down, a pod only starts on a node that already has its image
 - All apps must fit on two nodes. Many requests are set to 0 today, so this is checked against measured usage, not requests
@@ -182,14 +182,9 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 ### Backups
 
 - RustFS is the first target, pCloud is the only copy outside the cluster
-- `restic-backup` and `offsite-sync` become CronJobs, `gameserver-backup` too
+- `restic-backup` and `offsite-sync` become CronJobs
 - The offsite sync runs more than once a day. etcd snapshots go to the S3 as well, but not to pCloud: they contain every Kubernetes Secret in plain text, and after a total loss the cluster is rebuilt from Git and Vault
 - The restore must work with **only** pCloud and the password manager. The rebuild itself is the first full test, repeated every quarter
-
-### Valheim
-
-- One pod with `hostPort` 2456-2457 UDP, pinned to one node so that the address stays the same
-- A small SFTP container in the same pod gives access to the files with SSH keys, reachable only through NetBird. It replaces the host users on `docker01`
 
 ### Repository
 
@@ -236,7 +231,7 @@ Until the move the new cluster only works on copies:
 
 1. **Prepare:** full backup of both servers with a frozen copy in pCloud, order the third Colossus, measure its disk, test the restore of every repository from pCloud, make the inventory
 2. **`nodecw01`:** new cluster with one node, follows the branch `project/nodecw`
-3. **Build** the platform there: Vault, PostgreSQL with the database Job, RustFS, backup CronJobs, the new NetBird server, Keycloak, Forgejo, monitoring, Valheim. One device of the operator joins the new NetBird, the others follow until step 5
+3. **Build** the platform there: Vault, PostgreSQL with the database Job, RustFS, backup CronJobs, the new NetBird server, Keycloak, Forgejo, monitoring. One device of the operator joins the new NetBird, the others follow until step 5
 4. **Rehearse** the whole move with real backups, at least twice, until it runs from the written steps without improvising. The second run is timed
 5. **Move** in one window: stop the apps on the old servers, last backup, restore, public DNS records, start the Spring apps, switch on the CronJobs. The old servers are stopped, not deleted. Observe for a few days
 6. **Three members:** last restore test from pCloud, then reinstall `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`, directly one after the other, because with two members etcd needs both. Observe etcd for two weeks. If it stays unstable: Plan B

@@ -17,7 +17,7 @@
 - SSH with key only is open on the public IP (emergency access without NetBird)
 - etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 60/45/5 s as on `k8sdev01`
 - `flannel-backend: vxlan` with `flannel-iface: wg0`, `disable: [traefik, servicelb]`
-- Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4. Task 0 only reads, starts the backup jobs and stops Forgejo and Valheim for a short time
+- Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4. Task 0 only reads, starts the backup jobs and stops Forgejo for a short time
 - No secret in Git, in logs or in the chat. Tokens are placed by hand
 - **[operator]** marks steps that touch a host, a cluster, ZAP or a merge: they need the operator's approval or hand
 - Files in English, Conventional Commits, one pull request per task that changes files, nothing is pushed or merged without a request
@@ -34,7 +34,7 @@
 
 ### Task 0: Full backup of both servers
 
-Comes before everything else. It changes no configuration, but Forgejo (1 to 2 minutes) and Valheim stop for a short time.
+Comes before everything else. It changes no configuration, but Forgejo stops for 1 to 2 minutes.
 
 **Interfaces:**
 - Produces: fresh snapshots of all five repositories in pCloud, a frozen copy that no sync overwrites, one encrypted archive per host with what no nightly backup holds
@@ -177,7 +177,6 @@ Expected: five restores without an error, each snapshot from the day of Task 0
 | Vault | local `vault server` with an empty Raft store, `vault operator raft snapshot restore -force`, unseal with the keys from the password manager | `vault kv list argocd` shows the known names |
 | Forgejo | bare repositories in the snapshot | `git fsck` of one repository is clean |
 | NetBird | `sqlite3 store.db 'PRAGMA integrity_check'` | `ok` |
-| Valheim | `find` from `docs/backups.md`, section "Game servers" | newest world files are not empty |
 | Files of `er-launcher` | `rclone size pCloud:/Backups/before-move/er-launcher` | same number of objects as the bucket in RustFS on the day of Task 0 |
 
 No-go: a failed line is fixed and repeated before Task 5.
