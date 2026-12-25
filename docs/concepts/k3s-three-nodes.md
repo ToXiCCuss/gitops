@@ -30,7 +30,7 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 | Node network | own WireGuard tunnel (`wg0`) with fixed addresses, set up by Ansible. etcd, the k3s API and the pod network (flannel VXLAN) run inside it | a changed public IP does not touch the cluster, and the cluster does not depend on NetBird, which runs inside it |
 | Public access | three A records per host plus the DNS failover of `gitops-prod` (finished with tests, taken over) | ZAP has no floating IP and no load balancer |
 | Storage | `local-path` only | Forgejo does not need HA, and Longhorn would add write load to slow disks |
-| PostgreSQL | CloudNativePG, three instances | failover included, `pg_partman` as an official image, CNCF incubating project |
+| PostgreSQL | CloudNativePG, three instances | failover included, CNCF incubating project |
 | Databases and logins | own Job with `databases/postgresql.yaml` | keeps the role model, `removed:` and the passwords in Vault |
 | Prometheus | two instances on different nodes | alerts still work when one node is lost |
 | NetBird server | set up from scratch as `vpn.rjst.de`, SQLite, one replica on a fixed node | runs next to the old one (`proxy.rjst.de`), so the devices move one by one before the window; NetBird does not depend on PostgreSQL |
@@ -93,7 +93,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | Public gateway | one per node (`hostPort` 80/443) | DNS failover removes the address |
 | Internal gateway, `istiod`, CoreDNS, Vault injector, NetBird router | two replicas, spread | keep working |
 | Vault | three Raft members, unsealed by `vault-unsealer` | keeps working |
-| PostgreSQL | three instances | short interruption during the failover |
+| PostgreSQL | three instances | no writes for about 80 s (measured 2026-12-25 in a local cluster), then the failover is done |
 | RustFS | one replica, local disk | no backups, and `er-launcher` has no file storage until the node is back |
 | Keycloak, Grafana | one replica, state in PostgreSQL or Git | restart on another node after a few minutes |
 | NetBird server | one replica, SQLite on the local disk | direct connections stay up, no new ones until the node is back or the backup is restored on another node |
@@ -108,8 +108,8 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 ### PostgreSQL and the database Job
 
 - CloudNativePG cluster with PostgreSQL 18, anti-affinity over the nodes, metrics from its built-in exporter
-- `pg_partman` as an extension image. There is no official image for `pg_cron`: `pg_partman_bgw` takes over the partition maintenance, so `audit_setup.sh` changes
-- A Job runs `apply_declared.sh` after every change of `databases/postgresql.yaml` that reaches `master` (Argo CD hook). It replaces the timer `postgresql-apply`
+- The official image of CloudNativePG, no extensions. Only the audit log would need `pg_partman` and `pg_cron`, for neither is there an official image, and no database uses it today (operator, 2026-12-25). Its monthly partitions are maintained by a small function of our own that the CronJob calls
+- A CronJob runs `apply_declared.sh` every 30 minutes during the day and replaces the timer `postgresql-apply`. An Argo CD hook would not start: `databases/postgresql.yaml` is outside the path of the Application, so a change of it starts no sync
 - The scripts connect over the network instead of the local socket and log in to Vault with a Kubernetes service account instead of the AppRole `dbadmin`. The Job needs a PostgreSQL superuser
 - As today, only `removed:` deletes, never `--prune`
 
