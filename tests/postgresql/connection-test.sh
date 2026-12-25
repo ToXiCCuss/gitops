@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# The database scripts reach PostgreSQL over the local socket (docker01) and over the network (the CronJob in the
+# cluster), with the same result. Needs Docker. Usage: connection-test.sh
+set -euo pipefail
+
+# shellcheck source=lib/containers.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/containers.sh"
+
+readonly HOST="gitops-test-connection-host"
+readonly SERVER="gitops-test-connection-server"
+readonly CLIENT="gitops-test-connection-client"
+readonly SERVER_PASSWORD="only-for-this-test"
+readonly CLOSED_PORT=5999
+
+readonly NETWORK_ENVIRONMENT=(-e PGHOST="$SERVER" -e PGUSER=postgres -e PGDATABASE=postgres -e PGPASSWORD="$SERVER_PASSWORD")
+
+# run_script <container> <script> [docker exec option]...: prints the output of both streams, returns the exit status
+run_script() {
+  local container=$1 script=$2
+  shift 2
+  docker exec "$@" "$container" "$WORK_DIR/scripts/postgresql/$script" 2>&1
+}
+
+# check_apply <case> <container> [docker exec option]...
+check_apply() {
+  local case_name=$1 container=$2 output status=0
+  shift 2
+  output=$(run_script "$container" apply_declared.sh "$@") || status=$?
+  assert_equals "$case_name: the first run succeeds" 0 "$status"
+  assert_contains "$case_name: the first run creates the databases" "created: database keycloak" "$output"
+  status=0
+  output=$(run_script "$container" apply_declared.sh "$@") || status=$?
+  assert_equals "$case_name: the second run succeeds" 0 "$status"
+  assert_equals "$case_name: the second run changes nothing" "" "$(grep -E '^(created|updated)' <<<"$output" || true)"
+}
+
+check_same_result() {
+  local local_state network_state
+  local_state=$(docker exec "$HOST" "$WORK_DIR/scripts/postgresql/export_declared.sh" 2>/dev/null) || true
+  network_state=$(docker exec "${NETWORK_ENVIRONMENT[@]}" "$CLIENT" "$WORK_DIR/scripts/postgresql/export_declared.sh" 2>/dev/null) || true
+  assert_contains "same result: the export lists the databases" "developer_portal" "$local_state"
+  assert_equals "same result: both ways lead to the same state" "$local_state" "$network_state"
+}
+
+check_unreachable_server() {
+  local status=0
+  docker exec "$CLIENT" bash -c ': >/tmp/vault-calls'
+  run_script "$CLIENT" apply_declared.sh "${NETWORK_ENVIRONMENT[@]}" -e PGPORT="$CLOSED_PORT" >/dev/null || status=$?
+  assert_equals "unreachable: the run fails" 1 "$((status != 0))"
+  assert_equals "unreachable: no password reaches Vault" "" "$(docker exec "$CLIENT" cat /tmp/vault-calls)"
+}
+
+main() {
+  local container
+  build_test_images
+  start_network gitops-test-connection
+  start_container "$HOST" "$HOST_IMAGE" -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 -e POSTGRES_PASSWORD="$SERVER_PASSWORD"
+  start_container "$SERVER" "$HOST_IMAGE" -e POSTGRES_PASSWORD="$SERVER_PASSWORD"
+  start_container "$CLIENT" "$CLIENT_IMAGE"
+  for container in "$HOST" "$CLIENT"; do stub_vault "$container"; done
+  wait_for_postgres "$HOST"
+  wait_for_postgres "$SERVER"
+
+  check_apply local "$HOST"
+  check_apply network "$CLIENT" "${NETWORK_ENVIRONMENT[@]}"
+  check_same_result
+  check_unreachable_server
+  finish_tests
+}
+
+main "$@"

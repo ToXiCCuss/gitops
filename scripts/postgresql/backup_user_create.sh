@@ -23,6 +23,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-connection.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-connection.sh"
 
 readonly USER_NAME="backup"
 
@@ -44,7 +46,7 @@ parse_arguments() {
 
 # The name reaches the SQL as a psql variable (:"x" is an identifier, :'x' a literal), never by string concatenation
 psql_admin() {
-  sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v user_name="$USER_NAME" "$@"
+  postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v user_name="$USER_NAME" "$@"
 }
 
 role_exists() {
@@ -98,7 +100,8 @@ SQL
 main() {
   handle_help_request "$@"
   parse_arguments "$@"
-  require_commands sudo psql openssl
+  require_commands openssl
+  require_postgres_client
   require_vault_access
 
   ensure_login_role

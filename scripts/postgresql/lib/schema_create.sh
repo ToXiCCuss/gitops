@@ -38,7 +38,7 @@ schema_create() (
 
   # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
   psql_admin() {
-    sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
+    postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
       -v db_name="$DB_NAME" -v schema_name="$SCHEMA_NAME" \
       -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" "$@"
   }
@@ -108,7 +108,7 @@ SQL
 
   main() {
     parse_arguments "$@"
-    require_commands sudo psql
+    require_postgres_client
     require_database_and_owner_role
 
     ensure_schema

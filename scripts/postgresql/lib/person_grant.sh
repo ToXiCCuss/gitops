@@ -50,7 +50,7 @@ person_grant() (
 
   # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
   psql_admin() {
-    sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
+    postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
       -v db_name="$DB_NAME" -v login="$LOGIN" -v target_role="$TARGET_ROLE" \
       -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" \
       -v person_marker="$PERSON_MARKER" "$@"
@@ -141,7 +141,8 @@ SQL
 
   main() {
     parse_arguments "$@"
-    require_commands sudo psql openssl
+    require_commands openssl
+    require_postgres_client
     require_vault_access
     if [[ -n $DB_NAME ]]; then
       require_database_and_role

@@ -7,6 +7,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-connection.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-connection.sh"
 
 readonly SEPARATOR="----------------------------------------------------------------------"
 
@@ -16,7 +18,7 @@ usage() {
 }
 
 psql_admin() {
-  sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 "$@"
+  postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 "$@"
 }
 
 print_logins() {
@@ -81,7 +83,7 @@ SQL
 main() {
   handle_help_request "$@"
   (($# == 0)) || usage
-  require_commands sudo psql
+  require_postgres_client
 
   print_logins
   print_database_access

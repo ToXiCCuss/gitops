@@ -41,6 +41,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-connection.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-connection.sh"
 # shellcheck source=../lib/declared-apply.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/declared-apply.sh"
 # shellcheck source=../lib/postgresql-owner-role.sh
@@ -113,7 +115,7 @@ usage() {
 
 # The values reach the SQL as psql variables (:'x' is a literal), never by string concatenation
 psql_admin() {
-  sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v person_marker="$PERSON_MARKER" "$@"
+  postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v person_marker="$PERSON_MARKER" "$@"
 }
 
 # query_lines <sql>: one line per row, the columns separated by a tab
@@ -488,7 +490,8 @@ report_undeclared_databases() {
 
 main() {
   start_apply "$@"
-  require_commands sudo psql yq jq
+  require_commands yq jq
+  require_postgres_client
   if [[ $PULL == true ]]; then
     pull_and_start_again
   fi

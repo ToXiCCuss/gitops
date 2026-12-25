@@ -15,6 +15,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-connection.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-connection.sh"
 
 # The role comment that marks personal logins, person_grant.sh and person_revoke.sh use the same text
 readonly PERSON_MARKER="gitops: person login"
@@ -34,7 +36,7 @@ usage() {
 }
 
 psql_admin() {
-  sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v person_marker="$PERSON_MARKER" "$@"
+  postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v person_marker="$PERSON_MARKER" "$@"
 }
 
 # query_lines <sql>: one line per row, the columns separated by a tab
@@ -201,7 +203,7 @@ print_state() {
 main() {
   handle_help_request "$@"
   (($# == 0)) || usage
-  require_commands sudo psql
+  require_postgres_client
 
   collect_state
   print_state

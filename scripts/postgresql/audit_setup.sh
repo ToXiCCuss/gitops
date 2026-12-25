@@ -30,6 +30,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-connection.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-connection.sh"
 
 readonly IDENTIFIER_PATTERN='^[A-Za-z0-9_]+$'
 readonly MAX_IDENTIFIER_LENGTH=63
@@ -66,7 +68,7 @@ parse_arguments() {
 
 # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
 psql_admin() {
-  sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v db_name="$DB_NAME" "$@"
+  postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -v db_name="$DB_NAME" "$@"
 }
 
 # query_value <sql> [psql arguments]: the result of the query, empty if there is no row
@@ -273,7 +275,7 @@ SQL
 main() {
   handle_help_request "$@"
   parse_arguments "$@"
-  require_commands sudo psql
+  require_postgres_client
   require_database
 
   resolve_retention

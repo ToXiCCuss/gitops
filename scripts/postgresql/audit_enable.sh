@@ -15,6 +15,8 @@ set -euo pipefail
 
 # shellcheck source=../lib/database-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
+# shellcheck source=../lib/postgresql-connection.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-connection.sh"
 
 readonly IDENTIFIER_PATTERN='^[A-Za-z0-9_]+$'
 readonly TABLE_PATTERN='^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?$'
@@ -40,7 +42,7 @@ parse_arguments() {
 
 # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
 psql_admin() {
-  sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -d "$DB_NAME" "$@"
+  postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 -d "$DB_NAME" "$@"
 }
 
 require_audit_log() {
@@ -89,7 +91,7 @@ main() {
   handle_help_request "$@"
   local table failed_tables=()
   parse_arguments "$@"
-  require_commands sudo psql
+  require_postgres_client
   require_audit_log
 
   for table in "${TABLES[@]}"; do

@@ -44,7 +44,7 @@ person_revoke() (
 
   # The names reach the SQL as psql variables (:"x" is an identifier, :'x' a literal), never by string concatenation
   psql_admin() {
-    sudo -u postgres psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
+    postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
       -v login="$LOGIN" -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" \
       -v person_marker="$PERSON_MARKER" "$@"
   }
@@ -122,7 +122,7 @@ SQL
 
   main() {
     parse_arguments "$@"
-    require_commands sudo psql
+    require_postgres_client
     require_person_login_or_absent
 
     if [[ -n $DB_NAME ]]; then
