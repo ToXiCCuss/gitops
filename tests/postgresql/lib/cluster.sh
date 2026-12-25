@@ -112,6 +112,14 @@ YAML
 # cluster_sql <database> <statement>
 cluster_sql() { kube exec "$CLIENT_POD" -- psql -qAt -v ON_ERROR_STOP=1 -d "$1" -c "$2" 2>&1; }
 
+# A kept cluster still has the databases of the test before
+delete_databases_of_earlier_test() {
+  if kube get cluster postgresql >/dev/null 2>&1; then
+    kube delete cluster postgresql --wait >/dev/null
+    kube wait pod --selector cnpg.io/cluster=postgresql --for=delete --timeout=60s >/dev/null 2>&1 || true
+  fi
+}
+
 # Everything of kubernetes/parked/databases that runs PostgreSQL, and a client. After create_test_cluster
 deploy_postgresql() {
   install_operator

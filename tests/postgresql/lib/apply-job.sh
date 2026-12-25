@@ -4,14 +4,6 @@
 readonly APPLY_MANIFEST="$MANIFESTS/kubectl/kube-postgresql-apply.yaml"
 readonly JOB_TIMEOUT_SECONDS=120
 
-# A kept cluster still has the databases of the test before
-delete_databases_of_earlier_test() {
-  if kube get cluster postgresql >/dev/null 2>&1; then
-    kube delete cluster postgresql --wait >/dev/null
-    kube wait pod --selector cnpg.io/cluster=postgresql --for=delete --timeout=60s >/dev/null 2>&1 || true
-  fi
-}
-
 # The manifest as it is, without the object of the Vault operator (start_vault reads it) and with the local Git server
 deploy_apply_job() {
   local branch
