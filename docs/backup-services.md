@@ -43,7 +43,7 @@ One container with one shell script (`docker/restic-backup/backup.sh`, no UI). O
 
 ### Setup
 
-1. Create the backup logins once (`scripts/postgresql/backup_user_create.sh`, `scripts/mariadb/backup_user_create.sh`). PostgreSQL: `pg_read_all_data` + `CONNECT` on every database (the `ro` role of `user_create.sh` only sees `public` of one database and would miss e.g. schema `partman`). MariaDB: `SELECT`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `LOCK TABLES` on every database except the system databases (`db_create.sh` adds new ones) and `SELECT` on `mysql.proc`; the database `mysql` with the password hashes stays closed. Passwords go to Vault (`databases/postgresql/backup`, `databases/mariadb/backup`); existing login keeps its password, `reset` sets a new one
+1. Create the backup logins once (`scripts/postgresql/backup_user_create.sh`, `scripts/mariadb/backup_user_create.sh`). PostgreSQL: `pg_read_all_data` + `CONNECT` on every database (the `ro` role of `user_create.sh` only sees `public` of one database and would miss e.g. schema `audit`). MariaDB: `SELECT`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `LOCK TABLES` on every database except the system databases (`db_create.sh` adds new ones) and `SELECT` on `mysql.proc`; the database `mysql` with the password hashes stays closed. Passwords go to Vault (`databases/postgresql/backup`, `databases/mariadb/backup`); existing login keeps its password, `reset` sets a new one
 2. `CONNECT` is needed because `db_create.sh` revokes it from `PUBLIC`. `db_create.sh` grants it on new databases (databases and logins are only created through GitOps, never by hand)
 3. Containers of the Docker network must reach PostgreSQL 5432, MariaDB 3306 and S3 9000 of the host. The Ansible `firewall` role allows `172.16.0.0/12`. Test from a container (`open` is right; timeout = blocked):
 
@@ -65,7 +65,7 @@ vault kv patch docker/restic-backup \
 5. Identity `restic-backup` must write bucket `databases`: `sudo scripts/docker/setup-rustfs.sh`, then `sudo scripts/docker/setup-backup-host.sh` (folder `dump`) and `sudo scripts/docker/deploy.sh restic-backup` (recreated for the new mount)
 6. Run once (`docker exec restic-backup sh /backup.sh now`), then restore a dump into a scratch database ([backups.md](backups.md#postgresql-and-mariadb))
 
-Status: PostgreSQL tested (complete run + restore of `fw_chaos` into a scratch database). **Not yet verified:** the MariaDB dump (incl. client TLS `--skip-ssl` over the Docker bridge) and restoring a database that uses `pg_cron`/`pg_partman` (extensions needed on the target).
+Status: PostgreSQL tested (complete run + restore of `fw_chaos` into a scratch database). **Not yet verified:** the MariaDB dump (incl. client TLS `--skip-ssl` over the Docker bridge).
 
 ## Offsite sync
 

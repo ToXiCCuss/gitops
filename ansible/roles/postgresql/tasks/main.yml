@@ -22,8 +22,8 @@
     state: present
     update_cache: yes
 
-# pg_cron only works when it is preloaded (restart needed). scripts/postgresql/audit_setup.sh
-# schedules the partition maintenance of the audit log with it.
+# pg_cron only works when it is preloaded (restart needed). Nothing uses it or pg_partman since 2026-12-25,
+# both go with the server.
 - name: Configure shared_preload_libraries
   lineinfile:
     path: "{{ postgresql_conf }}"

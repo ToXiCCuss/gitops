@@ -96,6 +96,29 @@ check_maintenance() {
   assert_contains "second run: unchanged" "unchanged: audit partitions of $DATABASE" "$output"
 }
 
+# An open transaction of an application holds the audit log. The maintenance gives up instead of stopping every write
+check_open_transaction() {
+  local start holder output status=0 deadline=$((SECONDS + 25))
+  create_partition -7
+  sql "$DATABASE" "BEGIN; INSERT INTO thing VALUES (10, 'open'); SELECT pg_sleep(40); COMMIT" >/dev/null &
+  holder=$!
+  sleep 1
+  audit apply_declared.sh >/dev/null &
+  local run=$!
+  until [[ $(sql postgres "SELECT count(*) FROM pg_locks WHERE NOT granted") != 0 ]]; do
+    ((SECONDS < deadline)) || { log "the maintenance never waited for a lock"; break; }
+    sleep 0.3
+  done
+  start=$SECONDS
+  sql "$DATABASE" "INSERT INTO thing VALUES (11, 'other')" >/dev/null
+  assert_equals "open transaction: another write waits 10 s at most" 1 "$((SECONDS - start <= 10))"
+  wait "$run" || status=$?
+  assert_equals "open transaction: the run fails" 1 "$((status != 0))"
+  wait "$holder"
+  output=$(audit apply_declared.sh) || true
+  assert_contains "open transaction: the next run drops the partition" "dropped: partition $(month_name -7)" "$output"
+}
+
 # The owner login of this database may create schemas. A function of it must never run as the superuser
 check_foreign_function() {
   local output
@@ -124,6 +147,7 @@ main() {
   check_logging
   check_second_setup
   check_maintenance
+  check_open_transaction
   check_foreign_function
   finish_tests
 }

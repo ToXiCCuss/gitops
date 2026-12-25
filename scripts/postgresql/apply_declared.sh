@@ -50,6 +50,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/declared-apply.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-owner-role.sh"
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/apply_lock.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/apply_lock.sh"
 # shellcheck source=lib/db_create.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/db_create.sh"
 # shellcheck source=lib/db_delete.sh
@@ -507,6 +509,7 @@ main() {
   if [[ $PULL == true ]]; then
     pull_and_start_again
   fi
+  hold_apply_lock
   load_declared_state
 
   ensure_databases

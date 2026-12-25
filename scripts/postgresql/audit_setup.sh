@@ -242,11 +242,13 @@ $$;
 
 -- Returns one line per change, no row if nothing had to be done. A new partition is filled from the default partition
 -- before it is attached: PostgreSQL refuses a partition whose rows are still in the default one.
+-- While it waits for a lock, every write to an audited table waits behind it. So it gives up soon, the next run tries again.
 CREATE OR REPLACE FUNCTION audit.maintain_partitions() RETURNS SETOF text
 LANGUAGE plpgsql
 SET search_path = pg_catalog, audit
 SET timezone = 'UTC'
 SET client_min_messages = warning
+SET lock_timeout = '5s'
 AS $$
 DECLARE
     v_this_month   timestamptz := date_trunc('month', now());
