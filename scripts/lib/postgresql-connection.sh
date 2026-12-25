@@ -6,14 +6,17 @@
 #   PGHOST set      the CronJob in the cluster: over the network, with the variables of libpq (PGUSER, PGPASSWORD,
 #                   PGDATABASE, PGSSLMODE, PGSSLROOTCERT)
 
-# postgres_psql <psql argument>...
-postgres_psql() {
+# postgres_command <client program> <argument>...: for example pg_dumpall
+postgres_command() {
   if [[ -n ${PGHOST:-} ]]; then
-    psql "$@"
+    "$@"
   else
-    sudo -u postgres psql "$@"
+    sudo -u postgres "$@"
   fi
 }
+
+# postgres_psql <psql argument>...
+postgres_psql() { postgres_command psql "$@"; }
 
 # Checked before the first change: a server that cannot be reached must not look like one without databases
 require_postgres_client() {

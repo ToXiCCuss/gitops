@@ -128,6 +128,65 @@ sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root
 | Manual run | still allowed (`apply_declared.sh --dry-run`, then without); without `--metrics-file` it does not touch the metrics |
 | Not covered | audit setup, the `backup` login (`backup_user_create.sh`) |
 
+## PostgreSQL in the cluster
+
+**Not deployed yet.** The manifests are in `kubernetes/parked/databases/`, which no Application reads, and belong to the new cluster ([concept](concepts/k3s-three-nodes.md)). Until the move PostgreSQL runs on `docker01`, and everything above applies there.
+
+| Topic | Detail |
+|---|---|
+| Operator | CloudNativePG, `helm/cloudnative-pg.yaml` |
+| Server | Cluster `postgresql` in the namespace `postgresql`, `kubectl/kube-postgresql.yaml`. PostgreSQL 18, official image, no extra extensions |
+| Address | `postgresql-rw.postgresql.svc.cluster.local:5432`, always the primary |
+| Superuser | `postgres`, password in the Secret `postgresql-superuser`. The operator creates it |
+| Database `unused` | the operator insists on a first database. `apply_declared.sh` reports it as undeclared, that is fine |
+| Databases and logins | CronJob `postgresql-apply`, every 30 minutes from 08:00 to 20:30, instead of the timer. Same file, same scripts, same rules: `removed:` deletes, never `--prune` |
+| Passwords | Vault as before, the CronJob logs in with its ServiceAccount (Vault role `database_apply`, policy `databases-write`) |
+
+```bash
+kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-apply-now   # apply now
+kubectl -n postgresql logs -f job/postgresql-apply-now
+kubectl -n postgresql exec -it postgresql-1 -c postgres -- psql                         # superuser, on the primary
+```
+
+### Loss of a node
+
+With three instances, measured on 2026-12-25 in a local cluster (`tests/postgresql/failover-test.sh`):
+
+| Case | What happens | What to do |
+|---|---|---|
+| Server is off | no writes for about 80 s, 50 s of it until Kubernetes notices. No confirmed row is lost. The old instance joins again when the server is back | nothing |
+| Server is frozen: its processes stand still, its network still answers | a new primary is chosen as above, but the replica that is left keeps its connection to the frozen server. The new primary waits for a confirmation, so **writes hang** | delete the pod of that replica, writes work again after a few seconds. Then switch the frozen server off in the ZAP console |
+
+```bash
+kubectl -n postgresql get cluster postgresql                         # PRIMARY is the new one
+kubectl -n postgresql get pods -o wide                               # the replica that is not on the frozen node
+kubectl -n postgresql delete pod <replica>
+```
+
+A new instance copies the data only after the next checkpoint, that can take five minutes. `CHECKPOINT;` as the superuser starts it at once.
+
+### Move to the cluster
+
+Tested by `tests/postgresql/move-test.sh`. The roles come over with the hashes of their passwords, so no app needs a new one. The nightly dumps do not have them.
+
+Before: the apps are stopped, Vault is restored, the CronJob `postgresql-apply` is suspended and never ran (it would create the logins with new passwords), and the operator has started PostgreSQL. On the PC, with the context of the new cluster (check it first):
+
+```bash
+target() { kubectl -n postgresql exec -i postgresql-1 -c postgres -- psql --no-psqlrc -q -v ON_ERROR_STOP=1 "$@"; }
+set -o pipefail
+
+ssh root@docker01 /root/gitops/scripts/postgresql/export_roles.sh | target
+for database in er_launcher er_launcher_dev developer_portal forgejo keycloak edgerunner edgerunner_dev; do
+  target -c "CREATE DATABASE \"$database\"" </dev/null || break
+  ssh -n root@docker01 "sudo -u postgres pg_dump $database" | target --single-transaction -d "$database" || break
+done
+```
+
+- Then run the CronJob once: it must succeed and report nothing as `created` or `stored`. Only then switch it on
+- The hashes are secrets: they go through the pipe only, never into a file. `export_roles.sh` refuses a terminal
+- No `pg_dump --create`: the locale of `docker01` may be missing in the image. Texts are sorted by the default of the new server afterwards
+- A step failed: delete the database (`DROP DATABASE`) and repeat it from there. The roles stay
+
 ## MariaDB
 
 Role sets `bind-address` and `event_scheduler = ON` (`/etc/mysql/mariadb.conf.d/60-gitops.cnf`). Port 3306 open for `172.16.0.0/12` only.
@@ -161,6 +220,7 @@ Audit log as for MariaDB, without extensions (since 2026-12-25). The role `postg
 | `audit_enable.sh [--dry-run] <db> <table> ...` | triggers write old/new row as JSON. Tables: `name` (schema `public`) or `schema.name`. Re-run after a primary key change |
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers |
 | `audit_list.sh <db>` | audited tables, retention, partitions with size and rows |
+| `export_roles.sh` | roles with their password hashes for [the move](#move-to-the-cluster), read only |
 | `backup_user_create.sh [reset]` | login `backup` (fixed name, `db_create.sh` grants it `CONNECT` on new databases) with `pg_read_all_data` + `CONNECT` on all databases; password to Vault `databases/postgresql/backup` |
 
 - Application roles of `db_create.sh` cannot read or change `audit.audit_log`; the trigger function runs as its owner. `postgres` and the backup role can read it
