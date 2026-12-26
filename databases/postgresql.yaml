@@ -30,4 +30,5 @@ databases:
   edgerunner: {}
   edgerunner_dev: {}
   rt_games_launcher: {}
+  rt_games_launcher_dev: {}
 people: {}
