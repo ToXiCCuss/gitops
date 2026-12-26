@@ -53,6 +53,8 @@ spec:
               - "edgerunner-service-prod.cloud.rjst.de:*"
               - "er-launcher-service-prod.cloud.rjst.de"
               - "er-launcher-service-prod.cloud.rjst.de:*"
+              - "rt-games-launcher-service-prod.cloud.rjst.de"
+              - "rt-games-launcher-service-prod.cloud.rjst.de:*"
             paths:
               - "/internal"
               - "/internal/*"

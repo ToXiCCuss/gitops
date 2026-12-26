@@ -135,6 +135,12 @@ spec:
     path "prod/data/er-launcher-service" {
       capabilities = ["create", "patch"]
     }
+    path "dev/data/rt-games-launcher-service" {
+      capabilities = ["create", "patch"]
+    }
+    path "prod/data/rt-games-launcher-service" {
+      capabilities = ["create", "patch"]
+    }
 
 ---
 

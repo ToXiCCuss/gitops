@@ -1,5 +1,5 @@
 {
-  "buckets": ["databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher"],
+  "buckets": ["databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher", "rt-games-launcher-dev", "rt-games-launcher"],
   "repositories": ["databases/restic", "vault/raft", "forgejo/restic", "netbird/restic"],
   "identities": [
     { "name": "restic-backup", "access": "readwrite", "buckets": ["databases", "vault", "netbird", "forgejo"] },
@@ -10,6 +10,10 @@
       "vaultCopy": { "path": "dev/er-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
     { "name": "er-launcher", "access": "readwrite", "buckets": ["er-launcher"],
       "vaultCopy": { "path": "prod/er-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
-    { "name": "offsite-sync", "access": "read", "buckets": ["databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher"] }
+    { "name": "rt-games-launcher-dev", "access": "readwrite", "buckets": ["rt-games-launcher-dev"],
+      "vaultCopy": { "path": "dev/rt-games-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
+    { "name": "rt-games-launcher", "access": "readwrite", "buckets": ["rt-games-launcher"],
+      "vaultCopy": { "path": "prod/rt-games-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
+    { "name": "offsite-sync", "access": "read", "buckets": ["databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher", "rt-games-launcher-dev", "rt-games-launcher"] }
   ]
 }

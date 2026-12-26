@@ -45,7 +45,7 @@ check_interrupted_run() {
 
 check_logins() {
   local database
-  for database in er_launcher er_launcher_dev developer_portal forgejo keycloak edgerunner edgerunner_dev; do
+  for database in er_launcher er_launcher_dev developer_portal forgejo keycloak edgerunner edgerunner_dev rt_games_launcher rt_games_launcher_dev; do
     assert_equals "login ${database}_owner with the password in Vault" "${database}_owner" "$(can_log_in "${database}_owner" "$database")"
   done
 }

@@ -13,7 +13,7 @@ data:
     module.exports = {
       platform: 'forgejo',
       endpoint: 'https://forgejo.pcloud.rjst.de/',
-      repositories: ['RJST/er-launcher-service'],
+      repositories: ['RJST/er-launcher-service', 'RJST/rt-games-launcher-service'],
       onboarding: false,
       requireConfig: 'optional',
       globalExtends: ['config:recommended', 'customManagers:mavenPropertyVersions'],
