@@ -49,6 +49,23 @@ operator_node() {
   kubectl -n cnpg-system get pod "${holder%_*}" -o jsonpath='{.spec.nodeName}' 2>/dev/null
 }
 
+dns_nodes() { kubectl -n kube-system get pod -l k8s-app=kube-dns --field-selector=status.phase=Running -o jsonpath='{.items[*].spec.nodeName}'; }
+
+# put_dns_on <node>: one of the two DNS pods runs there, so the test also loses it
+put_dns_on() {
+  local other pod
+  if [[ " $(dns_nodes) " != *" $1 "* ]]; then
+    for other in "${CLUSTER_NODES[@]}"; do
+      if [[ $other != "$1" ]]; then kubectl cordon "$other" >/dev/null; fi
+    done
+    pod=$(kubectl -n kube-system get pod -l k8s-app=kube-dns -o jsonpath='{.items[0].metadata.name}')
+    kubectl -n kube-system delete pod "$pod" >/dev/null
+    kubectl -n kube-system rollout status deployment coredns --timeout=60s >/dev/null
+    kubectl uncordon "${CLUSTER_NODES[@]}" >/dev/null
+  fi
+  [[ " $(dns_nodes) " == *" $1 "* ]] || { log "no DNS pod on $1"; exit 1; }
+}
+
 # The worst case: the operator works on the node of the primary, so both are lost at once. It must not be the first node,
 # the API server and the client run there. The change of the primary is the one of "kubectl cnpg promote"
 put_primary_and_operator_on_one_node() {
@@ -71,8 +88,9 @@ put_primary_and_operator_on_one_node() {
       sleep 1
     done
   fi
+  put_dns_on "$node"
   wait_until_all_instances 90 || { log "not ready before the test"; exit 1; }
-  log "primary $instance and operator are on $node"
+  log "primary $instance, operator and one of the two DNS pods are on $node"
 }
 
 # Writes numbered rows and notes the confirmed ones, until stop_writer

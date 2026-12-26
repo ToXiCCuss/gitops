@@ -103,6 +103,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | Forgejo | one replica, local disk | no Git, CI or deployments until the node is back |
 | Loki, Tempo | one replica, local disk | down until the node is back |
 
+- **CoreDNS:** k3s starts only one pod. If its node is lost, no app finds a Service by name for about six minutes, seen in the failover test on 2026-12-26. `kubernetes/parked/infra/kubectl/kube-coredns-replicas.yaml` sets two. Restart the Deployment once when three nodes exist, as for `cloudnative-pg`
 - **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. Keycloak, Grafana, Valkey and Argo CD get 60 s for `not-ready` and `unreachable`. Not for pods with a `local-path` volume: they cannot start elsewhere
 - **Spring apps:** `topologySpread` and `podDisruptionBudget` of `spring-boot-chart` are off by default because of the single node. Both are switched on in part 7, otherwise both replicas may be on the same node
 - While Forgejo is down, a pod only starts on a node that already has its image
