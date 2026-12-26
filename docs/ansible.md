@@ -158,7 +158,7 @@ The disk of the vServer stands still for several seconds at times (up to 37 s me
 - The stall itself remains: the API answers slowly or not at all during that time, running pods are not affected
 - Price: after a hard crash of k3s it can take up to 120 s until the old lease expires and new pods are scheduled again
 - With three nodes the price is higher: when the server with the active `kube-controller-manager` is lost, nobody notices it before the lease expires. Measured on 2026-12-26 with three local servers: 173 s until `NotReady` with 120/90/10 s, 119 s with 60/45/5 s, 46 to 48 s when another server is lost. The new nodes therefore get 60/45/5 s for all five leases, above the longest stall of 37 s
-- Alerts to Discord (`kubernetes/monitoring/kubectl/alert-rules.yaml`, group `k3s`): `K3sRestarted` (any start of k3s, also a planned one) and `EtcdDiskStalled` (a write took longer than 8 s; the leader election gives up after 90 s). Grafana dashboard "etcd": panels "Disk stalls" and "k3s uptime". Only the journal shows whether a restart was a crash
+- Alerts to Discord (`kubernetes/monitoring/kubectl/alert-rules.yaml`, group `k3s`): `K3sRestarted` (any start of k3s, also a planned one) and `EtcdDiskStalled` (a write took longer than 8 s; the leader election gives up after 90 s). Grafana dashboard "etcd": panels "Longest write to the WAL" (the spikes), "Disk stalls" (how many, red is the alert) and "k3s uptime". Only the journal shows whether a restart was a crash and the exact duration of a stall
 - Check on `k8sdev01`:
 
 ```bash
