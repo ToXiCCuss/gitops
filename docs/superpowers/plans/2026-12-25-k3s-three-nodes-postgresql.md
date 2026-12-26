@@ -201,8 +201,8 @@ Order of the move: `export_roles.sh` into the new cluster, then `CREATE DATABASE
 
 | Topic | Where |
 |---|---|
-| Nightly dumps as a CronJob with the login `backup` | plan for the backups, part 2 |
-| Scrape job, alerts (failed or missing apply run, replication lag, instance missing) and the dashboard, which reads metrics of `postgres_exporter` today | part 4 |
+| Dumps every 6 hours as a CronJob with the login `backup`, all of the last two days kept (concept, "Backups"), and an alert when the last one is older than 8 hours | plan for the backups, part 2 |
+| Metrics, alerts and dashboard: ready in `kubernetes/parked/monitoring/`, move and clean up as in `docs/databases.md`, "Monitoring in the cluster" | part 4 |
 | New address in Keycloak, Forgejo and the Spring apps | parts 4 and 5 |
 | Three instances and `synchronous`, then restart the Deployment `cloudnative-pg` once so that its two pods are on different nodes | part 7 |
 | Ansible roles `postgresql`, `postgresql_apply`, `postgres_exporter` | removed in part 7 |

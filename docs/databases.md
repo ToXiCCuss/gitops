@@ -178,6 +178,16 @@ The operator does the failover, so it runs with two pods on different nodes. Wit
 
 A new instance copies the data only after the next checkpoint, that can take five minutes. `CHECKPOINT;` as the superuser starts it at once.
 
+### Monitoring in the cluster
+
+The manifests are in `kubernetes/parked/monitoring/kubectl/`. They move to `kubernetes/monitoring/kubectl/` together with the rest of the monitoring (part 4), not earlier: without the CRDs of Prometheus their sync fails.
+
+- **Metrics:** exporter of CloudNativePG in every instance (`PodMonitor` `postgresql`), two queries of our own for locks and `pg_stat_statements` (`kube-postgresql-metrics.yaml`)
+- **Dashboard:** same name and uid as the one for `docker01`, which it replaces. New are the rows "Primary and replicas" and "Jobs". The backup panels show every CronJob in the namespace `postgresql` with `backup` in its name, so the dump has to be named and placed like that
+- **Alerts:** `PostgresNoPrimary`, `PostgresInstanceMissing`, `PostgresInstanceFenced`, `PostgresReplicaNotStreaming`, `PostgresReplicaLagging`, `DatabasesApplyStale`, `DatabasesApplyNeverSucceeded`. Test: `tests/monitoring/postgresql-alerts-test.sh`
+
+At the same time remove what reads `docker01`: `dashboard-postgresql.yaml`, the rules `postgresql` and `databases-apply` in `alert-rules.yaml`, the scrape job `postgres-exporter` in `helm/prometheus.yaml`. In `dashboard-status.yaml` `pg_up` becomes `cnpg_collector_up`.
+
 ### Move to the cluster
 
 Tested by `tests/postgresql/move-test.sh`. The roles come over with the hashes of their passwords, so no app needs a new one. The nightly dumps do not have them.

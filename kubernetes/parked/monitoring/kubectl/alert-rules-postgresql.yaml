@@ -1,0 +1,70 @@
+# PostgreSQL in the cluster (docs/databases.md, "Loss of a node"). Replaces the rules postgresql and databases-apply of
+# alert-rules.yaml, which read the exporter and the timer of docker01.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: postgresql
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  groups:
+    - name: postgresql
+      rules:
+        # A failover takes up to 3 minutes (frozen server), so this is one that did not happen
+        - alert: PostgresNoPrimary
+          expr: absent(cnpg_pg_replication_in_recovery{namespace="postgresql"} == 0)
+          for: 4m
+          labels:
+            severity: critical
+          annotations:
+            summary: "PostgreSQL has no primary, nothing can be written"
+        # Every instance has a volume, also one whose node is lost. So the rule needs no number and fits one and three instances
+        - alert: PostgresInstanceMissing
+          expr: count(kube_persistentvolumeclaim_info{namespace="postgresql"}) - (count(cnpg_collector_up{namespace="postgresql"} == 1) or vector(0)) > 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $value }} instance(s) of PostgreSQL do not run"
+        # The operator fences a replica that can no longer follow the primary. It stays off until somebody builds it again
+        - alert: PostgresInstanceFenced
+          expr: cnpg_collector_fencing_on{namespace="postgresql"} == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.pod }} is fenced and has to be built again (docs/databases.md, Loss of a node)"
+        - alert: PostgresReplicaNotStreaming
+          expr: cnpg_pg_replication_in_recovery{namespace="postgresql"} == 1 and on(pod) cnpg_pg_replication_is_wal_receiver_up{namespace="postgresql"} == 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.pod }} receives no data from the primary"
+        - alert: PostgresReplicaLagging
+          expr: cnpg_pg_replication_lag{namespace="postgresql"} > 60
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} is {{ $value | printf \"%.0f\" }} s behind the primary"
+    # The CronJob runs every 30 minutes from 08:00 to 20:30 local time. The rules only look at 09:00-18:00 UTC and allow
+    # two missed runs. While it is suspended (before the move) they stay quiet.
+    - name: databases-apply
+      rules:
+        # Also covers runs that fail: kubectl -n postgresql logs job/<the last job>
+        - alert: DatabasesApplyStale
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-apply"} > 5400 and on(namespace, cronjob) kube_cronjob_spec_suspend == 0 and on() (hour() >= 9 and hour() < 18)
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "databases/postgresql.yaml was not applied for {{ $value | humanizeDuration }} (CronJob postgresql-apply)"
+        - alert: DatabasesApplyNeverSucceeded
+          expr: (kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-apply"} == 0 unless on(namespace, cronjob) kube_cronjob_status_last_successful_time) and on() (hour() >= 9 and hour() < 18)
+          for: 2h
+          labels:
+            severity: critical
+          annotations:
+            summary: "The CronJob postgresql-apply never had a successful run"

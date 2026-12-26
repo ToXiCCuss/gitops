@@ -1,0 +1,20 @@
+# Metrics of PostgreSQL in the cluster (exporter of CloudNativePG in every instance). It replaces the scrape job
+# postgres-exporter in helm/prometheus.yaml. The label pod names the instance.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: postgresql
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  namespaceSelector:
+    matchNames:
+      - postgresql
+  selector:
+    matchLabels:
+      cnpg.io/cluster: postgresql
+      cnpg.io/podRole: instance
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s

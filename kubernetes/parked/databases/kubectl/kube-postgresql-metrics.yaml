@@ -1,0 +1,37 @@
+# Metrics that the exporter of CloudNativePG does not have by default, for the dashboard PostgreSQL. The Cluster in
+# kube-postgresql.yaml refers to it. The names get the prefix cnpg_, e.g. cnpg_pg_stat_statements_calls.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgresql-metrics
+  namespace: postgresql
+  labels:
+    # The operator reads a changed query without a restart
+    cnpg.io/reload: "true"
+data:
+  queries.yaml: |
+    pg_locks:
+      query: |
+        SELECT coalesce(d.datname, '') AS datname, l.mode, count(*) AS count
+        FROM pg_catalog.pg_locks l LEFT JOIN pg_catalog.pg_database d ON d.oid = l.database
+        GROUP BY 1, 2
+      metrics:
+        - datname: {usage: LABEL, description: Database}
+        - mode: {usage: LABEL, description: Lock mode}
+        - count: {usage: GAUGE, description: Number of locks}
+    # Only the 100 statements with the most time, every statement is a time series of its own
+    pg_stat_statements:
+      query: |
+        SELECT d.datname, r.rolname AS usename, s.queryid::text AS queryid,
+          sum(s.calls) AS calls, sum(s.total_exec_time) / 1000 AS seconds
+        FROM public.pg_stat_statements s
+          JOIN pg_catalog.pg_database d ON d.oid = s.dbid
+          JOIN pg_catalog.pg_roles r ON r.oid = s.userid
+        WHERE s.queryid IS NOT NULL
+        GROUP BY 1, 2, 3 ORDER BY seconds DESC LIMIT 100
+      metrics:
+        - datname: {usage: LABEL, description: Database}
+        - usename: {usage: LABEL, description: Login}
+        - queryid: {usage: LABEL, description: ID of the statement}
+        - calls: {usage: COUNTER, description: Number of executions}
+        - seconds: {usage: COUNTER, description: Total execution time in seconds}
