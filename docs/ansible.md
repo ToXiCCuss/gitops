@@ -105,6 +105,7 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Image pulls | k3s pulls from the registry named in each image reference |
 | Node address | `k8sdev01`: fixed `k3s_node_ip` (`10.254.0.1`) on the dummy interface `dummy0`, created by the unit `k3s-node-address.service` before every start of k3s. It is the `node-ip`, so a new **public** IP does not touch the cluster. The role refuses to change an existing `node-ip` (see [below](#change-the-node-address)) |
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |
+| Kernel for PostgreSQL | only nodes in `k3s_nodes`: `/etc/sysctl.d/70-kubernetes-postgresql.conf` (`k3s_database_sysctls`) and THP `madvise`, see [Database tuning](#database-tuning). Alone with `--tags k3s_database_tuning` |
 | Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots`, **not backed up** |
 | Leader election | `k3s_leader_election`: 120 s lease, 90 s renew deadline, 10 s retry for `kube-scheduler`, `kube-controller-manager`, the cloud controller manager (flags, default 15/10/2) and the k3s controllers `k3s` and `k3s-etcd` (`/etc/default/k3s`, default 45/30/2), see [below](#k3s-restarts-by-itself) |
 | UFW | `k8sdev01` allows pod CIDR `10.42.0.0/16` and service CIDR `10.43.0.0/16`; rest closed |
@@ -247,6 +248,8 @@ Included at the end of `postgresql` and `mariadb`, per database:
 - THP via `/etc/tmpfiles.d/transparent-hugepage.conf`: `madvise` (host-wide)
 - `limits.conf` is not used (systemd ignores it); service restarts once when the drop-in changes
 - Values: role `defaults/main.yml`
+
+For PostgreSQL in the cluster the role `k3s` takes only `vm.dirty_*` and THP (`tasks/kernel.yml`). The rest is set in the manifest `kube-postgresql.yaml`: `tcp_keepalives_*`, because a pod does not get the `net.*` values of the host, and equal requests and limits (QoS class `Guaranteed`) instead of `OOMScoreAdjust`.
 
 PostgreSQL server settings (memory, planner, WAL) come from pgtune and live in `postgresql_settings` (role `postgresql`, `defaults/main.yml`). The role writes them to `/etc/postgresql/18/main/conf.d/60-gitops.conf` and restarts PostgreSQL when the file changes (short outage for Keycloak and the other containers on docker01). `io_method = io_uring` needs a PostgreSQL build with liburing and `kernel.io_uring_disabled = 0`, otherwise PostgreSQL does not start; check both on a new host (`SELECT enumvals FROM pg_settings WHERE name = 'io_method'`).
 

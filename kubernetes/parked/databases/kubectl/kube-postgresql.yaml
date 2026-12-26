@@ -49,8 +49,9 @@ spec:
   # Kubernetes already takes about 50 s to notice a dead node
   failoverDelay: 0
   resources:
-    requests: {cpu: 500m, memory: 4Gi}
-    limits: {memory: 4Gi}
+    # Equal requests and limits (QoS class Guaranteed): when the memory of the node runs out, the kernel ends other pods first
+    requests: {cpu: "4", memory: 4Gi}
+    limits: {cpu: "4", memory: 4Gi}
   postgresql:
     # The values of docker01 (ansible/roles/postgresql/defaults/main.yml) without io_method: containerd blocks io_uring
     parameters:
@@ -70,5 +71,9 @@ spec:
       max_parallel_workers_per_gather: "2"
       max_parallel_workers: "4"
       max_parallel_maintenance_workers: "2"
+      # Notice a client that vanished with its node after 5 minutes (240 + 3 * 20 s). Pods do not get the sysctl of the host
+      tcp_keepalives_idle: "240"
+      tcp_keepalives_interval: "20"
+      tcp_keepalives_count: "3"
       # A parameter of pg_stat_statements makes the operator load the extension
       pg_stat_statements.track: top

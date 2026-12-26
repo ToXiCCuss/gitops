@@ -15,6 +15,13 @@ k3s_kernel_sysctls:
   kernel.panic: 10
   kernel.panic_on_oops: 1
 
+# Host-wide settings for the PostgreSQL in the cluster (role database_tuning, /etc/sysctl.d/70-kubernetes-postgresql.conf),
+# only on the nodes in k3s_nodes. The other values of database_tuning have no effect there: the nodes have no swap,
+# a pod has its own net.* values, and containerd blocks io_uring.
+k3s_database_sysctls:
+  vm.dirty_background_ratio: 5
+  vm.dirty_ratio: 15
+
 # Content of /etc/rancher/k3s/config.yaml: every k3s server flag as a key, merged over node-ip and
 # k3s_join_config. Resolved per host in group_vars/all/main.yml.
 k3s_config: {}

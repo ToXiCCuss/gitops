@@ -13,6 +13,17 @@
     reload: true
   loop: "{{ k3s_kernel_sysctls | dict2items }}"
 
+# etcd shares the disk with PostgreSQL, so smaller batches of writes help both
+- name: Set the kernel parameters for PostgreSQL in the cluster
+  ansible.builtin.import_role:
+    name: database_tuning
+    tasks_from: kernel
+  vars:
+    database_tuning_name: kubernetes-postgresql
+    database_tuning_sysctls: "{{ k3s_database_sysctls }}"
+  when: _scope_host in k3s_nodes
+  tags: [k3s, k3s_database_tuning]
+
 # The unit creates the dummy interface with the node-ip before every start of k3s. The nodes in k3s_nodes use
 # their address in the WireGuard tunnel instead.
 - name: Install the unit that holds the fixed node address

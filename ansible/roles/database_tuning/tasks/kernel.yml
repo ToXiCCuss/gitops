@@ -1,0 +1,24 @@
+---
+# Host-wide settings, also used by the role k3s for the PostgreSQL in the cluster. Needs only database_tuning_name
+- name: Set the kernel parameters for databases
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: "/etc/sysctl.d/70-{{ database_tuning_name }}.conf"
+    state: present
+    reload: true
+  loop: "{{ (database_tuning_sysctls | combine(database_tuning_extra_sysctls)) | dict2items }}"
+
+# THP lives in sysfs, not in sysctl. tmpfiles.d writes it on every boot.
+- name: Set the transparent huge pages mode at boot
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/transparent-hugepage.conf
+    content: "w /sys/kernel/mm/transparent_hugepage/enabled - - - - {{ database_tuning_transparent_hugepage }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  register: database_tuning_hugepage_file
+
+- name: Apply the transparent huge pages mode now
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/transparent-hugepage.conf
+  when: database_tuning_hugepage_file.changed

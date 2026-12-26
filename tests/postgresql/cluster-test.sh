@@ -20,6 +20,20 @@ check_parameters() {
   done
 }
 
+# A client that vanished with its node is noticed after 240 + 3 * 20 seconds. Pods do not get the value of the host
+check_keepalive() {
+  assert_equals "a dead connection is noticed after 5 minutes" "240 20 3" \
+    "$(setting tcp_keepalives_idle) $(setting tcp_keepalives_interval) $(setting tcp_keepalives_count)"
+}
+
+# When the memory of the node runs out, the kernel ends the process with the highest score first
+check_memory_protection() {
+  assert_equals "the pod has fixed CPU and memory" "Guaranteed" "$(kube get pod postgresql-1 -o go-template='{{.status.qosClass}}')"
+  # shellcheck disable=SC2016 # expands in the pod
+  assert_equals "the kernel spares PostgreSQL when the memory runs out" "-997" \
+    "$(kube exec postgresql-1 -c postgres -- sh -c 'cat "/proc/$(head -n 1 "$PGDATA/postmaster.pid")/oom_score_adj"')"
+}
+
 main() {
   create_test_cluster
   delete_databases_of_earlier_test
@@ -29,6 +43,8 @@ main() {
   assert_contains "PostgreSQL 18" "PostgreSQL 18." "$(cluster_sql postgres "SELECT version()")"
   assert_contains "pg_stat_statements is loaded" "pg_stat_statements" "$(setting shared_preload_libraries)"
   check_parameters
+  check_keepalive
+  check_memory_protection
   assert_equals "no database an app could use by mistake" "postgres unused" \
     "$(cluster_sql postgres "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE NOT datistemplate")"
   assert_equals "umlauts have upper and lower case" "äöü t" \
