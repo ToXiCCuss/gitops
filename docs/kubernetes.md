@@ -42,7 +42,7 @@ Rules:
 - Istio and Argo CD's own installation stay outside GitOps on purpose (too much blast radius)
 - Secrets: **every** Secret filled from Vault lives in `secrets/`, the only place running the AVP plugin. Never put the plugin on a `helm/` app (it would write resolved passwords in plain text into the Application objects) or on an app whose files have no `<path` / `avp.kubernetes.io` marker (fails with "could not find cmp-server plugin")
 - **No `$` in `HELM_VALUES`:** Argo CD replaces `$NAME`/`${NAME}` in plugin env values, and an unknown name becomes an empty string
-- `kubernetes/archive/` and `kubernetes/parked/` no longer exist
+- `kubernetes/parked/` holds manifests of the new cluster ([concept](concepts/k3s-three-nodes.md)), no Application reads it
 
 ## Public ingress gateway
 
@@ -101,7 +101,7 @@ Sidecars and gateways send spans as OTLP/gRPC to Tempo (`monitoring/helm/tempo.y
 |---|---|
 | Loki | `monitoring/helm/loki.yaml`, namespace `loki`, one pod, filesystem storage, 7 days, no backup, cluster-internal only (`loki.loki:3100`, no gateway entry) |
 | Alloy | `monitoring/helm/alloy.yaml`, namespace `alloy`, reads logs of all pods via the Kubernetes API, pushes to Loki |
-| Labels | only `namespace`, `pod`, `container`, `app`; ids like `traceId` are never labels: `{app="freewar-chaos-service"} \|= "<id>"` |
+| Labels | only `namespace`, `pod`, `container`, `app`; ids like `traceId` are never labels: `{app="er-launcher-service"} \|= "<id>"` |
 | Datasources | `Loki` and `Tempo` from ConfigMap `monitoring/kubectl/loki.yaml`; trace id in a log line opens the trace (expects `[app,traceId,spanId]` or ECS JSON `"traceId"`) and back |
 | Search | dashboard **Logs** (all pods, `detected_level` of Loki, free LogQL filter) and **Spring Logs** (level, trace id, MDC value) |
 | MDC values | an app with `spring-boot.logging.springJson: true` in `kubernetes-values` logs JSON, every MDC value is a field: `{namespace="dev"} \| json \| job="purgeAuthData"` |

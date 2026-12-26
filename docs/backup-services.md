@@ -62,7 +62,7 @@ vault kv patch docker/restic-backup \
 5. Identity `restic-backup` must write bucket `databases`: `sudo scripts/docker/setup-rustfs.sh`, then `sudo scripts/docker/setup-backup-host.sh` (folder `dump`) and `sudo scripts/docker/deploy.sh restic-backup` (recreated for the new mount)
 6. Run once (`docker exec restic-backup sh /backup.sh now`), then restore a dump into a scratch database ([backups.md](backups.md#postgresql))
 
-Status: PostgreSQL tested (complete run + restore of `fw_chaos` into a scratch database).
+Status: PostgreSQL tested (complete run + restore into a scratch database).
 
 ## Offsite sync
 

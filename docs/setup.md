@@ -128,7 +128,7 @@ Der NetBird-Join (Setup-Key) ist ein manueller Schritt; Ansible enthält keine S
 ## Datenbanken (`docker01`)
 
 PostgreSQL 18, deklariert in `databases/postgresql.yaml` (Export vom 2026-11-01 + Developer Portal):
-`er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `fw_chaos`, `fw_chaos_dev`, `keycloak`. Personen-Logins: noch keine (`people:` nicht gesetzt).
+`er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `keycloak`, `edgerunner`, `edgerunner_dev`, `rt_games_launcher`, `rt_games_launcher_dev`. Personen-Logins: keine (`people: {}`).
 
 ## Backups
 

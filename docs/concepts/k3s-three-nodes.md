@@ -1,6 +1,6 @@
 # Concept: three-node k3s cluster without Docker
 
-Status: approved (2026-12-24), on the same day changed from extending `k8sdev01` to a rebuild from backups. Nothing is implemented yet. It replaces the plan of the repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal [podman-rootless.md](podman-rootless.md). Items marked **verify** have not been tested.
+Status: approved (2026-12-24), on the same day changed from extending `k8sdev01` to a rebuild from backups. Nothing is implemented yet. It replaces the plan of the repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
 
 ## Context
 

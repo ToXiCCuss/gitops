@@ -388,7 +388,7 @@ Hosts and clusters are always installed fresh (new OS, Podman instead of Docker,
 
 ## Variant: vServers only (no dedicated server)
 
-Status: alternative to [Host layout after the move](#host-layout-after-the-move), not decided (added 2026-12-15, revised the same day: the existing vServers switch to Podman like in the plan, `k8sdev01` becomes `podman02`). Picture: second tab of `docs/infrastructure.html`.
+Status: alternative to [Host layout after the move](#host-layout-after-the-move), not decided (added 2026-12-15, revised the same day: the existing vServers switch to Podman like in the plan, `k8sdev01` becomes `podman02`).
 
 No dedicated server is bought. The cluster runs `dev` and `prod` as in this concept. Both existing vServers are reinstalled and managed like in the plan: Debian, Podman with Quadlets from Ansible.
 
