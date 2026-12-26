@@ -204,7 +204,9 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 
 - RustFS is the first target, pCloud is the only copy outside the cluster
 - `restic-backup` and `offsite-sync` become CronJobs
-- The offsite sync runs more than once a day. etcd snapshots go to the S3 as well, but not to pCloud: they contain every Kubernetes Secret in plain text, and after a total loss the cluster is rebuilt from Git and Vault
+- **PostgreSQL is dumped every 6 hours** instead of once a night (operator, 2026-12-26), so at most 6 hours are lost when data is deleted by mistake: the replicas delete it at the same moment. The dumps of the last two days are all kept (`--keep-last 8`), without it `--keep-daily` would leave only one per day. The rest of the retention stays. `restic check` with its data sample stays nightly
+- Not chosen for now: continuous archiving with the Barman plugin of CloudNativePG. It could restore any point in time, but needs one more component and a second way to restore. Look at it again if 6 hours are too much
+- The offsite sync runs after every dump, so every 6 hours too. etcd snapshots go to the S3 as well, but not to pCloud: they contain every Kubernetes Secret in plain text, and after a total loss the cluster is rebuilt from Git and Vault
 - The restore must work with **only** pCloud and the password manager. The rebuild itself is the first full test, repeated every quarter
 
 ### Repository

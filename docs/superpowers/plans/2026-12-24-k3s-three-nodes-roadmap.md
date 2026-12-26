@@ -5,7 +5,7 @@ Concept: [k3s-three-nodes.md](../../concepts/k3s-three-nodes.md). The new cluste
 | Part | Content | Steps of the concept | Downtime | Gate to the next part |
 |---|---|---|---|---|
 | **1** | [Base](2026-12-24-k3s-three-nodes-part-1.md): full backup, facts, inventory, restore test, `nodecw01` with k3s, Istio, Argo CD on the branch `project/nodecw` | 1, 2 | none | every repository restored from pCloud, `nodecw01` runs for 3 days |
-| **2** | Data services in the new cluster: Vault, PostgreSQL with the database Job ([plan](2026-12-25-k3s-three-nodes-postgresql.md), can be built and tested before part 1), RustFS, backup CronJobs (suspended) | 3 | none | restored copies are readable, a backup and a restore inside the new cluster work |
+| **2** | Data services in the new cluster: Vault, PostgreSQL with the database Job ([plan](2026-12-25-k3s-three-nodes-postgresql.md), can be built and tested before part 1), RustFS, backup CronJobs (suspended; PostgreSQL every 6 hours, its CronJob in the namespace `postgresql` with `backup` in the name) | 3 | none | restored copies are readable, a backup and a restore inside the new cluster work |
 | **3** | Certificates, new NetBird server `vpn.rjst.de`, operator, internal gateway, `nodecw01` and one device of the operator join | 3 | none | Vault of the new cluster opens on the device by its name, open points of the concept answered |
 | **4** | Apps in the new cluster: Keycloak, Forgejo with runners, monitoring | 3 | none | login through Keycloak and a build in Forgejo work on the copies |
 | **5** | Runbook, two rehearsals, all other devices join the new NetBird, the move | 4, 5 | one window for everything, length from the timed rehearsal | 7 days without a reason to go back |
