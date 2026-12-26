@@ -9,7 +9,7 @@ One container with one shell script (`docker/restic-backup/backup.sh`, no UI). O
 | Repository | Steps | Notes |
 |---|---|---|
 | `docker` (`backups/docker`) | `backup`, `forget`, `prune`, `check` | key files (below). `forget` keeps 7d/4w/6m over **all** snapshots (`--group-by ''`, so old Backrest snapshots age out). `prune` removes a pack when >10% unused; `check` reads 10%. `forget`/`prune` skipped when the backup failed |
-| `databases` (`databases/restic`) | `backup-postgresql`, `backup-mariadb`, `forget`, `prune`, `check` | one SQL file per database, see [Database dumps](#database-dumps). `forget` keeps 14d/8w/6m per engine (tag). `backup-mariadb` only with `MARIADB_PASSWORD`. `forget`/`prune` skipped when no dump was backed up |
+| `databases` (`databases/restic`) | `backup-postgresql`, `forget`, `prune`, `check` | one SQL file per database, see [Database dumps](#database-dumps). `forget` keeps 14d/8w/6m per engine (tag). `forget`/`prune` skipped when no dump was backed up |
 | `vault` (`vault/raft`), `netbird` (`netbird/restic`) | `check` | written/pruned by `vault-backup` and `netbird_backup.sh`; must exist, a missing one fails the step |
 
 | Setting | Value |
@@ -30,12 +30,11 @@ One container with one shell script (`docker/restic-backup/backup.sh`, no UI). O
 
 ## Database dumps
 
-`restic-backup` dumps the databases itself: it asks the server which exist, so a new database is in the next run. PostgreSQL 18 and MariaDB run on the host, the container reaches them as `host.docker.internal`.
+`restic-backup` dumps the databases itself: it asks the server which exist, so a new database is in the next run. PostgreSQL 18 runs on the host, the container reaches it as `host.docker.internal`.
 
 | Engine | Dumped | Not dumped |
 |---|---|---|
 | PostgreSQL | `pg_dumpall --globals-only --no-role-passwords` + `pg_dump` of every database that accepts connections (not templates) | data directory, role passwords (in Vault) |
-| MariaDB | `mariadb-dump --single-transaction --routines --events --triggers` of every database | `information_schema`, `performance_schema`, `mysql`, `sys` (users come from `scripts/mariadb`) |
 
 - Dumps go to scratch folder `/dump` (`/root/docker/restic-backup/dump`, mode 700), are backed up as files, then the folder is emptied
 - A failed dump is removed, others are still backed up, the step is reported failed (`restic_step_success{repository="databases"}`, `ResticStepFailed`). No pipe straight into restic: `/bin/sh` has no `pipefail`, a half-dead dump would look fine
@@ -43,13 +42,12 @@ One container with one shell script (`docker/restic-backup/backup.sh`, no UI). O
 
 ### Setup
 
-1. Create the backup logins once (`scripts/postgresql/backup_user_create.sh`, `scripts/mariadb/backup_user_create.sh`). PostgreSQL: `pg_read_all_data` + `CONNECT` on every database (the `ro` role of `user_create.sh` only sees `public` of one database and would miss e.g. schema `audit`). MariaDB: `SELECT`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `LOCK TABLES` on every database except the system databases (`db_create.sh` adds new ones) and `SELECT` on `mysql.proc`; the database `mysql` with the password hashes stays closed. Passwords go to Vault (`databases/postgresql/backup`, `databases/mariadb/backup`); existing login keeps its password, `reset` sets a new one
+1. Create the backup login once (`scripts/postgresql/backup_user_create.sh`): `pg_read_all_data` + `CONNECT` on every database (the `ro` role of `user_create.sh` only sees `public` of one database and would miss e.g. schema `audit`). The password goes to Vault (`databases/postgresql/backup`); existing login keeps its password, `reset` sets a new one
 2. `CONNECT` is needed because `db_create.sh` revokes it from `PUBLIC`. `db_create.sh` grants it on new databases (databases and logins are only created through GitOps, never by hand)
-3. Containers of the Docker network must reach PostgreSQL 5432, MariaDB 3306 and S3 9000 of the host. The Ansible `firewall` role allows `172.16.0.0/12`. Test from a container (`open` is right; timeout = blocked):
+3. Containers of the Docker network must reach PostgreSQL 5432 and S3 9000 of the host. The Ansible `firewall` role allows `172.16.0.0/12`. Test from a container (`open` is right; timeout = blocked):
 
 ```bash
 docker run --rm --add-host=host.docker.internal:host-gateway alpine nc -zv -w 5 host.docker.internal 5432
-docker run --rm --add-host=host.docker.internal:host-gateway alpine nc -zv -w 5 host.docker.internal 3306
 docker run --rm --add-host=host.docker.internal:host-gateway alpine nc -zv -w 5 host.docker.internal 9000
 ```
 
@@ -58,14 +56,13 @@ docker run --rm --add-host=host.docker.internal:host-gateway alpine nc -zv -w 5 
 ```bash
 vault kv patch docker/restic-backup \
   POSTGRES_PASSWORD=$(vault kv get -field=password databases/postgresql/backup) \
-  MARIADB_PASSWORD=$(vault kv get -field=password databases/mariadb/backup) \
   RESTIC_PASSWORD_DATABASES=<new password>
 ```
 
 5. Identity `restic-backup` must write bucket `databases`: `sudo scripts/docker/setup-rustfs.sh`, then `sudo scripts/docker/setup-backup-host.sh` (folder `dump`) and `sudo scripts/docker/deploy.sh restic-backup` (recreated for the new mount)
-6. Run once (`docker exec restic-backup sh /backup.sh now`), then restore a dump into a scratch database ([backups.md](backups.md#postgresql-and-mariadb))
+6. Run once (`docker exec restic-backup sh /backup.sh now`), then restore a dump into a scratch database ([backups.md](backups.md#postgresql))
 
-Status: PostgreSQL tested (complete run + restore of `fw_chaos` into a scratch database). **Not yet verified:** the MariaDB dump (incl. client TLS `--skip-ssl` over the Docker bridge).
+Status: PostgreSQL tested (complete run + restore of `fw_chaos` into a scratch database).
 
 ## Offsite sync
 

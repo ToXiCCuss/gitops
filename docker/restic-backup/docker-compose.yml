@@ -19,7 +19,7 @@ services:
     dns:
       - 1.1.1.1
       - 9.9.9.9
-    # host.docker.internal points to the Docker host, where the RustFS S3, PostgreSQL and MariaDB listen
+    # host.docker.internal points to the Docker host, where the RustFS S3 and PostgreSQL listen
     extra_hosts:
       - "host.docker.internal:host-gateway"
     entrypoint: ["/bin/sh", "/backup.sh"]

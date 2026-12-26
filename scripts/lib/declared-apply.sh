@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # PRUNE, PULL and DECLARED_FILE are read by the sourcing script
-# Sourced by apply_declared.sh of scripts/postgresql and scripts/mariadb: the options, the git pull of the timer with
+# Sourced by apply_declared.sh of scripts/postgresql: the options, the git pull of the timer with
 # the new start, the steps of lib/, the confirmation of --prune and the metrics of the run.
 #
-# The sourcing script sets DBMS (postgresql or mariadb: the label dbms of the metrics), SCRIPT_DIR, REPOSITORY_DIR and
+# The sourcing script sets DBMS (postgresql: the label dbms of the metrics), SCRIPT_DIR, REPOSITORY_DIR and
 # DECLARED_FILE, and defines usage(). database-common.sh is sourced before (log, die, parse_options).
 
 # --pull tries the git pull this often, with this pause in between (the unit allows 15 minutes)
@@ -103,8 +103,8 @@ previous_success_time() {
 }
 
 # render_metrics <exit status of the run>: the result in the format of the textfile collector. A failed run keeps the
-# time of the last success, Prometheus alerts when it gets too old. The label dbms keeps the files of the two
-# timers apart (the same metric from two files without it is an error of the collector)
+# time of the last success, Prometheus alerts when it gets too old.
+# The label dbms names the declared file in the alerts (databases/<dbms>.yaml)
 render_metrics() {
   local now last_success apply_success=0 revision label="dbms=\"$DBMS\""
   now=$(date +%s)

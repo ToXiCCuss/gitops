@@ -12,7 +12,7 @@ Infrastructure as code for two servers: a Docker host (`docker01`) and a k3s nod
 | `docker/` | one Compose project per service on `docker01` | [docker.md](docs/docker.md) |
 | `ansible/` | host setup: base, firewall, Docker, NetBird client, k3s, databases, exporters, timers | [ansible.md](docs/ansible.md) |
 | `databases/` | declared PostgreSQL access of `docker01` | [databases.md](docs/databases.md) |
-| `scripts/` | `docker`, `postgresql`, `mariadb`, `netbird`, `vault`, `lib` | per topic |
+| `scripts/` | `docker`, `postgresql`, `netbird`, `vault`, `lib` | per topic |
 | `istio/` | `IstioOperator` for the manual `istioctl install` (not synced by Argo CD) | [kubernetes.md](docs/kubernetes.md#istio-installation) |
 | `docs/concepts/` | concepts for larger changes before they are built | [k3s-three-nodes.md](docs/concepts/k3s-three-nodes.md), [k3s-ha-cluster.md](docs/concepts/k3s-ha-cluster.md) (reference), [podman-rootless.md](docs/concepts/podman-rootless.md), [forgejo-actions.md](docs/concepts/forgejo-actions.md) |
 | `docs/k3s-ha-cluster/` | diagrams of the earlier plan with a dedicated server and VMs, kept for reference ([k3s-ha-cluster.md](docs/concepts/k3s-ha-cluster.md)) | [infrastructure.html](docs/k3s-ha-cluster/infrastructure.html), [comparison.html](docs/k3s-ha-cluster/comparison.html), [migration.html](docs/k3s-ha-cluster/migration.html) |
@@ -76,7 +76,7 @@ flowchart LR
 | Kubernetes (`kubernetes/`) | merge to `master`, Argo CD syncs at once | `git revert` | [kubernetes.md](docs/kubernetes.md) |
 | Docker (`docker/`) | `gitops-deploy.timer`, every 3 hours 08:00-20:00 (NetBird project: by hand) | `git revert` | [docker.md](docs/docker.md) |
 | Hosts (`ansible/`) | by hand: dry run (`--check --diff`), then apply, on explicit request | `git revert` + re-run | [ansible.md](docs/ansible.md) |
-| Databases (`databases/`) | `postgresql-apply.timer` 08:30-20:30, every 3 hours (`mariadb-apply.timer` only where MariaDB is deployed: nowhere at the moment) (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
+| Databases (`databases/`) | `postgresql-apply.timer` 08:30-20:30, every 3 hours (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
 | Versions | Renovate PRs; some Docker digests auto-merge | `git revert` | [updates.md](docs/updates.md) |
 
 ## Secrets
@@ -125,7 +125,7 @@ Overview, retention, restore and per-service setup: [backups.md](docs/backups.md
 
 | Topic | Tool | Docs |
 |---|---|---|
-| Metrics, dashboards | Prometheus, Grafana (Keycloak login), node/postgres/mysqld exporters | [ansible.md](docs/ansible.md#node-exporter-and-update-monitoring) |
+| Metrics, dashboards | Prometheus, Grafana (Keycloak login), node/postgres exporters | [ansible.md](docs/ansible.md#node-exporter-and-update-monitoring) |
 | Alerts | Alertmanager to Discord (deploy, backup age, OS updates, DB) | [backups.md](docs/backups.md#backup-age-alerts) |
 | Logs / traces | Loki + Alloy, Tempo | [kubernetes.md](docs/kubernetes.md#logs-loki-alloy) |
 | VPN, proxy, DNS | NetBird (config by hand in the dashboard) | [netbird.md](docs/netbird.md) |
@@ -156,8 +156,8 @@ Overview, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Deploy timer log | `journalctl -u gitops-deploy -n 100` |
 | Backup now | `sudo scripts/docker/backup-now.sh [--background]` |
 | Restore key files / dumps | `sudo scripts/docker/restore.sh snapshots docker` ([backups.md](docs/backups.md#restore)) |
-| Declared DB access | `sudo scripts/postgresql/apply_declared.sh --dry-run` (MariaDB: `scripts/mariadb/`) |
-| DB apply timer log | `journalctl -u postgresql-apply -n 100` (`mariadb-apply`) |
+| Declared DB access | `sudo scripts/postgresql/apply_declared.sh --dry-run` |
+| DB apply timer log | `journalctl -u postgresql-apply -n 100` |
 | Join NetBird (once) | `netbird up --setup-key <key> --management-url <url>` |
 | Argo CD apps | `kubectl get applications -n argocd` |
 

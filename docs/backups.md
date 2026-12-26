@@ -10,7 +10,7 @@ flowchart LR
   subgraph host["Docker host"]
     vault -->|"snapshot API, periodic token"| vaultbackup["vault-backup (restic)"]
     keys["Key files"] -->|read-only| resticbackup["restic-backup (restic)"]
-    pg[("PostgreSQL, MariaDB")] -->|"pg_dump, mariadb-dump"| resticbackup
+    pg[("PostgreSQL")] -->|"pg_dump"| resticbackup
     resticbackup -->|"buckets backups, databases"| s3[("RustFS S3")]
     vaultbackup -->|bucket vault| s3
     netbird["NetBird server (netbird_backup.sh, restic)"] -->|bucket netbird| s3
@@ -23,7 +23,7 @@ flowchart LR
 | Service | Task | Notes |
 |---|---|---|
 | RustFS | local S3 staging | one identity per service (`docker/rustfs/identities.json`, keys in Vault); offsite sync is read-only |
-| restic-backup | one nightly run: key files + SQL dumps of all PostgreSQL/MariaDB databases, forget, prune, check; also checks the Vault and NetBird repositories | repositories `backups/docker`, `databases/restic`; reports every step to Prometheus |
+| restic-backup | one nightly run: key files + SQL dumps of all PostgreSQL databases, forget, prune, check; also checks the Vault and NetBird repositories | repositories `backups/docker`, `databases/restic`; reports every step to Prometheus |
 | vault-backup | daily Raft snapshot of Vault | periodic read-only token, repository `vault/raft`, own retention |
 | NetBird backup | config + database of the NetBird server (`scripts/netbird/`) | repository `netbird/restic`, own retention, runs before each upgrade and by hand |
 | forgejo-backup | CronJob: stops Forgejo, dump + data volume in one snapshot, starts it | repository `forgejo/restic`, see [apps.md](apps.md#forgejo) |
@@ -31,7 +31,6 @@ flowchart LR
 
 - Everything writes to the S3 only; pCloud is written by the offsite sync alone
 - **Not covered:** Kubernetes PVCs except Forgejo, etcd snapshots, Traces and Loki logs are also not covered
-- MariaDB is only backed up once `MARIADB_PASSWORD` is in the Vault secret `docker/restic-backup`
 
 ## Retention, checks and schedule
 
@@ -88,7 +87,7 @@ docker exec offsite-sync sh -c 'wget -q -O /dev/null --header "Content-Type: app
 | Metric | Written by | Alert |
 |---|---|---|
 | `backup_last_success_timestamp_seconds{backup}` | the three jobs | older than 26 h / never reported |
-| `restic_step_success{repository,step}`, `restic_step_last_success_timestamp_seconds`, `restic_step_duration_seconds` | `restic-backup`, per step (`backup`, `forget`, `prune`, `check` of `docker`; `backup-postgresql`, `backup-mariadb`, `forget`, `prune`, `check` of `databases`; `check` of `vault`, `netbird`) in `restic-backup-<repository>-<step>.prom` | `ResticStepFailed` |
+| `restic_step_success{repository,step}`, `restic_step_last_success_timestamp_seconds`, `restic_step_duration_seconds` | `restic-backup`, per step (`backup`, `forget`, `prune`, `check` of `docker`; `backup-postgresql`, `forget`, `prune`, `check` of `databases`; `check` of `vault`, `netbird`) in `restic-backup-<repository>-<step>.prom` | `ResticStepFailed` |
 | `restic_repository_size_bytes`, `restic_repository_snapshots`, `restic_repository_newest_snapshot_timestamp_seconds` (UTC) | last step `stats`, `restic-backup-<repository>-repository.prom` | none; Backups dashboard tables/graph |
 
 - `restic-backup` deletes `restic-backup-<repository>-<step>.prom` of a repository it no longer knows (`REPOSITORIES` in `backup.sh`) at the start of every run: the node_exporter would serve such a file with its last values for ever. A new repository goes into `REPOSITORIES`/`CHECK_ONLY_REPOSITORIES`, a retired one needs no manual cleanup
@@ -107,7 +106,7 @@ docker exec offsite-sync sh -c 'wget -q -O /dev/null --header "Content-Type: app
 
 | Secret | Keys |
 |---|---|
-| `docker/restic-backup` | `RESTIC_PASSWORD_DOCKER`, `RESTIC_PASSWORD_DATABASES` (new: `openssl rand -base64 24`, also into the password manager), `POSTGRES_PASSWORD`, optional `MARIADB_PASSWORD` ([dumps](backup-services.md#database-dumps)), `RESTIC_PASSWORD_VAULT`, `RESTIC_PASSWORD_NETBIRD` (= `RESTIC_PASSWORD` of `docker/vault-backup` = first line of `/root/restic`), optional `DISCORD_WEBHOOK_URL` |
+| `docker/restic-backup` | `RESTIC_PASSWORD_DOCKER`, `RESTIC_PASSWORD_DATABASES` (new: `openssl rand -base64 24`, also into the password manager), `POSTGRES_PASSWORD` ([dumps](backup-services.md#database-dumps)), `RESTIC_PASSWORD_VAULT`, `RESTIC_PASSWORD_NETBIRD` (= `RESTIC_PASSWORD` of `docker/vault-backup` = first line of `/root/restic`), optional `DISCORD_WEBHOOK_URL` |
 | `docker/offsite-sync` | `DISCORD_WEBHOOK_URL` |
 | `docker/vault-backup` | `VAULT_TOKEN`, `RESTIC_PASSWORD` (Vault repository); kept as the source of `argocd/vault-backup` (CronJob, [backup-services.md](backup-services.md#vault-backup)) and of `RESTIC_PASSWORD_VAULT` |
 
@@ -181,7 +180,7 @@ vault login -method=oidc role=default
 | Data | Restore with |
 |---|---|
 | Key files (`rclone.conf`, `secret.key`; secrets are in Vault) | `scripts/docker/restore.sh`, repository `docker` |
-| PostgreSQL, MariaDB | `scripts/docker/restore.sh`, repository `databases` |
+| PostgreSQL | `scripts/docker/restore.sh`, repository `databases` |
 | Vault | `scripts/vault/vault_restore.sh` |
 | NetBird server | `netbird_restore.sh` |
 | Forgejo | CronJob `forgejo-restore`, see [apps.md](apps.md#forgejo) |
@@ -203,9 +202,9 @@ sudo scripts/docker/restore.sh restore docker <snapshot> --include /userdata/doc
 - Copy the file back (`/root/docker/offsite-sync/rclone/rclone.conf`), check owner/mode `600`, deploy the project with `deploy.sh`
 - After a total RustFS loss: deploy it, run `setup-rustfs.sh` again (keys are in Vault), then fill it from pCloud ([below](#the-s3-is-lost))
 
-### PostgreSQL and MariaDB
+### PostgreSQL
 
-Dumps are plain SQL, one file per database, repository `databases`: `postgresql/<database>.sql` and `postgresql/globals.sql` (roles without passwords, tablespaces; only a record, see below), tag `postgresql`; `mariadb/<database>.sql`, tag `mariadb`. Passwords are in Vault, not in the dumps.
+Dumps are plain SQL, one file per database, repository `databases`: `postgresql/<database>.sql` and `postgresql/globals.sql` (roles without passwords, tablespaces; only a record, see below), tag `postgresql`. Passwords are in Vault, not in the dumps.
 
 ```bash
 sudo scripts/docker/restore.sh --tag postgresql snapshots databases
@@ -215,16 +214,14 @@ sudo scripts/docker/restore.sh --tag postgresql restore databases <snapshot> --i
 
 On a new server the databases and logins come from Git, not from the backup:
 
-1. Ansible ([ansible.md](ansible.md)): roles `postgresql` (PostgreSQL 18), `postgres_exporter` (its login `prometheus`), `postgresql_apply`, `mariadb`, `mariadb_apply`
+1. Ansible ([ansible.md](ansible.md)): roles `postgresql` (PostgreSQL 18), `postgres_exporter` (its login `prometheus`), `postgresql_apply`
 2. Databases and logins:
    - PostgreSQL: `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without (or wait for the timer `postgresql-apply`). It creates every database of `databases/postgresql.yaml` with its roles, logins and people. The passwords are new and go to Vault: deploy the Docker apps again (`deploy.sh`) and refresh the Argo CD apps that read them, so they get the new ones
-   - MariaDB: the same with `sudo scripts/mariadb/apply_declared.sh` and `databases/mariadb.yaml` (or the timer `mariadb-apply`)
-   - Backup logins: `backup_user_create.sh` (both), password into `docker/restic-backup` ([backup-services.md](backup-services.md#setup))
+   - Backup login: `backup_user_create.sh`, password into `docker/restic-backup` ([backup-services.md](backup-services.md#setup))
 3. Load the dump (restore into a scratch database first; the shell reads the file because user `postgres` cannot enter `/root`):
 
 ```bash
 sudo -u postgres psql --set ON_ERROR_STOP=on --single-transaction --dbname <database> < <folder>/dump/postgresql/<database>.sql
-mariadb <database> < <folder>/dump/mariadb/<database>.sql
 ```
 
 - `--single-transaction`: a failing statement leaves the database as it was, not half loaded

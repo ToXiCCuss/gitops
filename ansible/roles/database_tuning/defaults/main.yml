@@ -1,6 +1,6 @@
 ---
-# Kernel and service settings shared by the database roles (postgresql, mariadb).
-# Each of them includes this role at its end and sets the three "per role" variables.
+# Kernel and service settings of the database role postgresql.
+# It includes this role at its end and sets the three "per role" variables.
 # The role k3s only takes the kernel settings (tasks/kernel.yml).
 
 # Per role: name used in file names (/etc/sysctl.d/70-<name>.conf), systemd unit that carries

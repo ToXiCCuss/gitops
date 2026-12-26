@@ -18,7 +18,7 @@ Deployment-Wege:
 | Kubernetes (`kubernetes/`) | Merge auf `master`, Argo CD synct sofort (`automated`, `prune`, `selfHeal`) | `git revert` |
 | Docker (`docker/`) | `gitops-deploy.timer` 08/11/14/17/20:00 (NetBird-Projekt von Hand) | `git revert` |
 | Hosts (`ansible/`) | von Hand: `--check --diff`, dann Apply | `git revert` + erneut ausführen |
-| Datenbank-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30 (`mariadb-apply.timer` nur, wo MariaDB deployed ist: aktuell nirgends) (ohne `--prune`, inkl. `removed:`) | `git revert` |
+| Datenbank-Zugriffe (`databases/`) | `postgresql-apply.timer` 08/11/14/17/20:30 (ohne `--prune`, inkl. `removed:`) | `git revert` |
 | Eigene Spring-Apps, Developer Portal | Forgejo Actions, `helm upgrade` (nicht aus diesem Repo) | Forgejo Actions |
 | Versionen | Renovate-PRs, einige Docker-Digests automerge | `git revert` |
 
@@ -120,7 +120,6 @@ Inventory: nur `localhost` (Playbook läuft lokal auf dem jeweiligen Host); welc
 | `netbird`, `firewall` (UFW) | ✓ | ✓ |
 | `node_exporter` | ✓ | ✓ (+ PVC-Usage) |
 | `docker`, `gitops_deploy` | ✓ | |
-| `mariadb`, `mariadb_apply`, `mariadb_exporter` | | |
 | `postgresql` (18), `postgresql_apply`, `postgres_exporter` | ✓ | |
 | `k3s` | | ✓ |
 
@@ -130,8 +129,6 @@ Der NetBird-Join (Setup-Key) ist ein manueller Schritt; Ansible enthält keine S
 
 PostgreSQL 18, deklariert in `databases/postgresql.yaml` (Export vom 2026-11-01 + Developer Portal):
 `er_launcher`, `er_launcher_dev`, `developer_portal` (`create`, `temporary`), `forgejo`, `fw_chaos`, `fw_chaos_dev`, `keycloak`. Personen-Logins: noch keine (`people:` nicht gesetzt).
-
-MariaDB ist auf `docker01` seit 2026-12-09 nicht mehr deployed (sie wurde nie benutzt: keine Datenbanken, keine Personen-Logins). Rollen, Skripte und `databases/mariadb.yaml` bleiben im Repo; Monitoring (Scrape-Job, Alert, Dashboard) ist abgebaut.
 
 ## Backups
 

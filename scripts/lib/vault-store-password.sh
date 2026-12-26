@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by the database scripts (scripts/postgresql, scripts/mariadb): stores the password of a new database
+# Sourced by the database scripts (scripts/postgresql): stores the password of a new database
 # user in Vault, so it is never printed or typed anywhere. The caller defines log() and die() (database-common.sh).
 #
 # The secret is databases/<dbms>/<username> (KV v2 engine "databases", keys username and password). The host

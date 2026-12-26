@@ -12,8 +12,7 @@
 #               (historical upload archive, see docs/backups.md)
 #   snapshot    an id from "snapshots", default latest
 #   --from      s3 (default, the local RustFS) or pcloud (the copy of the offsite sync, for a lost S3)
-#   --tag       only snapshots with this tag. The repository databases holds the tags postgresql and mariadb,
-#               "latest" is the newest of any tag without it
+#   --tag       only snapshots with this tag. The dumps in the repository databases have the tag postgresql
 #   --include   restores only this path of the snapshot (as in "files"), repeatable
 #
 # "restore" writes into a new folder /root/docker/restic-backup/restore/<repository>-<snapshot>-<time>,
@@ -43,7 +42,7 @@ INCLUDES=()
 TAGS=()
 
 usage() {
-    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do

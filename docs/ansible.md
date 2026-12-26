@@ -10,7 +10,7 @@ Host setup for `docker01` (Docker host) and `k8sdev01` (k3s node). Run everythin
 | Collections | `cd gitops/ansible && ansible-galaxy collection install -r requirements.yml` |
 | Dry run | `ansible-playbook -i inventory.ini site.yml --check --diff` |
 | Apply | `ansible-playbook -i inventory.ini site.yml` |
-| One role | add `--tags <firewall\|k3s\|node_exporter\|wireguard\|gitops_deploy\|postgresql_apply\|mariadb_apply>` |
+| One role | add `--tags <firewall\|k3s\|node_exporter\|wireguard\|gitops_deploy\|postgresql_apply>` |
 
 - Playbook runs **locally on each host** (`/root/gitops/ansible`), the checkout comes via `git pull`
 - Hosts cannot push to Git; edit on the workstation
@@ -30,9 +30,7 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 | `gitops_deploy` | `docker01` | timer that runs `deploy.sh` |
 | `postgresql`, `postgres_exporter` | `docker01` | PostgreSQL 18 (`pg_cron`, `pg_partman`), exporter on 9187 |
 | `postgresql_apply` | `docker01` | timer that runs `apply_declared.sh` |
-| `mariadb`, `mariadb_exporter` | none (not deployed since 2026-12-09) | MariaDB, exporter on 9104 |
-| `mariadb_apply` | none (not deployed) | timer that runs `scripts/mariadb/apply_declared.sh` |
-| `database_tuning` | via `postgresql`, `mariadb` | sysctls, limits, THP |
+| `database_tuning` | via `postgresql` | sysctls, limits, THP |
 | `wireguard` | hosts in `k3s_nodes` (none yet) | tunnel between the k3s nodes, see [below](#network-between-the-nodes) |
 | `k3s` | `k8sdev01` | k3s server configuration |
 
@@ -233,7 +231,6 @@ All systemd timers set up by Ansible (no cron):
 |---|---|---|---|
 | `gitops-deploy.timer` | `docker01` | every 3 hours 08:00-20:00 (`gitops_deploy_calendar`) and 3 minutes after every boot (`gitops_deploy_boot_delay`) | `deploy.sh --pull --metrics-file ...`, see [docker.md](docker.md#automatic-deploy) |
 | `postgresql-apply.timer` | `docker01` | every 3 hours 08:30-20:30 (`postgresql_apply_calendar`) | `apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
-| `mariadb-apply.timer` | none (not deployed) | every 3 hours 08:45-20:45 (`mariadb_apply_calendar`) | `scripts/mariadb/apply_declared.sh --pull --metrics-file ...`, see [databases.md](databases.md#automatic-apply) |
 | `node-update-status.timer` | `docker01`, `k8sdev01` | 2 min after boot, then hourly | update metrics (above) |
 | `node-pvc-usage.timer` | `k8sdev01` | 3 min after boot, then every 15 minutes | volume usage metrics (above) |
 | unattended-upgrades | all | apt default | security updates, no reboot |
@@ -242,7 +239,7 @@ Backups, offsite sync and Vault backup run as containers/CronJobs, see [backups.
 
 ## Database tuning
 
-Included at the end of `postgresql` and `mariadb`, per database:
+Included at the end of `postgresql`:
 
 - `/etc/sysctl.d/70-<database>.conf`: `vm.swappiness=1`, `vm.dirty_*`, `net.core.somaxconn`, `net.ipv4.tcp_keepalive_time`, `fs.aio-max-nr`
 - systemd drop-in `limits.conf`: `LimitNOFILE`, `OOMScoreAdjust=-900` (containers die first)
@@ -253,5 +250,3 @@ Included at the end of `postgresql` and `mariadb`, per database:
 For PostgreSQL in the cluster the role `k3s` takes only `vm.dirty_*` and THP (`tasks/kernel.yml`). The rest is set in the manifest `kube-postgresql.yaml`: `tcp_keepalives_*`, because a pod does not get the `net.*` values of the host, and equal requests and limits (QoS class `Guaranteed`) instead of `OOMScoreAdjust`.
 
 PostgreSQL server settings (memory, planner, WAL) come from pgtune and live in `postgresql_settings` (role `postgresql`, `defaults/main.yml`). The role writes them to `/etc/postgresql/18/main/conf.d/60-gitops.conf` and restarts PostgreSQL when the file changes (short outage for Keycloak and the other containers on docker01). `io_method = io_uring` needs a PostgreSQL build with liburing and `kernel.io_uring_disabled = 0`, otherwise PostgreSQL does not start; check both on a new host (`SELECT enumvals FROM pg_settings WHERE name = 'io_method'`).
-
-MariaDB server settings (InnoDB buffer pool, redo log, I/O, connections, temporary tables, `performance_schema` for the statement panels of the dashboard) live in `mariadb_settings` (role `mariadb`, `defaults/main.yml`) and are sized for the same budget as PostgreSQL: 8 GB RAM, 4 CPUs, SSD. The role writes them to `/etc/mysql/mariadb.conf.d/60-gitops.cnf` and restarts MariaDB when the file changes. Re-check them with MySQLTuner once there is real load (the run of 2026-11-28 saw no application tables). The same file sets `skip_name_resolve = ON`, so logins must use `%`, IPs or `localhost`, never host names.
