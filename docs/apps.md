@@ -137,7 +137,7 @@ Backstage as our own build (repository `developer-portal` of `RJST` in Forgejo),
 | File | Content |
 |---|---|
 | `management/kubectl/developer-portal.yaml` | Gateway (8448), Service, VirtualService, NetBird resource. VirtualService targets `developer-portal:7007`; chart default is `<release>-backstage`, so the pipeline sets `fullnameOverride: developer-portal` |
-| `secrets/namespaces.yaml`, `secrets/developer-portal.yaml` | namespace and environment (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `AUTH_OIDC_CLIENT_SECRET`, `BACKEND_SECRET`, `FORGEJO_TOKEN`, `GITHUB_APP_*`); chart reads it with `extraEnvVarsSecrets` |
+| `secrets/namespaces.yaml`, `secrets/developer-portal.yaml` | namespace and environment (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `AUTH_OIDC_CLIENT_SECRET`, `BACKEND_SECRET`, `FORGEJO_TOKEN`, `GITHUB_TOKEN`); chart reads it with `extraEnvVarsSecrets` |
 | `cicd/kubectl/helm-deployer.yaml` | Role of `helm-deployer` in `developer-portal`, namespaced, no RBAC |
 
 Before the first deploy:
@@ -147,6 +147,12 @@ Before the first deploy:
 
   ```bash
   read -rsp 'Forgejo token of developer-portal: ' token; echo; kv_set -mount=argocd developer-portal forgejo.token="$token"
+  ```
+
+- **GitHub:** a fine-grained token only for the repository `gitops` (Contents and Pull requests, read and write), with which the database templates open their pull requests. It also goes to Vault **before the merge**, and again when it expires (then restart the portal, it reads the token at the start):
+
+  ```bash
+  read -rsp 'GitHub token of developer-portal: ' token; echo; kv_set -mount=argocd developer-portal github.token="$token"
   ```
 
 - **Keycloak:** client `developer-portal` with roles `admin` and `user`; a user without one is refused: assign in the UI (**Users > Role mapping**) before the first login. Secret `DEVELOPER_PORTAL_CLIENT_SECRET` (`vault kv get -field=oidc.client_secret argocd/developer-portal`) before the merge
