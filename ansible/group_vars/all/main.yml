@@ -123,10 +123,12 @@ k3s_token_file: /etc/rancher/k3s/cluster-token
 # The disk of the vServer stands still at times (up to 37 s measured) and etcd with it. With the defaults a component then
 # gives up its lease and ends the whole k3s process, see docs/ansible.md: k3s restarts by itself. The Kubernetes components
 # take the times as flags, the controllers of k3s itself as environment variables (role k3s)
-k3s_leader_election:
-  lease_duration: 120s
-  renew_deadline: 90s
-  retry_period: 10s
+#
+# The nodes of the new cluster get shorter times, still above the longest stall: when the server that watches the nodes is
+# lost, another one takes over only after the lease. Until a lost node is noticed that took 173 s with 120 s, 119 s with 60 s
+k3s_leader_election: "{{ _k3s_leader_election_three_nodes if _scope_host in k3s_nodes else _k3s_leader_election_single_node }}"
+_k3s_leader_election_single_node: { lease_duration: 120s, renew_deadline: 90s, retry_period: 10s }
+_k3s_leader_election_three_nodes: { lease_duration: 60s, renew_deadline: 45s, retry_period: 5s }
 _k3s_leader_election_args:
   - "leader-elect-lease-duration={{ k3s_leader_election.lease_duration }}"
   - "leader-elect-renew-deadline={{ k3s_leader_election.renew_deadline }}"

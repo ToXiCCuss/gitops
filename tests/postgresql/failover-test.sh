@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostgreSQL with three instances survives the loss of the node of its primary. Two cases: the node is switched off, and
 # the node is frozen (its processes stand still, its network still answers). Needs what lib/cluster.sh names, takes about
-# five minutes. Usage: failover-test.sh [off] [frozen] (default both; KEEP_TEST_CLUSTER=1 keeps the cluster)
+# eight minutes. Usage: failover-test.sh [off] [frozen] (default both; KEEP_TEST_CLUSTER=1 keeps the cluster)
 set -euo pipefail
 
 # shellcheck source=lib/containers.sh
@@ -11,10 +11,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/cluster.sh"
 
 readonly INSTANCES=3
 readonly MAX_FAILOVER_SECONDS=150
-readonly MAX_REPAIR_SECONDS=60
+# The limit of the readiness probe comes on top
+readonly MAX_FROZEN_SECONDS=240
 readonly MAX_REJOIN_SECONDS=120
 readonly STABLE_SECONDS=20
-readonly WRITER_SECONDS=300
+readonly WRITER_SECONDS=420
 
 cluster_field() { kube get cluster postgresql -o jsonpath="{.$1}"; }
 
@@ -151,28 +152,35 @@ check_node_off() {
   check_rejoin "node off"
 }
 
-# The replica that is left holds its connection to the frozen server, so the new primary has nobody to confirm its writes.
-# A new pod connects to the new primary
+# When the frozen server comes back, the replica that hung on it may have received data that the new primary does not know.
+# The operator fences it then, and it has to be built again as docs/databases.md says
+rebuild_fenced_instance() {
+  local instance
+  instance=$(kube get cluster postgresql -o go-template='{{index .metadata.annotations "cnpg.io/fencedInstances"}}' | tr -dc 'a-z0-9-')
+  if [[ $instance == postgresql-* ]]; then
+    log "$instance is fenced and built again"
+    kube delete pvc "$instance" --wait=false >/dev/null
+    kube delete pod "$instance" >/dev/null
+    kube annotate cluster postgresql cnpg.io/fencedInstances- >/dev/null
+    sleep 5
+    cluster_sql postgres CHECKPOINT >/dev/null
+  fi
+}
+
+# The replica that is left hangs on the frozen server and confirms nothing, until its readiness probe gives up
 check_node_frozen() {
-  local node old_primary replica end
+  local node
   put_primary_and_operator_on_one_node
-  old_primary=$(cluster_field status.currentPrimary)
-  node=$(node_of "$old_primary")
+  node=$(node_of "$(cluster_field status.currentPrimary)")
   start_writer
   docker pause "$node" >/dev/null
-  end=$((SECONDS + MAX_FAILOVER_SECONDS))
-  until [[ $(cluster_field status.currentPrimary) != "$old_primary" ]]; do
-    ((SECONDS < end)) || { pass_or_fail "node frozen: another primary is chosen" 1; return; }
-    sleep 1
-  done
-  for replica in $(kube get pod -l cnpg.io/cluster=postgresql -o jsonpath='{.items[*].metadata.name}'); do
-    if [[ $replica != "$old_primary" && $replica != "$(cluster_field status.currentPrimary)" ]]; then break; fi
-  done
-  kube delete pod "$replica" --wait=false >/dev/null
-  assert_within "node frozen: writes work after the pod $replica was deleted" "$MAX_REPAIR_SECONDS" "$(seconds_until_writes_work "$MAX_REPAIR_SECONDS")"
+  assert_within "node frozen: writes work again without help" "$MAX_FROZEN_SECONDS" "$(seconds_until_writes_work "$MAX_FROZEN_SECONDS")"
   check_writes_stay "node frozen"
   check_nothing_lost "node frozen"
   docker unpause "$node" >/dev/null
+  # The operator notices a replica that does not fit within seconds
+  sleep 15
+  rebuild_fenced_instance
   check_rejoin "node frozen"
 }
 

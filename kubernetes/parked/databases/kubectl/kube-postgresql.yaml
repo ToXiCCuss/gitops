@@ -48,6 +48,11 @@ spec:
     topologyKey: kubernetes.io/hostname
   # Kubernetes already takes about 50 s to notice a dead node
   failoverDelay: 0
+  # A replica is ready only while it receives data. Otherwise one that hangs on a frozen server still counts, and the new
+  # primary waits for its confirmation forever. The limit (18 * 10 s) must stay above the time Kubernetes needs to notice a
+  # lost node (up to 119 s, docs/databases.md): without a ready replica the operator does not choose a new primary
+  probes:
+    readiness: {type: streaming, periodSeconds: 10, failureThreshold: 18}
   resources:
     # Equal requests and limits (QoS class Guaranteed): when the memory of the node runs out, the kernel ends other pods first
     requests: {cpu: "4", memory: 4Gi}

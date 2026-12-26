@@ -15,7 +15,7 @@
 - Host names: `nodecw01` now, `nodecw02` and `nodecw03` in part 6. OS: Debian 13
 - `node-ip` is the address in the WireGuard tunnel `wg0` (`10.254.0.11` for `nodecw01`). Everything between the nodes goes through it, public is only its port 51820 UDP
 - SSH with key only is open on the public IP (emergency access without NetBird)
-- etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 120/90/10 s as on `k8sdev01`
+- etcd: `heartbeat-interval=1000`, `election-timeout=10000`. Leader election 60/45/5 s
 - `flannel-backend: vxlan` with `flannel-iface: wg0`, `disable: [traefik, servicelb]`
 - Nothing changes on `k8sdev01` and `docker01` except the SSH rule of Task 4. Task 0 only reads, starts the backup jobs and stops Forgejo for a short time
 - No secret in Git, in logs or in the chat. Tokens are placed by hand

@@ -61,7 +61,7 @@ The disks are the main risk: `fdatasync` p99 is 20 to 45 ms and stalls of up to 
 | Measure | Value |
 |---|---|
 | etcd timers | `heartbeat-interval=1000`, `election-timeout=10000` (ms), above the longest measured stall |
-| Leader election of the k3s components | 120/90/10 s, as on `k8sdev01` |
+| Leader election of the k3s components | 60/45/5 s, shorter than on `k8sdev01` (120/90/10 s): the lease delays the moment a lost server is noticed |
 | Write load | no Longhorn, a limit for parallel CI jobs |
 | Alerts | existing `K3sRestarted` and `EtcdDiskStalled`, new: leader changes, fewer than three etcd members |
 
@@ -93,7 +93,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | Public gateway | one per node (`hostPort` 80/443) | DNS failover removes the address, see [below](#what-visitors-notice) |
 | Internal gateway, `istiod`, CoreDNS, Vault injector, NetBird router | two replicas, spread | keep working |
 | Vault | three Raft members, unsealed by `vault-unsealer` | keeps working |
-| PostgreSQL | three instances | no writes for about 80 s (measured 2026-12-25 in a local cluster), then the failover is done |
+| PostgreSQL | three instances | no writes for 70 to 80 s (measured in a local cluster), about 2.5 minutes if the lost server also watched the nodes, then the failover is done |
 | RustFS | one replica, local disk | no backups, and `er-launcher` has no file storage until the node is back |
 | Keycloak, Grafana | one replica, state in PostgreSQL or Git | restart on another node, about 2 to 3 minutes with the shorter toleration below |
 | Argo CD | one replica, state in Git | the same. Apps keep running, only syncs wait |
@@ -118,7 +118,7 @@ Calculated, except for PostgreSQL. Part 7 measures it from outside.
 | Planned restart, one node after the other | apps with two replicas keep answering, single requests and the change of the primary may stall for a moment |
 | Node lost, browser | about every third request tries the dead address first, most browsers then take the next one: slower, not down |
 | Node lost, clients that only use the first address | fail for about 2 minutes: two checks 30 s apart and a TTL of 60 s. About 3 to 4 minutes if the DNS failover itself ran on the lost node |
-| Node of the PostgreSQL primary lost | everything that needs the database stops for 70 to 80 s, reads as well (the apps use `postgresql-rw`) |
+| Node of the PostgreSQL primary lost | everything that needs the database stops for 70 to 80 s, about 2.5 minutes if that server also watched the nodes, about 3 minutes if it is frozen instead of off. Reads as well (the apps use `postgresql-rw`) |
 | Node of RustFS lost | `er-launcher` has no file storage until the node is back |
 | Whole location lost | everything is down (non-goal). ZAP had two such outages: about 12 minutes on 2026-10-25, about 4 hours on 2026-12-10 ([k3s-ha-cluster.md](k3s-ha-cluster.md)) |
 

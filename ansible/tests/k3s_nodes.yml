@@ -39,9 +39,15 @@
           - k3s_config['kube-scheduler-arg'] == ['bind-address=0.0.0.0'] + election_args
           - k3s_config['kube-controller-manager-arg'] == ['bind-address=0.0.0.0'] + election_args
           - k3s_config['kube-cloud-controller-manager-arg'] == election_args
-          - "k3s_leader_election == {'lease_duration': '120s', 'renew_deadline': '90s', 'retry_period': '10s'}"
+          - k3s_leader_election == election
       vars:
-        election_args: [leader-elect-lease-duration=120s, leader-elect-renew-deadline=90s, leader-elect-retry-period=10s]
+        old_election: { lease_duration: 120s, renew_deadline: 90s, retry_period: 10s }
+        new_election: { lease_duration: 60s, renew_deadline: 45s, retry_period: 5s }
+        election: "{{ old_election if _scope_host == 'k8sdev01' else new_election }}"
+        election_args:
+          - "leader-elect-lease-duration={{ election.lease_duration }}"
+          - "leader-elect-renew-deadline={{ election.renew_deadline }}"
+          - "leader-elect-retry-period={{ election.retry_period }}"
       when: _scope_host != 'docker01'
 
     - name: The Docker host gets SSH and nothing of the cluster

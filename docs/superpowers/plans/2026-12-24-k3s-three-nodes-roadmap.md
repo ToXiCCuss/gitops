@@ -22,6 +22,7 @@ Reasons and expected times: concept, sections [What happens when a node is lost]
 | Toleration of 60 s for Keycloak, Grafana, Valkey, Argo CD | the pod runs on another node about 2 to 3 minutes after its node was switched off |
 | `topologySpread` and `podDisruptionBudget` in `spring-boot-chart` (own repo), not before `k8sdev01` is wiped: there the budget would block a drain | the replicas of every `prod` app are on different nodes |
 | DNS failover for a second zone: `rt-games.de` and `www.rt-games.de` | a gateway that is switched off leaves the records of both zones |
+| DNS failover checks every 10 s instead of 30 s (repo `gitops-prod`) | a dead address leaves the records after about 80 s instead of 2 minutes, TTL included |
 | Failure test: each node switched off once, a request per second to every public address from outside the cluster | downtime per address noted in the concept in place of the calculated times |
 
 ## Rules for all parts

@@ -107,7 +107,7 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |
 | Kernel for PostgreSQL | only nodes in `k3s_nodes`: `/etc/sysctl.d/70-kubernetes-postgresql.conf` (`k3s_database_sysctls`) and THP `madvise`, see [Database tuning](#database-tuning). Alone with `--tags k3s_database_tuning` |
 | Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots`, **not backed up** |
-| Leader election | `k3s_leader_election`: 120 s lease, 90 s renew deadline, 10 s retry for `kube-scheduler`, `kube-controller-manager`, the cloud controller manager (flags, default 15/10/2) and the k3s controllers `k3s` and `k3s-etcd` (`/etc/default/k3s`, default 45/30/2), see [below](#k3s-restarts-by-itself) |
+| Leader election | `k3s_leader_election`: 120 s lease, 90 s renew deadline, 10 s retry (60/45/5 s on the nodes in `k3s_nodes`) for `kube-scheduler`, `kube-controller-manager`, the cloud controller manager (flags, default 15/10/2) and the k3s controllers `k3s` and `k3s-etcd` (`/etc/default/k3s`, default 45/30/2), see [below](#k3s-restarts-by-itself) |
 | UFW | `k8sdev01` allows pod CIDR `10.42.0.0/16` and service CIDR `10.43.0.0/16`; rest closed |
 | Istio | installed by hand, see [kubernetes.md](kubernetes.md#istio-installation) |
 | Disabled | `traefik` (Istio is the ingress) and `servicelb`: a Service of type `LoadBalancer` stays `<pending>` instead of being published on the public IP past UFW. Several server nodes need the same `disable` list |
@@ -157,6 +157,7 @@ The disk of the vServer stands still for several seconds at times (up to 37 s me
 - On 2026-12-25 a stall of 37 s ended k3s in spite of 60/45/5 s: the flags do not apply to the leases `k3s` and `k3s-etcd`, which gave up after their default of 30 s. k3s reads the times of these two only from `CATTLE_ELECTION_*`. Reproduced in a local container with `v1.37.4+k3s1`: 42 s with the old settings end k3s with `leaderelection lost for k3s-etcd`, with 120/90/10 s for all five it kept running through 75 s
 - The stall itself remains: the API answers slowly or not at all during that time, running pods are not affected
 - Price: after a hard crash of k3s it can take up to 120 s until the old lease expires and new pods are scheduled again
+- With three nodes the price is higher: when the server with the active `kube-controller-manager` is lost, nobody notices it before the lease expires. Measured on 2026-12-26 with three local servers: 173 s until `NotReady` with 120/90/10 s, 119 s with 60/45/5 s, 46 to 48 s when another server is lost. The new nodes therefore get 60/45/5 s for all five leases, above the longest stall of 37 s
 - Alerts to Discord (`kubernetes/monitoring/kubectl/alert-rules.yaml`, group `k3s`): `K3sRestarted` (any start of k3s, also a planned one) and `EtcdDiskStalled` (a write took longer than 8 s; the leader election gives up after 90 s). Grafana dashboard "etcd": panels "Disk stalls" and "k3s uptime". Only the journal shows whether a restart was a crash
 - Check on `k8sdev01`:
 

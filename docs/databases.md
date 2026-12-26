@@ -150,18 +150,29 @@ kubectl -n postgresql exec -it postgresql-1 -c postgres -- psql                 
 
 ### Loss of a node
 
-With three instances, measured on 2026-12-25 in a local cluster (`tests/postgresql/failover-test.sh`):
+With three instances, measured on 2026-12-26 in a local cluster (`tests/postgresql/failover-test.sh`):
 
 | Case | What happens | What to do |
 |---|---|---|
-| Server is off | no writes for about 80 s, 50 s of it until Kubernetes notices. No confirmed row is lost. The old instance joins again when the server is back | nothing |
-| Server is frozen: its processes stand still, its network still answers | a new primary is chosen as above, but the replica that is left keeps its connection to the frozen server. The new primary waits for a confirmation, so **writes hang** | delete the pod of that replica, writes work again after a few seconds. Then switch the frozen server off in the ZAP console |
+| Server is off | no writes for 70 to 80 s, 50 s of it until Kubernetes notices. About 2.5 minutes if that server also ran the active `kube-controller-manager`: another server takes over only after its lease (119 s until the lost node is noticed, `k3s_leader_election`). No confirmed row is lost. The old instance joins again when the server is back | nothing |
+| Server is frozen: its processes stand still, its network still answers | a new primary is chosen as above, but the replica that is left hangs while it connects to the frozen server, PostgreSQL has no time limit for that. The new primary waits for its confirmation until the readiness probe gives the replica up: **no writes for about 3 minutes** | switch the frozen server off in the ZAP console. Deleting the pod of the replica shortens the wait to a few seconds |
 
 ```bash
 kubectl -n postgresql get cluster postgresql                         # PRIMARY is the new one
 kubectl -n postgresql get pods -o wide                               # the replica that is not on the frozen node
 kubectl -n postgresql delete pod <replica>
 ```
+
+When the frozen server comes back, the replica that hung on it may receive a last piece of data that the new primary does not know. The operator then fences it (event `ReplicaDiverged`), it stays `0/1` and the other two go on. Build it again, this deletes only the copy of this instance. Check first that it is not the primary:
+
+```bash
+kubectl -n postgresql get cluster postgresql -o jsonpath='{.status.currentPrimary}{"\n"}{.metadata.annotations}{"\n"}'
+kubectl -n postgresql delete pvc <instance> --wait=false
+kubectl -n postgresql delete pod <instance>
+kubectl -n postgresql annotate cluster postgresql cnpg.io/fencedInstances-
+```
+
+The readiness probe asks for a replica that receives data (`streaming`) for 180 s. Do not shorten it below the time until a lost node is noticed: without a ready replica the operator chooses no new primary, and with the default of 30 s the writes did not come back at all. The same happens if Kubernetes itself is down for longer than that and the server of the primary does not return.
 
 The operator does the failover, so it runs with two pods on different nodes. With one pod, a node that carried both the operator and the primary stopped the writes for more than 150 s, because Kubernetes replaces a pod of a lost node only after five minutes. The test puts both on one node on purpose.
 
