@@ -1,0 +1,85 @@
+# Console of RustFS: https://s3-admin.pcloud.rjst.de -> rustfs.storage:9001.
+# The port also answers S3 requests, only with a valid key.
+# Own Gateway/Service/listener/NetBird resource per app - see kube-istio-internal.yaml.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: s3-admin
+  namespace: istio-internal
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  selector:
+    istio: internal-gateway
+  servers:
+    - port:
+        number: 8447
+        name: https-s3-admin
+        protocol: HTTPS
+      hosts:
+        - s3-admin.pcloud.rjst.de
+      tls:
+        mode: SIMPLE
+        credentialName: pcloud-wildcard-tls
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: gw-s3-admin
+  namespace: istio-internal
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  type: ClusterIP
+  selector:
+    app: internal-gateway
+    istio: internal-gateway
+  ports:
+    - name: https
+      port: 443
+      targetPort: 8447
+
+---
+
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: s3-admin
+  namespace: istio-internal
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+    portal.rjst.de/name: RustFS
+    portal.rjst.de/group: Platform
+    portal.rjst.de/description: Object storage
+    portal.rjst.de/icon: rustfs
+spec:
+  hosts:
+    - s3-admin.pcloud.rjst.de
+  gateways:
+    - s3-admin
+  http:
+    - route:
+        - destination:
+            host: rustfs.storage.svc.cluster.local
+            port:
+              number: 9001
+
+---
+
+apiVersion: netbird.io/v1alpha1
+kind: NetworkResource
+metadata:
+  name: gw-s3-admin
+  namespace: istio-internal
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  networkRouterRef:
+    name: proxy
+    namespace: netbird
+  serviceRef:
+    name: gw-s3-admin
+  groups:
+    - name: kubernetes-services

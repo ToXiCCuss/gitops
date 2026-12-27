@@ -33,18 +33,19 @@
 - [x] **Step 1:** Move and change the files, `helm template`, `kubeconform`, `istioctl analyze`, `yamllint`. Expected: no error
 - [x] **Step 2:** Run the image with PostgreSQL 18 and import the realm file twice. Expected: both imports succeed, the issuer is `https://auth.pcloud.rjst.de/realms/rjst`
 - [x] **Step 3:** Commit `feat(infra): run Keycloak in the new cluster`
-- [ ] **Step 4 [operator]:** Check the keys in Vault, names only. Expected: `argocd/keycloak` has `database.username`, `database.password`, `bootstrap_admin_password`, `config.username`, `config.password`, `rustfs.client_secret`, `rt_games_admin_frontend.client_secret`; `argocd/developer-portal` has `oidc.client_secret` and `keycloak_sync.client_secret`; `argocd/{argocd,vault,prometheus,forgejo}` have `oidc.client_secret`
-- [ ] **Step 5 [operator]:** Push. Expected: all Applications `Healthy`, `keycloak-0` ready, Job `keycloak-config` complete
-- [ ] **Step 6 [operator]:** Log in at `https://auth.pcloud.rjst.de/admin/`, at Vault (method OIDC, role `default`) and at Argo CD. Expected: all three work with the users from before the rebuild
+- [x] **Step 4 [operator]:** Check the keys in Vault, names only. Expected: `argocd/keycloak` has `database.username`, `database.password`, `bootstrap_admin_password`, `config.username`, `config.password`, `rustfs.client_secret`, `rt_games_admin_frontend.client_secret`; `argocd/developer-portal` has `oidc.client_secret` and `keycloak_sync.client_secret`; `argocd/{argocd,vault,prometheus,forgejo}` have `oidc.client_secret`
+- [x] **Step 5 [operator]:** Push. Expected: all Applications `Healthy`, `keycloak-0` ready, Job `keycloak-config` complete
+- [x] **Step 6 [operator]:** Log in at `https://auth.pcloud.rjst.de/admin/`, at Vault (method OIDC, role `default`) and at Argo CD. Expected: all three work with the users from before the rebuild
 
 ### Task 2: Console of RustFS
 
 **Files:** Modify `kubernetes/storage/kubectl/kube-rustfs.yaml`, the client `rustfs` in `kube-keycloak-config.yaml`, `docs/backup-services.md`, `docs/netbird.md`. Create the gateway next to RustFS, internal port 8447
 
 - `https://s3-admin.pcloud.rjst.de` with the login of Keycloak, only through NetBird. Old settings: `git show 4d8b6c7:docker/rustfs/default.env`
+- Found while testing: the login with Keycloak is broken in RustFS 1.1.0 and fixed in no release yet ([issue](https://github.com/rustfs/rustfs/issues/10666)). The settings go in now, until the update the key login works. No downgrade and no unreleased image: RustFS holds the backups
 - The push restarts RustFS: not during a backup or the offsite sync
 
-- [ ] **Step 1:** Extend `tests/storage/rustfs-test.sh`: with the OIDC settings RustFS starts while Keycloak does not answer. Expected: FAIL without the settings
-- [ ] **Step 2:** Implement, run the tests in `tests/storage/`, `kubeconform`, `istioctl analyze`. Expected: pass
-- [ ] **Step 3:** Commit `feat(storage): open the console of RustFS`
-- [ ] **Step 4 [operator]:** Push. Expected: login with the role `consoleAdmin`, the next backup job is `Complete`
+- [x] **Step 1:** Extend `tests/storage/rustfs-test.sh`: with the OIDC settings RustFS starts while Keycloak does not answer. Expected: FAIL without the settings
+- [x] **Step 2:** Implement, run the tests in `tests/storage/`, `kubeconform`, `istioctl analyze`. Expected: pass
+- [x] **Step 3:** Commit `feat(storage): open the console of RustFS`
+- [ ] **Step 4 [operator]:** Push. Expected: the key login works, the next backup job is `Complete`. After the update of RustFS: login with the role `consoleAdmin`

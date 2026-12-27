@@ -65,7 +65,7 @@ No dashboard of its own. The ServiceMonitor of the chart scrapes the management 
 | Forgejo | `argocd/data/forgejo#oidc.client_secret` | `FORGEJO_CLIENT_SECRET` |
 | Developer Portal | `argocd/data/developer-portal#oidc.client_secret` | `DEVELOPER_PORTAL_CLIENT_SECRET` |
 | Developer Portal catalog sync | `argocd/data/developer-portal#keycloak_sync.client_secret` | `DEVELOPER_PORTAL_CATALOG_CLIENT_SECRET` |
-| RustFS | `argocd/data/keycloak#rustfs.client_secret` (`docker/rustfs` takes it over) | `RUSTFS_CLIENT_SECRET` |
+| RustFS | `argocd/data/keycloak#rustfs.client_secret` (also read by `storage/rustfs-oidc`) | `RUSTFS_CLIENT_SECRET` |
 | RT Games admin | `argocd/data/keycloak#rt_games_admin_frontend.client_secret` (copied to `dev` and `prod/data/rt-games-admin-frontend`) | `RT_GAMES_ADMIN_FRONTEND_CLIENT_SECRET` |
 
 New app: add a client block with roles and mapper to the realm file, a line in the Secret `keycloak-config` with the path of the app's client secret, then merge. All keys must exist in Vault before the merge: a missing key drops the whole Secret.

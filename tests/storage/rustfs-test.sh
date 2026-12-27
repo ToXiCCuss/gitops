@@ -8,6 +8,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../postgresql/lib/containers.sh"
 
 readonly RUSTFS="gitops-test-storage-rustfs"
+readonly CONSOLE="gitops-test-storage-console"
 readonly VAULT="gitops-test-storage-vault"
 readonly CLIENT="gitops-test-storage-client"
 readonly STORAGE_IMAGE="gitops-test-storage-client"
@@ -21,6 +22,17 @@ native_path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else ech
 
 # The image of the manifest, so that the test runs what is deployed
 rustfs_image() { sed -n 's/^ *image: \(rustfs\/.*\)$/\1/p' "$REPOSITORY_ROOT/kubernetes/storage/kubectl/kube-rustfs.yaml"; }
+
+# The environment of the manifest as NAME=value lines, without what comes from Secrets
+rustfs_environment() {
+  python -I -c 'import sys, yaml
+sys.stdout.reconfigure(newline="\n")
+for o in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")):
+    if o and o["kind"] == "StatefulSet":
+        for e in o["spec"]["template"]["spec"]["containers"][0]["env"]:
+            if "value" in e: print(e["name"] + "=" + e["value"])' \
+    "$(native_path "$REPOSITORY_ROOT/kubernetes/storage/kubectl/kube-rustfs.yaml")"
+}
 
 policy_of() {
   python -I -c 'import sys, yaml
@@ -167,8 +179,25 @@ check_second_restore() {
   assert_equals "and changes no object" "$before" "$(s3 lsf -R --files-only --format pst RUSTFS: | sort)"
 }
 
+# Keycloak needs the cluster, so it may start later than RustFS: the S3 must not wait for it
+check_start_without_keycloak() {
+  local variables=() line providers="" attempt=0
+  while IFS= read -r line; do variables+=(-e "$line"); done < <(rustfs_environment)
+  start_plain "$CONSOLE" "$(rustfs_image)" "${variables[@]}" -e RUSTFS_IDENTITY_OPENID_CLIENT_SECRET=test \
+    -e RUSTFS_ACCESS_KEY="$ROOT_ACCESS_KEY" -e RUSTFS_SECRET_KEY="$ROOT_SECRET_KEY" --tmpfs /data:uid=10001,gid=10001
+  # The login is ready a moment after the S3
+  until providers=$(in_client "curl -fs -m 5 http://$CONSOLE:9001/rustfs/admin/v3/oidc/providers" 2>/dev/null) || ((attempt == START_ATTEMPTS)); do
+    attempt=$((attempt + 1))
+    sleep 1
+  done
+  assert_contains "the S3 starts without Keycloak" 200 "$(in_client "curl -s -m 5 -o /dev/null -w '%{http_code}' http://$CONSOLE:9000/health" 2>&1 || true)"
+  assert_contains "the console is served" 200 "$(in_client "curl -s -m 5 -o /dev/null -w '%{http_code}' http://$CONSOLE:9001/rustfs/console/" 2>&1 || true)"
+  assert_contains "and offers the login of Keycloak" Keycloak "$providers"
+}
+
 main() {
   start_services
+  check_start_without_keycloak
   prepare_vault
   fill_source
   check_setup

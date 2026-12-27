@@ -63,8 +63,25 @@ spec:
             - {name: RUSTFS_VOLUMES, value: /data}
             - {name: RUSTFS_ADDRESS, value: "0.0.0.0:9000"}
             - {name: RUSTFS_CONSOLE_ADDRESS, value: "0.0.0.0:9001"}
-            # Off until it has the login of Keycloak (part 4): without it only the root key works
-            - {name: RUSTFS_CONSOLE_ENABLE, value: "false"}
+            # https://s3-admin.pcloud.rjst.de (kube-gw-rustfs.yaml)
+            - {name: RUSTFS_CONSOLE_ENABLE, value: "true"}
+            - {name: RUSTFS_BROWSER_REDIRECT_URL, value: "https://s3-admin.pcloud.rjst.de"}
+            # Login with Keycloak (client rustfs in kube-keycloak-config.yaml). RustFS starts without it and tries again until it answers
+            - {name: RUSTFS_IDENTITY_OPENID_ENABLE, value: "on"}
+            - {name: RUSTFS_IDENTITY_OPENID_DISPLAY_NAME, value: Keycloak}
+            - {name: RUSTFS_IDENTITY_OPENID_CONFIG_URL, value: "https://auth.pcloud.rjst.de/realms/rjst"}
+            - {name: RUSTFS_IDENTITY_OPENID_ISSUER, value: "https://auth.pcloud.rjst.de/realms/rjst"}
+            - {name: RUSTFS_IDENTITY_OPENID_CLIENT_ID, value: rustfs}
+            - {name: RUSTFS_IDENTITY_OPENID_SCOPES, value: "openid,profile,email"}
+            - name: RUSTFS_IDENTITY_OPENID_REDIRECT_URI
+              value: https://s3-admin.pcloud.rjst.de/rustfs/admin/v3/oidc/callback/default
+            - {name: RUSTFS_IDENTITY_OPENID_REDIRECT_URI_DYNAMIC, value: "off"}
+            # The client roles are the names of policies in RustFS: consoleAdmin, readwrite, readonly
+            - {name: RUSTFS_IDENTITY_OPENID_ROLES_CLAIM, value: roles}
+            - {name: RUSTFS_IDENTITY_OPENID_EMAIL_CLAIM, value: email}
+            - {name: RUSTFS_IDENTITY_OPENID_USERNAME_CLAIM, value: preferred_username}
+            # The address of Keycloak is private, which RustFS blocks for its own requests otherwise
+            - {name: RUSTFS_OUTBOUND_ALLOW_ORIGINS, value: "https://auth.pcloud.rjst.de"}
             # Browsers may call the S3 API from these origins only: the admin app uploads game builds with presigned links
             - name: RUSTFS_CORS_ALLOWED_ORIGINS
               value: https://rt-games-admin-frontend-dev.pcloud.rjst.de,https://rt-games-admin-frontend-prod.pcloud.rjst.de
@@ -75,6 +92,7 @@ spec:
           # The root key RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY (kubernetes/secrets/storage.yaml)
           envFrom:
             - secretRef: {name: rustfs}
+            - secretRef: {name: rustfs-oidc}
           ports:
             - {name: s3, containerPort: 9000}
             - {name: console, containerPort: 9001}

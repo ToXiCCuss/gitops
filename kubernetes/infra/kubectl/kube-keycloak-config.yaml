@@ -169,11 +169,11 @@ data:
         directAccessGrantsEnabled: false
         serviceAccountsEnabled: false
         fullScopeAllowed: false
-        rootUrl: https://s3-admin.proxy.rjst.de
+        rootUrl: https://s3-admin.pcloud.rjst.de
         redirectUris:
-          - https://s3-admin.proxy.rjst.de/rustfs/admin/v3/oidc/callback/default
+          - https://s3-admin.pcloud.rjst.de/rustfs/admin/v3/oidc/callback/default
         webOrigins:
-          - https://s3-admin.proxy.rjst.de
+          - https://s3-admin.pcloud.rjst.de
         attributes:
           pkce.code.challenge.method: S256
         protocolMappers:

@@ -43,7 +43,7 @@ kubectl -n storage logs -f job/offsite-sync-now                # ends with "sync
 
 ## RustFS
 
-The S3 of the cluster: all backups and the files of `er-launcher`. One replica with a local volume on `nodecw03` (`kubernetes/storage/`), address `http://rustfs.storage.svc.cluster.local:9000`, the console is off until it has the login of Keycloak. **The only other copy is the one in pCloud.** Tested by `tests/storage/rustfs-test.sh`.
+The S3 of the cluster: all backups and the files of `er-launcher`. One replica with a local volume on `nodecw03` (`kubernetes/storage/`), address `http://rustfs.storage.svc.cluster.local:9000`, console `https://s3-admin.pcloud.rjst.de` ([below](#console)). **The only other copy is the one in pCloud.** Tested by `tests/storage/rustfs-test.sh`.
 
 | CronJob (namespace `storage`) | Runs | Purpose |
 |---|---|---|
@@ -60,6 +60,14 @@ kubectl -n storage logs -f job/rustfs-setup-now
 - **Delete:** a bucket under `removedBuckets` is deleted with all objects (irreversible), a name under `removedIdentities` loses its user and policy
 - **Root key:** Vault `docker/rustfs` (`RUSTFS_ACCESS_KEY` only letters and digits, `RUSTFS_SECRET_KEY`), restart `rustfs-0` after a change.
 - **CORS:** `RUSTFS_CORS_ALLOWED_ORIGINS` lists the origins whose pages may call the S3 from a browser. It grants no access, every request still needs a signature
+
+### Console
+
+`https://s3-admin.pcloud.rjst.de`, only through NetBird (`kubernetes/storage/kubectl/kube-gw-rustfs.yaml`). Login with Keycloak, client `rustfs`; the roles are policies of RustFS: `consoleAdmin` everything, `readwrite` and `readonly` on the buckets. Without a role the login is refused.
+
+- **The login with Keycloak is broken in RustFS 1.1.0** ("OIDC login was not started by this browser"): the server drops its own cookie. [Fixed upstream](https://github.com/rustfs/rustfs/issues/10666), in no release yet. Until the update use the key login with the root key (Vault `docker/rustfs`)
+- RustFS starts without Keycloak and finds it within a minute after it answers
+- Buckets, users and policies are declared in `storage/identities.json`. Change nothing of them in the console, and nothing in the backup buckets
 
 ### Restore from pCloud
 
