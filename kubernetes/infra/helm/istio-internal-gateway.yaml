@@ -11,8 +11,7 @@ spec:
   source:
     # Second, internal-only ingress gateway next to the public istio-ingressgateway
     # (which stays outside GitOps). ClusterIP only: it is reachable solely through
-    # the NetBird routing peer. istiod is 1.31.x, the gateway chart is still on
-    # 1.30.x - fine, the proxy image is filled in by istiod's injector.
+    # the NetBird routing peers. The proxy image is filled in by istiod's injector.
     # Istio retired istio-release.storage.googleapis.com (403 since Dec 2026);
     # charts now live at blob.istio.io (OCI: ghcr.io/istio/release/charts).
     repoURL: https://blob.istio.io/istio-release/charts
@@ -23,7 +22,17 @@ spec:
         - name: HELM_VALUES
           value: |
             name: internal-gateway
-            replicaCount: 1
+            # On different nodes: one lost node must not take every internal app with it
+            replicaCount: 2
+            affinity:
+              podAntiAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution:
+                  - weight: 100
+                    podAffinityTerm:
+                      labelSelector:
+                        matchLabels:
+                          app: internal-gateway
+                      topologyKey: kubernetes.io/hostname
             autoscaling:
               enabled: false
             service:

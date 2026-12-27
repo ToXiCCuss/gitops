@@ -1,9 +1,5 @@
 # Names that the CoreDNS of k3s answers by itself. Everything else goes to the resolver of the node.
 #
-# The zone server.lan of the old NetBird is missing on purpose: nodecw01 is no peer of it, so nothing in this cluster can
-# reach the old servers by accident. Part 3 of docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md decides
-# whether the new NetBird needs such a zone.
-#
 # k3s imports /etc/coredns/custom/*.server from this ConfigMap. If CoreDNS was
 # already running when the ConfigMap first appears, restart it once:
 #   kubectl -n kube-system rollout restart deploy coredns

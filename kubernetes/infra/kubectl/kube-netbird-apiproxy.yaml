@@ -12,11 +12,11 @@
 #
 # Manual in the NetBird dashboard: a policy  k8s-cluster-admins -> k8s-api-proxy  (the proxy
 # peer's group), otherwise the proxy is not reachable (deny-by-default).
-# On your machine:  netbird kubernetes list  /  netbird kubernetes write-kubeconfig k8sdev
+# On your machine:  netbird kubernetes list  /  netbird kubernetes write-kubeconfig nodecw
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: clusterproxy-k8sdev
+  name: clusterproxy-nodecw
   namespace: netbird
   annotations:
     argocd.argoproj.io/sync-wave: "1"
@@ -29,7 +29,7 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: clusterproxy-k8sdev
+  name: clusterproxy-nodecw
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 rules:
@@ -45,16 +45,16 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: clusterproxy-k8sdev
+  name: clusterproxy-nodecw
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: clusterproxy-k8sdev
+  name: clusterproxy-nodecw
 subjects:
   - kind: ServiceAccount
-    name: clusterproxy-k8sdev
+    name: clusterproxy-nodecw
     namespace: netbird
 
 ---
@@ -107,12 +107,12 @@ subjects:
 apiVersion: netbird.io/v1alpha1
 kind: ClusterProxy
 metadata:
-  name: k8sdev
+  name: nodecw
   namespace: netbird
   annotations:
     argocd.argoproj.io/sync-wave: "3"
 spec:
-  clusterName: k8sdev
-  serviceAccountName: clusterproxy-k8sdev
+  clusterName: nodecw
+  serviceAccountName: clusterproxy-nodecw
   groups:
     - name: k8s-api-proxy

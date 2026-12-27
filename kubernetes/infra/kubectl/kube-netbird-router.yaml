@@ -11,5 +11,5 @@ spec:
   dnsZoneRef:
     name: nb.pcloud.rjst.de
   workloadOverride:
-    # CRD default is 3; the cluster has a single node for now. Raise it (3+ gives failover) once there are more nodes.
-    replicas: 1
+    # A second one takes over when its node is lost
+    replicas: 2
