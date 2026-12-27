@@ -20,8 +20,8 @@
 
 | Topic | Decision | Reason |
 |---|---|---|
-| **Nodes in NetBird** (changes the concept, the operator confirms it with this plan) | the three nodes do **not** join. The Ansible role `netbird`, `netbird_hosts` and port 51821 go | SSH is public with a key anyway, and the nodes would depend on a VPN that runs on them. As a peer with the nameserver group a node also sends queries back to its own CoreDNS, the loop of 2026-12-11. Image pulls from Forgejo work without it: a node reaches a ClusterIP directly, part 4 gives `gw-forgejo` a fixed one and an entry in `/etc/hosts` |
-| **NetBird backup** (changes the concept) | `VACUUM INTO` of each SQLite file while the server runs, instead of a short stop | a consistent copy of each file without an outage. A stop would need rights on the Deployment, and Argo CD would start it again in the middle of the copy |
+| Nodes in NetBird (operator, 2026-12-27) | all three join, for SSH over the VPN. They join with `--disable-dns` and `--disable-client-routes` and are only in the group `k8s-nodes` | the cluster must work without the VPN that runs on it: a node keeps its own resolver (CoreDNS forwards to it, and as a client of the nameserver group it would loop as on 2026-12-11) and reaches ClusterIPs directly. For image pulls from Forgejo, part 4 gives `gw-forgejo` a fixed ClusterIP and an entry in `/etc/hosts` |
+| NetBird backup (operator, 2026-12-27) | `VACUUM INTO` of each SQLite file while the server runs, instead of a short stop | a consistent copy of each file without an outage. A stop would need rights on the Deployment, and Argo CD would start it again in the middle of the copy |
 | NetBird restore | an init container fills an **empty** volume from the newest snapshot | after the loss of `nodecw02`: change the node in Git and the A record, nothing else |
 | First owner | created through a port-forward. `/api/setup` is blocked at the public gateway for good | the endpoint needs no login: whoever calls an empty server first owns it |
 | Versions | those of the old server, although 0.86.0 is out | Renovate raises them; the first update is also the test of the update procedure |
@@ -36,7 +36,7 @@
 - The operator runs every command that changes the cluster, a server, DNS or the panel of the hoster. Every push to `master` needs their yes
 - Commands for the PC are PowerShell. No password, key or token in Git, in the chat or in a log
 - Public hosts: `vpn.rjst.de` has one A record, the address of the node of the server (5.231.252.35). All other public hosts have three
-- Public ports: 22, 80, 443 TCP, 51820 UDP, on `nodecw02` also 3478 UDP. Each one in UFW (Ansible) **and** in the panel of the hoster
+- Public ports: 22, 80, 443 TCP, 51820 and 51821 UDP, on `nodecw02` also 3478 UDP. Each one in UFW (Ansible) **and** in the panel of the hoster
 - Images by tag and digest, charts by version, a memory limit on every pod
 - Backup CronJobs have `backup` in their name. S3: `http://rustfs.storage.svc.cluster.local:9000`
 - A namespace with a volume carries `Delete=false,Prune=false`, the volume too
@@ -178,18 +178,19 @@ The push follows in Task 4: the server must not start before its backup exists.
 
 **Interfaces:**
 - Consumes: ClusterIssuer `letsencrypt`, the running server
-- Produces: groups `k8s-users`, `kubernetes-services`, `kubernetes-dns`, `k8s-dns-clients`, `k8s-cluster-admins`, `k8s-api-proxy`; `https://vault.pcloud.rjst.de`, `https://argocd.pcloud.rjst.de`; ClusterProxy `nodecw`
+- Produces: groups `k8s-users`, `kubernetes-services`, `kubernetes-dns`, `k8s-dns-clients`, `k8s-cluster-admins`, `k8s-api-proxy`, `k8s-nodes`; `https://vault.pcloud.rjst.de`, `https://argocd.pcloud.rjst.de`; ClusterProxy `nodecw`
 
 - Operator: `managementURL: https://vpn.rjst.de`. Internal gateway: `replicaCount: 2` with anti-affinity. Router: `replicas: 2`
 - `kube-netbird-apiproxy.yaml`: every `k8sdev` becomes `nodecw`
-- The zone `server.lan` is not created again: no server is a peer any more
+- `kube-netbird-access.yaml`: new group `k8s-nodes` for the three nodes
+- The zone `server.lan` is not created again: the nodes are reached by the name that NetBird gives every peer
 
 - [ ] **Step 1:** Move and change the files. `grep -rnE "k8sdev|docker01|proxy\.rjst\.de" kubernetes/infra kubernetes/secrets`. Expected: no hit
 - [ ] **Step 2:** `helm template` of both charts with their values, `istioctl analyze`, `kubeconform`, `yamllint`. Expected: no error, two replicas each
 - [ ] **Step 3:** Commit `feat(infra): connect the internal gateway to NetBird`
 - [ ] **Step 4 [operator]:** In the dashboard: service user `kubernetes-operator` (admin) with a token, zone `nb.pcloud.rjst.de`. Token into `argocd/netbird#api_key`, its expiry date into the calendar. Expected: the old value is overwritten **before** the push
-- [ ] **Step 5 [operator]:** Push. Expected: all Applications `Healthy`, certificate `pcloud-wildcard` `Ready`, six groups in the dashboard, two router peers and one proxy peer connected
-- [ ] **Step 6 [operator]:** In the dashboard, as in `docs/netbird.md`, "Configuration for Kubernetes": the nameserver group for `pcloud.rjst.de` (10.43.0.10), three policies (`k8s-users` to `kubernetes-services`, `k8s-dns-clients` to `kubernetes-dns`, `k8s-cluster-admins` to `k8s-api-proxy`), your user into `k8s-cluster-admins`. Delete the policy `Default` (everyone to everyone)
+- [ ] **Step 5 [operator]:** Push. Expected: all Applications `Healthy`, certificate `pcloud-wildcard` `Ready`, seven groups in the dashboard, two router peers and one proxy peer connected
+- [ ] **Step 6 [operator]:** In the dashboard, as in `docs/netbird.md`, "Configuration for Kubernetes": the nameserver group for `pcloud.rjst.de` (10.43.0.10), four policies (`k8s-users` to `k8s-nodes` on TCP 22, `k8s-users` to `kubernetes-services`, `k8s-dns-clients` to `kubernetes-dns`, `k8s-cluster-admins` to `k8s-api-proxy`), your user into `k8s-cluster-admins`. Delete the policy `Default` (everyone to everyone)
 - [ ] **Step 7 [operator]:** Join the PC, then every other device, and put each into `k8s-users` and `k8s-dns-clients`:
 
 ```powershell
@@ -205,23 +206,46 @@ Expected: the ClusterIP of `gw-vault`, an answer from Vault with a valid certifi
 
 - [ ] **Step 8 [operator]:** Update test: delete the pod `netbird-server` while the PC is connected. Expected: Vault stays reachable, the client reconnects by itself
 
-### Task 6: Documentation and cleanup
+### Task 6: Nodes in NetBird
 
-**Files:** Rewrite `docs/netbird.md`. Modify `docs/{kubernetes,ansible,vault,backup-services}.md`, `README.md`, `AGENTS.md`, `renovate.json`, `docs/concepts/k3s-three-nodes.md` (both decisions marked above), the roadmap (part 3 done; part 4: `gw-forgejo` with a fixed ClusterIP and the entry in `/etc/hosts` of the nodes; part 7: without the gateways that are spread already). Delete `docker/`, `scripts/netbird/`, `ansible/roles/netbird/`
+**Files:** Modify `ansible/group_vars/all/main.yml`, `ansible/roles/netbird/tasks/main.yml`, `docs/ansible.md`
+
+**Interfaces:** Consumes the group `k8s-nodes` and the policy to TCP 22 of Task 5.
+
+- `netbird_hosts: "{{ k3s_hosts }}"`, `netbird_management_url: https://vpn.rjst.de`. The hint of the role for the join names `--disable-dns --disable-client-routes` as well
+- The role `firewall` leaves an active UFW active while a node has not joined yet, SSH on the public address stays open
+
+- [ ] **Step 1:** Change the files, syntax check, `tests/k3s_nodes.yml` for all nodes. Expected: pass
+- [ ] **Step 2:** Commit `feat(ansible): join the nodes to NetBird`
+- [ ] **Step 3 [operator]:** Port 51821/UDP in the panel of the hoster for all nodes, a setup key for three uses with the automatic group `k8s-nodes` in the dashboard, push
+- [ ] **Step 4 [operator]:** One node after the other over its public address, `nodecw02` last: run the playbook, write the key into a file that only root can read, then join and delete the file:
+
+```bash
+netbird up --setup-key-file /root/netbird-setup-key --management-url https://vpn.rjst.de --wireguard-port 51821 --disable-dns --disable-client-routes
+rm /root/netbird-setup-key
+```
+
+Expected after each: `netbird status` is connected, `/etc/resolv.conf` is unchanged, `ip route` has no route to `10.43.0.0/16` over `wt0`, the node is `Ready`, `ufw status` is active
+
+- [ ] **Step 5 [operator]:** From the PC: `ssh root@<NetBird name of the node>` for all three. Expected: login, `netbird status -d` shows `P2P`. Then revoke the setup key and switch off the expiry of the login for the three peers
+- [ ] **Step 6 [operator]:** Restart `nodecw02`, the node of the server. Expected: the node is `Ready` and its pods run before NetBird answers, afterwards all three nodes connect by themselves
+
+### Task 7: Documentation and cleanup
+
+**Files:** Rewrite `docs/netbird.md`. Modify `docs/{kubernetes,ansible,vault,backup-services}.md`, `README.md`, `AGENTS.md`, `renovate.json`, `docs/concepts/k3s-three-nodes.md` (nodes in NetBird, backup), the roadmap (part 3 done; part 4: `gw-forgejo` with a fixed ClusterIP and the entry in `/etc/hosts` of the nodes; part 7: without the gateways that are spread already). Delete `docker/`, `scripts/netbird/`
 
 - `docs/netbird.md` describes: update (run `netbird-backup`, then merge), way back after an update (revert, `RESTORE_SNAPSHOT` on the snapshot before it, delete the volume), move to another node (`nodeSelector`, delete the volume, A record, port 3478 in UFW and panel), the results of the tests
 - `renovate.json`: server and dashboard stay in one group, now for `kube-netbird-server.yaml`. The rules for plain tags, Traefik and CrowdSec go
-- `ansible/`: `netbird_hosts`, `netbird_wireguard_port`, the inventory group `has_netbird`, the condition on `netbird status` in the role `firewall` and both NetBird plays of `site.yml` go with the role
 
 - [ ] **Step 1:** Delete and adapt
-- [ ] **Step 2:** `grep -rniE "docker/netbird|scripts/netbird|proxy\.rjst\.de|netbird_hosts|51821|crowdsec" --exclude-dir=concepts --exclude-dir=superpowers .` Expected: only `kubernetes/parked/`
+- [ ] **Step 2:** `grep -rniE "docker/netbird|scripts/netbird|proxy\.rjst\.de|crowdsec" --exclude-dir=concepts --exclude-dir=superpowers .` Expected: only `kubernetes/parked/`
 - [ ] **Step 3:** Ansible syntax check and `tests/k3s_nodes.yml` for all nodes, `yamllint`, all tests of this plan. Expected: pass
 - [ ] **Step 4:** Commit `chore: remove the former NetBird server`
 - [ ] **Step 5 [operator]:** Push. Ansible `--check --diff` on one node. Expected: no change to the firewall. Then remove from Vault: `docker/netbird`
 
 ## Gate to part 4
 
-- Vault opens on a device by its name, `kubectl` works through NetBird without the SSH tunnel
+- Vault opens on a device by its name, `kubectl` and SSH to every node work through NetBird
 - Every public host answers on all three nodes with a valid certificate
 - A pod on **each** node reaches `https://vpn.rjst.de`, also on `nodecw02`, where the request goes back to its own node
 - One night with `netbird-backup` in it and without a failed job

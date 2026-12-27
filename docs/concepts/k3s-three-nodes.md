@@ -146,7 +146,7 @@ Research of 2026-12-24 in the NetBird docs:
 | While the server is down | direct connections stay up, relayed ones break if the relay runs in the same container. No new connections, no changes of policies |
 | Official Helm chart | supports Community, but splits the server into four workloads. A move from the combined server to the chart is not documented |
 | SQLite | the default. The docs recommend it for small deployments and PostgreSQL for production; the technical limits named are concurrent writes and several Management instances, which Community does not have |
-| Data | `store.db`, `idp.db` (users and logins), `events.db`, `access_logs.db` and keys in `/var/lib/netbird`. A consistent copy needs a short stop |
+| Data | `store.db`, `idp.db` (users and logins), `events.db`, `access_logs.db` and keys in `/var/lib/netbird`. The docs stop the server for a consistent copy; `VACUUM INTO` of SQLite makes one of each file while it runs |
 | Separate relays | possible, but they switch off the built-in relay and STUN completely |
 | Client restarted while the server is down | not answered by the docs |
 | Proxy | gRPC (h2c) for `/signalexchange.SignalExchange/` and `/management.ManagementService/`, WebSocket for `/relay` and `/ws-proxy/`, no short timeouts. There is an Istio example in the chart repository |
@@ -159,7 +159,7 @@ Design:
 - The pod is pinned to one node with a `local-path` volume. `vpn.rjst.de` has one A record, the address of that node, so 443 and STUN (3478/udp, `hostPort`) use the same address. The DNS failover does not touch this record
 - 443 goes through the public Istio gateway. Traefik, CrowdSec, the socket proxy and the reverse proxy are dropped
 - The built-in relay stays. Separate relays only if relayed connections turn out to matter
-- Backup every night as a CronJob with a short stop. Today it only runs by hand and before upgrades. If the node is lost for longer: restore on another node, change the pinning and the A record
+- Backup every night as a CronJob with `VACUUM INTO`, without a stop (operator, 2026-12-27). An empty volume is filled from the newest snapshot at the start. If the node is lost for longer: change the pinning, the A record and the open port 3478
 - The cluster must start without NetBird: images of the base components come from public registries
 - **verify** before the first device moves: login, P2P, relay, gRPC and WebSocket through Istio without short timeouts, a client restart while the server is down
 
@@ -170,6 +170,7 @@ What is created again:
 | Groups, `NetworkResource`s, router, API proxy | by the operator from Git, with `managementURL: https://vpn.rjst.de` |
 | Users, admin group, API key of the operator, DNS zone, nameserver group, policies | by hand, `docs/netbird.md`, "Configuration for Kubernetes", and the inventory of the old dashboard |
 | Devices | each one joins once and gets a new NetBird address |
+| The three nodes | join for SSH (operator, 2026-12-27), but take neither DNS nor routes from NetBird, so the cluster does not depend on it |
 
 Rejected:
 
