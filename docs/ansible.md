@@ -18,12 +18,12 @@ Host setup of the k3s nodes `nodecw01` to `nodecw03`. Run everything from `ansib
 
 ## Roles and hosts
 
-Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets every role except `netbird`; settings of a single host go under `host_config.<host>`.
+Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets every role; settings of a single host go under `host_config.<host>`.
 
 | Role | Hosts | Purpose |
 |---|---|---|
 | `base` | all | timezone, inotify limits, journal limit (500M, 14 days), unattended-upgrades (no auto reboot), SSH key-only for root |
-| `netbird` | `netbird_hosts` (empty until the NetBird server runs in the cluster) | install client; join is manual |
+| `netbird` | `netbird_hosts` (all nodes) | install client; join is manual |
 | `firewall` | all nodes | UFW from `_k3s_node_firewall_rules` and `host_config.<host>.firewall_rules` |
 | `node_exporter` | all nodes | exporter + textfile collector + update status |
 | `wireguard` | all nodes | tunnel between the k3s nodes, see [below](#network-between-the-nodes) |
@@ -50,6 +50,7 @@ Incoming on every node, source any, everything else dropped; outgoing all allowe
 | 80, 443 | TCP | public Istio gateway |
 | 22 | TCP | SSH with a key, emergency access without NetBird |
 | 51820 | UDP | WireGuard between the nodes |
+| 51821 | UDP | NetBird client of the node, for direct connections |
 | 3478 | UDP | STUN of the NetBird server, only on its node `nodecw02` ([netbird.md](netbird.md)) |
 | - | ICMP | ping, path MTU |
 
@@ -59,15 +60,17 @@ Incoming on every node, source any, everything else dropped; outgoing all allowe
 
 ## NetBird client
 
-- Not used at the moment: `netbird_hosts` is empty until the new server `vpn.rjst.de` runs
+- The three nodes are in NetBird for SSH only (group `k8s-nodes`, policy `k8s-users` -> `k8s-nodes`, TCP 22). The cluster must work without the VPN, whose server runs on it
 - Role installs the client from the NetBird repo
-- **Join by hand once** (one-time setup key from the dashboard, no secret in Git):
+- **Join by hand once.** Setup key from the dashboard with the automatic group `k8s-nodes`, in a file that only root can read, no secret in Git:
 
 ```bash
-netbird up --setup-key <key> --wireguard-port 51821 --management-url <url of the self-hosted server>
+netbird up --setup-key-file /root/netbird-setup-key --management-url https://vpn.rjst.de --wireguard-port 51821 --disable-dns --disable-client-routes
+rm /root/netbird-setup-key
 ```
 
-- Not connected: playbook only warns, firewall stays off
+- **Never leave out the last two options.** `--disable-dns`: CoreDNS forwards to the resolver of the node, which must not depend on NetBird or send names back to the cluster. `--disable-client-routes`: a node reaches the ClusterIPs directly, not through a routing peer
+- Not connected: playbook only warns, an active firewall stays active
 - WireGuard port `netbird_wireguard_port` (51821, `group_vars/all/main.yml`): 51820 is taken by the tunnel between the nodes. Otherwise the client takes a random port that UFW blocks and every connection goes through the relay. The firewall role opens the port; the firewall of the hoster must allow `51821/udp` too
 - Client on another port: the **last play** of `site.yml` schedules `netbird down && netbird up --wireguard-port 51821` as transient unit `netbird-wireguard-port` 15 s later, so the run finishes first. **SSH through NetBird then drops for a few seconds**: reconnect. Not in `--check`. A client without the `Wireguard port` line in `netbird status -d` (older than 0.72) only gets a warning
 - Check afterwards:

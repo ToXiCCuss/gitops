@@ -65,6 +65,7 @@
   ansible.builtin.debug:
     msg: >-
       This host is not connected to NetBird. Join it once by hand:
-      netbird up --setup-key <one-time key from the dashboard> --wireguard-port {{ netbird_wireguard_port }}
+      netbird up --setup-key-file <file with the key> --wireguard-port {{ netbird_wireguard_port }}
+      --disable-dns --disable-client-routes
       {{ ('--management-url ' + netbird_management_url) if netbird_management_url | length > 0 else '' }}
   when: "'Management: Connected' not in netbird_status.stdout"

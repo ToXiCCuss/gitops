@@ -228,7 +228,7 @@ rm /root/netbird-setup-key
 
 Expected after each: `netbird status` is connected, `/etc/resolv.conf` is unchanged, `ip route` has no route to `10.43.0.0/16` over `wt0`, the node is `Ready`, `ufw status` is active
 
-- [ ] **Step 5 [operator]:** From the PC: `ssh root@<NetBird name of the node>` for all three. Expected: login, `netbird status -d` shows `P2P`. Then revoke the setup key and switch off the expiry of the login for the three peers
+- [ ] **Step 5 [operator]:** From the PC: `ssh root@nodecw01.rjst.internal` and the other two (the DNS domain of NetBird is `rjst.internal`). Expected: login, `netbird status -d` shows `P2P`. Then revoke the setup key and switch off the expiry of the login for the three peers
 - [ ] **Step 6 [operator]:** Restart `nodecw02`, the node of the server. Expected: the node is `Ready` and its pods run before NetBird answers, afterwards all three nodes connect by themselves
 
 ### Task 7: Documentation and cleanup

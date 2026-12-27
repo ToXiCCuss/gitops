@@ -11,8 +11,9 @@ node_exporter_pvc_usage_hosts: "{{ k3s_hosts }}"
 firewall_hosts: "{{ k3s_hosts }}"
 
 # The client is installed here, the join is manual (netbird up --setup-key ...). Hosts in this list only get an active
-# firewall once they are connected to NetBird. Empty until the NetBird server runs in the cluster
-netbird_hosts: []
+# firewall once they are connected to NetBird. The nodes join for SSH over the VPN only: the cluster does not need it
+netbird_hosts: "{{ k3s_hosts }}"
+netbird_management_url: https://vpn.rjst.de
 
 # Fixed WireGuard port of the NetBird client, opened in UFW on every host in netbird_hosts. 51820 is taken by the tunnel
 # between the nodes, so the client would pick a random port that UFW blocks. Set at the join (netbird up --wireguard-port),
