@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status:** done on 2026-12-27. Different from this plan: no encrypted host archives, and both old servers were reinstalled right away instead of in part 6 ([roadmap](2026-12-24-k3s-three-nodes-roadmap.md)).
+
 **Goal:** `nodecw01` runs a new, empty k3s cluster that Argo CD fills from the branch `project/nodecw`, and all backups were proven to be restorable from pCloud alone.
 
 **Architecture:** The third server is first a test bench for disk and restore, then it is reinstalled as `nodecw01`. The Ansible roles learn the new nodes through a map that decides `node-ip`, the WireGuard tunnel between them, the join and the firewall rules. The old servers stay on `master`, the new cluster follows the branch `project/nodecw`; files that must not be deployed yet are in `kubernetes/parked/`.

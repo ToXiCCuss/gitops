@@ -1,12 +1,14 @@
 # Concept: three-node k3s cluster without Docker
 
-Status: approved (2026-12-24), on the same day changed from extending `k8sdev01` to a rebuild from backups. Nothing is implemented yet. It replaces the plan of the repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
+Status: approved (2026-12-24), in progress. **Changed on 2026-12-27 (operator): no parallel operation, both old servers were reinstalled after a last backup.** The three nodes run, the services follow ([roadmap](../superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). It replaces the plan of the repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
 
 ## Context
 
+Before the change:
+
 - `k8sdev01` is a single k3s node: a reboot or a failure stops every app
 - `docker01` runs PostgreSQL, the NetBird server, RustFS and the backups. It is a second platform with its own deploy path, and a second single point of failure: Keycloak, Forgejo and the Spring apps need its database
-- Both servers were upgraded to the ZAP plan Colossus. A third Colossus will be ordered at the same location
+- Both servers were upgraded to the ZAP plan Colossus. A third one was ordered at the same location
 
 ## Goals
 
@@ -26,14 +28,14 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 |---|---|---|
 | Servers | exactly three Colossus, no server outside the cluster | one platform |
 | Names | `nodecw01`, `nodecw02`, `nodecw03` (`cw` = control plane and worker), later pure workers `nodew01` | names show the role |
-| Build | **new cluster, filled from the backups**; the old servers are only wiped when it runs | no risky changes on the live cluster, the move can be rehearsed, and there is a way back |
+| Build | **all three servers new, filled from the backups** | the services are hardly used, so a longer outage is fine and the parallel operation is not worth its effort |
 | Node network | own WireGuard tunnel (`wg0`) with fixed addresses, set up by Ansible. etcd, the k3s API and the pod network (flannel VXLAN) run inside it | a changed public IP does not touch the cluster, and the cluster does not depend on NetBird, which runs inside it |
 | Public access | three A records per host plus the DNS failover of `gitops-prod` (finished with tests, taken over) | ZAP has no floating IP and no load balancer |
 | Storage | `local-path` only | Forgejo does not need HA, and Longhorn would add write load to slow disks |
 | PostgreSQL | CloudNativePG, three instances | failover included, CNCF incubating project |
 | Databases and logins | own Job with `databases/postgresql.yaml` | keeps the role model, `removed:` and the passwords in Vault |
 | Prometheus | two instances on different nodes | alerts still work when one node is lost |
-| NetBird server | set up from scratch as `vpn.rjst.de`, SQLite, one replica on a fixed node | runs next to the old one (`proxy.rjst.de`), so the devices move one by one before the window; NetBird does not depend on PostgreSQL |
+| NetBird server | set up from scratch as `vpn.rjst.de`, SQLite, one replica on a fixed node | no old state is taken over; NetBird does not depend on PostgreSQL |
 | Object storage | RustFS stays, one replica | no change of the software; an outage of its node is accepted |
 | Dropped | Arcane, Valheim, cAdvisor, Docker, Podman, NetBird reverse proxy, Traefik, CrowdSec | not needed any more; CrowdSec also for privacy reasons |
 
@@ -41,9 +43,9 @@ Status: approved (2026-12-24), on the same day changed from extending `k8sdev01`
 
 | Approach | Trade-off | Result |
 |---|---|---|
-| **New cluster on the new server, restore of all backups, one move, then the old servers join** | one longer outage instead of many small ones, all data moves; the history of metrics, logs and traces is lost | chosen |
+| **New cluster on the new server, restore of all backups, one move, then the old servers join** | one longer outage instead of many small ones, all data moves; the history of metrics, logs and traces is lost | chosen on 2026-12-24, replaced on 2026-12-27 |
 | Extend `k8sdev01` by two nodes | its apps stay in place, but every step changes the live cluster: new node address with an etcd reset, an agent turned into a server, `k8sdev01` replaced at the end | rejected |
-| Back up everything, wipe all three servers, build new | the real three nodes from the first day, but no way back if a backup is incomplete, and everything is down until the end | rejected |
+| Back up everything, wipe all three servers, build new | the real three nodes from the first day, but no way back if a backup is incomplete, and everything is down until the end | chosen on 2026-12-27, after every repository had been restored from pCloud and read completely |
 | Cluster plus a small Podman host for NetBird and backups | independent of the cluster, but a second platform | rejected |
 
 ## Design
@@ -83,7 +85,7 @@ Tested on 2026-12-24 in local containers with k3s `v1.37.4+k3s1`, the Ansible ro
 - Restart of a node, reload of the tunnel with outdated addresses: heals without help
 - **With exactly two members** a restart at the wrong moment threw k3s on both into a loop of crashes, until the third one joined. The cause was a double start in the role, which is fixed. The time with two members is still kept short
 
-Not tested: the network cards of ZAP. Some combinations of kernel and virtual card lose VXLAN packets because of wrong checksums, the way out is to switch off that offload on the card. Checked when `nodecw02` joins.
+Not tested: the network cards of ZAP. Some combinations of kernel and virtual card lose VXLAN packets because of wrong checksums, the way out is to switch off that offload on the card. Checked on 2026-12-27 with three nodes: no loss on any connection.
 
 ### What happens when a node is lost
 
@@ -103,7 +105,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | Forgejo | one replica, local disk | no Git, CI or deployments until the node is back |
 | Loki, Tempo | one replica, local disk | down until the node is back |
 
-- **CoreDNS:** k3s starts only one pod. If its node is lost, no app finds a Service by name for about six minutes, seen in the failover test on 2026-12-26. `kubernetes/parked/infra/kubectl/kube-coredns-replicas.yaml` sets two. Restart the Deployment once when three nodes exist, as for `cloudnative-pg`
+- **CoreDNS:** k3s starts only one pod. If its node is lost, no app finds a Service by name for about six minutes, seen in the failover test on 2026-12-26. `kubernetes/infra/kubectl/kube-coredns-replicas.yaml` sets two
 - **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. Keycloak, Grafana, Valkey and Argo CD get 60 s for `not-ready` and `unreachable`. Not for pods with a `local-path` volume: they cannot start elsewhere
 - **Spring apps:** `topologySpread` and `podDisruptionBudget` of `spring-boot-chart` are off by default because of the single node. Both are switched on in part 7, otherwise both replicas may be on the same node
 - While Forgejo is down, a pod only starts on a node that already has its image
@@ -152,7 +154,7 @@ Research of 2026-12-24 in the NetBird docs:
 
 Design:
 
-- **A new installation as `vpn.rjst.de`** (operator, 2026-12-24), no data is taken over. Until `docker01` is wiped the old server keeps running as `proxy.rjst.de`
+- **A new installation as `vpn.rjst.de`** (operator, 2026-12-24), no data is taken over
 - The combined image as today with SQLite, as own manifests with one replica, not the chart. New encryption key, kept in Vault and in the password manager
 - The pod is pinned to one node with a `local-path` volume. `vpn.rjst.de` has one A record, the address of that node, so 443 and STUN (3478/udp, `hostPort`) use the same address. The DNS failover does not touch this record
 - 443 goes through the public Istio gateway. Traefik, CrowdSec, the socket proxy and the reverse proxy are dropped
@@ -169,11 +171,9 @@ What is created again:
 | Users, admin group, API key of the operator, DNS zone, nameserver group, policies | by hand, `docs/netbird.md`, "Configuration for Kubernetes", and the inventory of the old dashboard |
 | Devices | each one joins once and gets a new NetBird address |
 
-A device is connected to one of the two networks at a time. The app names (`*.pcloud.rjst.de`) are the same in both and lead to the cluster of the network the device is in.
-
 Rejected:
 
-- Copy of the old data: the server would have to switch within the window, with the risk of being locked out, and old peers and policies would come along
+- Copy of the old data: old peers and policies would come along
 - PostgreSQL as the store: the pod could move to another node on its own, but the VPN would depend on PostgreSQL
 
 ### Protection of the NetBird dashboard
@@ -193,7 +193,7 @@ Its requests are in the access log of the public gateway like those of every oth
 
 ### Object storage
 
-RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev`. It moves into the cluster as one replica with a `local-path` volume, pinned to one node. After step 7 of the migration that is another node than the NetBird server.
+RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev`. It moves into the cluster as one replica with a `local-path` volume, pinned to one node. That is another node than the NetBird server.
 
 - Accepted (operator, 2026-12-24): while its node is down there are no backups and `er-launcher` has no file storage, as today when `docker01` is down
 - The console moves to the internal gateway with the login of Keycloak
@@ -211,23 +211,20 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 
 ### Repository
 
-- The folders stay as they are, both clusters use `kubernetes/`. They follow different branches: `k8sdev01` stays on `master`, the new cluster follows `project/nodecw`. So a change for the new cluster does not touch the old one
-- What must not be deployed (yet) is in `kubernetes/parked/<domain>/`. No Application reads this folder. A file moves to its place in `kubernetes/<domain>/` when its part is built
-- `master` is merged into `project/nodecw` regularly, so changes made for the old cluster are not lost
-- `project/nodecw` is merged into `master` only when `k8sdev01` is wiped (step 6). Merged earlier, a restarted `k8sdev01` would sync the new manifests and prune its own apps, and the way back would be gone
+- The folders stay as they are, the cluster follows `master`
+- What must not be deployed yet is in `kubernetes/parked/<domain>/`. No Application reads this folder. A file moves to its place in `kubernetes/<domain>/` when its part is built
 - `gitops-prod` is dropped. Taken over: the DNS failover (step 7) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
 
 ### What the backups do not bring back
 
 | Item | In the new cluster |
 |---|---|
-| Vault: address and token of the old cluster in `auth/kubernetes/config` (`disable_local_ca_jwt=true`) | written again after every restore, otherwise no app gets its secrets |
+| Vault: address and token of the old cluster in `auth/kubernetes/config` | written once, from then on Vault uses its own ServiceAccount and a restore needs no change |
 | Vault: Secret `vault-unsealer-config` | applied by hand with the unseal keys of the old Vault |
 | Prometheus, Loki, Tempo | start empty, at most 7 days are lost |
 | Maven and Tauri caches of the runners | fill up again |
 | Spring apps, Developer Portal | deployed again by Forgejo Actions |
 | Istio, Argo CD | installed by hand, as today |
-| Anything created by hand | found by an inventory before the move |
 
 ### Join token
 
@@ -240,43 +237,27 @@ k3s nodes prove with a shared token that they belong to the cluster. Whoever has
 - It is also needed to restore an etcd snapshot. Leaked: `k3s token rotate`, then replace the file on every node
 - Pure workers get their own `agent-token` later, which cannot add a control plane node
 
-### Both clusters at the same time
-
-Until the move the new cluster only works on copies:
-
-- Its CronJobs for backups, the offsite sync and Renovate are suspended, it never writes to the old S3 or to pCloud
-- Its databases are its own, loaded from dumps. Nothing in it connects to `docker01`
-- Its NetBird server is the new one (`vpn.rjst.de`). The NetBird operator of the new cluster only talks to this one, never to `proxy.rjst.de`. `nodecw01` never joins the old network
-- No Spring app of `prod` is started before the move, it could send mails or call other services
-- Alerts of the new cluster do not go to Discord
-
 ## Migration
 
-1. **Prepare:** full backup of both servers with a frozen copy in pCloud, order the third Colossus, measure its disk, test the restore of every repository from pCloud, make the inventory
-2. **`nodecw01`:** new cluster with one node, follows the branch `project/nodecw`
-3. **Build** the platform there: Vault, PostgreSQL with the database Job, RustFS, backup CronJobs, the new NetBird server, Keycloak, Forgejo, monitoring. One device of the operator joins the new NetBird, the others follow until step 5
-4. **Rehearse** the whole move with real backups, at least twice, until it runs from the written steps without improvising. The second run is timed
-5. **Move** in one window: stop the apps on the old servers, last backup, restore, public DNS records, start the Spring apps, switch on the CronJobs. The old servers are stopped, not deleted. Observe for a few days
-6. **Three members:** last restore test from pCloud, then reinstall `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`, directly one after the other, because with two members etcd needs both. Observe etcd for two weeks. If it stays unstable: Plan B
-7. **Spread** PostgreSQL, Vault, gateways, Prometheus and the Spring apps, switch on the DNS failover for `rjst.de` and `rt-games.de`, then switch off each node once and measure from outside how long each public address is gone
+1. **Prepare** (done): full backup with a frozen copy in pCloud (`/Backups/before-wipe`), restore of every repository tested
+2. **Three nodes** (done): `nodecw01` new, then `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`
+3. **Data services:** Vault, RustFS, PostgreSQL, backups
+4. **Access:** certificates, public gateways, DNS records, the new NetBird server, all devices join
+5. **Platform:** Keycloak, Forgejo, monitoring
+6. **Spring apps** and the Developer Portal through Forgejo Actions
+7. **Spread** gateways, Prometheus and the Spring apps, switch on the DNS failover for `rjst.de` and `rt-games.de`, then switch off each node once and measure from outside how long each public address is gone
 8. **Clean up:** `docker/`, the roles and scripts for Docker and `docker01`, docs, archive of `gitops-prod`
 
 Never run two instances against one database or one restic repository.
 
 ## Risks
 
-- Between steps 5 and 6 `nodecw01` carries everything alone, without HA
-- Whether three etcd members run stably on these disks is only known after step 6, when the old servers are gone. Then only Plan B is left
-- Something that is in no backup and in no inventory is lost when the old servers are wiped
-- The move is one long outage of the apps. NetBird is not part of it: both servers run, SSH over the public IP is the second way in
-- A device that was forgotten still reaches the old network only. The inventory lists all peers and users
+- Every service is down until its step is done
+- The data exists only in pCloud until step 3 is done. Nothing writes to `/Backups/before-wipe` before the apps run
+- Something that was in no backup is lost
+- Whether three etcd members run stably on these disks is only known after about two weeks. If not: Plan B
+- Until the monitoring runs (step 5) nobody is told about a failed backup
 
 ## Rollback
 
-- Before step 5: throw the new cluster away, nothing else has changed
-- Step 5 and the days after: stop the new cluster, start the old servers, set the DNS records back, connect the devices to `proxy.rjst.de` again. Data written since the move is lost, so the decision is made within the window if possible
-- After step 6: restore from the backups
-
-## Open questions
-
-1. Date of the window for step 5. Its length comes from the timed rehearsal
+There is no way back to the old servers. Each step can be repeated from the backup: throw the service away and restore it again.
