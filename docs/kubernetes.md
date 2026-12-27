@@ -42,7 +42,21 @@ Rules:
 - Istio and Argo CD's own installation stay outside GitOps on purpose (too much blast radius)
 - Secrets: **every** Secret filled from Vault lives in `secrets/`, the only place running the AVP plugin. Never put the plugin on a `helm/` app (it would write resolved passwords in plain text into the Application objects) or on an app whose files have no `<path` / `avp.kubernetes.io` marker (fails with "could not find cmp-server plugin")
 - **No `$` in `HELM_VALUES`:** Argo CD replaces `$NAME`/`${NAME}` in plugin env values, and an unknown name becomes an empty string
-- `kubernetes/parked/` holds manifests of the new cluster ([concept](concepts/k3s-three-nodes.md)), no Application reads it
+- `kubernetes/parked/` holds everything that is not deployed (yet), no Application reads it, see [below](#two-clusters-two-branches)
+
+### Two clusters, two branches
+
+Until the move there are two clusters ([concept](concepts/k3s-three-nodes.md)):
+
+| Cluster | Follows | State |
+|---|---|---|
+| `k8sdev01` | `master` | live, everything as before |
+| `nodecw01` | `project/nodecw` | only the root Application `infra` with `infra-kubectl` |
+
+- On `project/nodecw` the manifests of the old cluster are in `kubernetes/parked/<domain>/` with the same path below it. A file moves back to `kubernetes/<domain>/` when its part of the [roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md) is built. `infra-helm` in `infra/apps.yaml` comes back with the first chart
+- **Never merge `project/nodecw` into `master` before `k8sdev01` is wiped:** its Argo CD would delete the live apps
+- `master` is merged into `project/nodecw` regularly. Check afterwards that no new file landed outside of `parked/`
+- **Never apply a `kube-app-*.yaml` of this branch to `k8sdev01`**, for the same reason. Commands for the new cluster always name its own file: `kubectl --kubeconfig ~/.kube/nodecw.yaml`. It uses the SSH tunnel `ssh -N -L 16443:127.0.0.1:6443 root@<public IP>`
 
 ## Public ingress gateway
 

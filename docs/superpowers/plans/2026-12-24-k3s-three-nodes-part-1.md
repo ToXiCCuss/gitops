@@ -281,7 +281,7 @@ Expected: exit code 0
 - [ ] **Step 4: Update the docs:** which cluster follows which branch, what `kubernetes/parked/` is for, that `project/nodecw` is not merged into `master` before `k8sdev01` is wiped. Commit `feat(kubernetes): prepare the base of the new cluster`
 
 - [ ] **Step 5 [operator]: Install Istio** in the context `nodecw` with the `istioctl` version that runs on `k8sdev01` and `istio/istio-operator.yaml`
-Expected: `istioctl verify-install` passes, `curl -I http://<public IP of nodecw01>` gets an answer from the gateway (404 is right, there is no route yet)
+Expected: `istioctl verify-install` passes, both pods in `istio-system` are ready. `curl -I http://<public IP of nodecw01>` is refused at once: the gateway only listens on 80 and 443 when a `Gateway` resource exists, the first one comes in part 3
 
 - [ ] **Step 6 [operator]: Install Argo CD** as in `docs/kubernetes.md`, "1. Bootstrap Argo CD", with the chart version of `k8sdev01` and `argocd-values.yaml` of the branch
 

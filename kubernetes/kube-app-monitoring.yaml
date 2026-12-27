@@ -10,7 +10,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/ToXiCCuss/gitops.git
-    targetRevision: master
+    targetRevision: project/nodecw
     path: kubernetes/monitoring
     directory:
       recurse: false

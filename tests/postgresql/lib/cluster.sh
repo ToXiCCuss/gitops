@@ -45,7 +45,7 @@ create_test_cluster() {
 # As in the real cluster. With one pod a lost node can take the DNS with it
 run_dns_twice() {
   local end=$((SECONDS + 90))
-  kubectl apply -f "$(native_path "$REPOSITORY_ROOT/kubernetes/parked/infra/kubectl/kube-coredns-replicas.yaml")" >/dev/null
+  kubectl apply -f "$(native_path "$REPOSITORY_ROOT/kubernetes/infra/kubectl/kube-coredns-replicas.yaml")" >/dev/null
   until [[ $(kubectl -n kube-system get deployment coredns -o jsonpath='{.status.readyReplicas}' 2>/dev/null) == 2 ]]; do
     ((SECONDS < end)) || { log "CoreDNS does not run twice"; exit 1; }
     sleep 1

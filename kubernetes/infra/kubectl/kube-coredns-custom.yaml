@@ -1,10 +1,8 @@
-# Cluster DNS for the NetBird peer names (<host>.server.lan, e.g. docker01.server.lan).
+# Names that the CoreDNS of k3s answers by itself. Everything else goes to the resolver of the node.
 #
-# k3s' CoreDNS forwards everything to the node's /etc/resolv.conf, which does not
-# know the NetBird domain. Forward only this zone to the NetBird resolver of the
-# node (k8sdev01 = NetBird IP 100.67.2.1, port 53); everything else is untouched.
-# Pods then reach NetBird peers through the node's NetBird tunnel (the node has to
-# be a peer and a policy has to allow it, see docs/netbird.md, Configuration for Kubernetes).
+# The zone server.lan of the old NetBird is missing on purpose: nodecw01 is no peer of it, so nothing in this cluster can
+# reach the old servers by accident. Part 3 of docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md decides
+# whether the new NetBird needs such a zone.
 #
 # k3s imports /etc/coredns/custom/*.server from this ConfigMap. If CoreDNS was
 # already running when the ConfigMap first appears, restart it once:
@@ -17,12 +15,6 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 data:
-  netbird.server: |
-    server.lan:53 {
-        errors
-        cache 30
-        forward . 100.67.2.1
-    }
   # <app>.pcloud.rjst.de -> gw-<app>.istio-internal (the app's internal gateway Service).
   # Inside the cluster the apps use the same https://<app>.pcloud.rjst.de URL as people
   # do over NetBird, with the valid wildcard certificate and no NetBird hop.

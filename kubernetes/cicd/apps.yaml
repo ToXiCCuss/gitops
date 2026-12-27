@@ -12,7 +12,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/ToXiCCuss/gitops.git
-    targetRevision: master
+    targetRevision: project/nodecw
     path: kubernetes/cicd/helm
     directory:
       recurse: true
@@ -37,7 +37,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/ToXiCCuss/gitops.git
-    targetRevision: master
+    targetRevision: project/nodecw
     path: kubernetes/cicd/kubectl
     directory:
       recurse: true
