@@ -56,6 +56,9 @@ spec:
                   memory: 256Mi
             singleBinary:
               replicas: 1
+              # The volume is on the disk of this node. RustFS and the NetBird server are on the two others
+              nodeSelector:
+                kubernetes.io/hostname: nodecw01
               resources:
                 requests:
                   memory: 256Mi

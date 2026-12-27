@@ -1,6 +1,6 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
 # PostgreSQL in the cluster: primary and replicas, the jobs for access and backup, then per instance sessions and locks, throughput, storage and
-# wraparound, checkpoints and pg_stat_statements. Replaces the dashboard of the same name for docker01. The panels read the
+# wraparound, checkpoints and pg_stat_statements. The panels read the
 # default metrics of CloudNativePG and those of kube-postgresql-metrics.yaml. Alerts: alert-rules-postgresql.yaml.
 apiVersion: v1
 kind: ConfigMap

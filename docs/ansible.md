@@ -139,7 +139,7 @@ The disk of the vServer stands still for several seconds at times (up to 37 s me
 - On 2026-12-25 a stall of 37 s ended k3s in spite of 60/45/5 s: the flags do not apply to the leases `k3s` and `k3s-etcd`, which gave up after their default of 30 s. k3s reads the times of these two only from `CATTLE_ELECTION_*`. Reproduced in a local container with `v1.37.4+k3s1`: 42 s with the old settings end k3s with `leaderelection lost for k3s-etcd`, with 120/90/10 s for all five it kept running through 75 s
 - The stall itself remains: the API answers slowly or not at all during that time, running pods are not affected
 - Price: when the server with the active `kube-controller-manager` is lost, nobody notices it before the lease expires. Measured on 2026-12-26 with three local servers: 173 s until `NotReady` with 120/90/10 s, 119 s with 60/45/5 s, 46 to 48 s when another server is lost. Hence 60/45/5 s for all five leases, above the longest stall of 37 s
-- Alerts to Discord (when the monitoring is back, `alert-rules.yaml`, group `k3s`): `K3sRestarted` (any start of k3s, also a planned one) and `EtcdDiskStalled` (a write took longer than 8 s; the leader election gives up after 45 s). Grafana dashboard "etcd": panels "Longest write to the WAL" (the spikes), "Disk stalls" (how many, red is the alert) and "k3s uptime". Only the journal shows whether a restart was a crash and the exact duration of a stall
+- Alerts to Discord (`alert-rules.yaml`, group `k3s`): `EtcdMemberMissing` (fewer than three members), `EtcdLeaderChanged` and `K3sRestarted` (both also when planned) and `EtcdDiskStalled` (a write took longer than 8 s; the leader election gives up after 45 s). Grafana dashboard "etcd": panels "Longest write to the WAL" (the spikes), "Disk stalls" (how many, red is the alert) and "k3s uptime". Only the journal shows whether a restart was a crash and the exact duration of a stall
 - Check on a node:
 
 ```bash
@@ -151,7 +151,7 @@ journalctl -u k3s --since "7 days ago" | grep -E "leaderelection lost|slow fdata
 
 - Debian package `prometheus-node-exporter` on every node, textfile dir `/var/lib/prometheus/node-exporter`
 - No node-exporter pod in the Prometheus stack (same port 9100; host textfile metrics only exist on the host)
-- Prometheus scrapes job `node-exporter` when the monitoring is back (`kubernetes/parked/`)
+- Prometheus scrapes them as job `node-exporter`, by the addresses of the tunnel between the nodes
 - Mounts of kubelet and k3s are excluded (`node_exporter_mount_points_exclude`)
 
 `node-update-status.timer` (hourly) writes `node-update-status.prom`:
@@ -175,7 +175,7 @@ The kubelet reports the usage of the whole disk for every `local-path` volume (t
 |---|---|
 | `node_pvc_used_bytes{namespace,persistentvolumeclaim}` | bytes the volume takes on the disk (`du`) |
 
-- Dashboard "Volumes" (`dashboard-volumes.yaml`, parked), no alert
+- Dashboard "Volumes" (`dashboard-volumes.yaml`), no alert
 - A volume whose PVC was deleted but whose directory is still there stays listed until the directory is gone
 - Check: `systemctl status node-pvc-usage.timer`, `curl -s localhost:9100/metrics | grep node_pvc_used_bytes`
 

@@ -72,11 +72,11 @@ Changes to `helm/prometheus.yaml`:
 
 Dashboards: `dashboard-backups.yaml` shows per watched CronJob the last success, the duration and the result (the restic textfile metrics no longer exist). `dashboard-status.yaml` loses the Docker panels, takes its limits from Task 1 and uses `cnpg_collector_up`. `dashboard-volumes.yaml` filters by node instead of `k8sdev01`.
 
-- [ ] **Step 1:** Write `tests/monitoring/stack-test.sh` with `tests/postgresql/lib/cluster.sh`: three nodes, the rendered chart, a small HTTP server in place of Discord. Checks: both Prometheus pods are on different nodes, one firing test alert arrives **exactly once**, it still arrives after the node with one Prometheus and one Alertmanager was stopped, every dashboard is loaded in Grafana. A second check needs no cluster: no file in `kubernetes/monitoring/` contains `docker01`, `k8sdev01` or `server.lan`
-- [ ] **Step 2:** Run it. Expected: FAIL, the files are still in `parked/`
-- [ ] **Step 3:** Move and change the files
-- [ ] **Step 4:** Run the test, `helm template`, `kubeconform`, `istioctl analyze`, `yamllint`. Expected: pass
-- [ ] **Step 5:** Commit `feat(monitoring): run Prometheus and Grafana in the new cluster`
+- [x] **Step 1:** Write `tests/monitoring/stack-test.sh` with `tests/postgresql/lib/cluster.sh`: three nodes, the rendered chart, a small HTTP server in place of Discord. Checks: both Prometheus pods are on different nodes, one firing test alert arrives **exactly once**, it still arrives after the node with one Prometheus and one Alertmanager was stopped, every dashboard is loaded in Grafana. A second check needs no cluster: no file in `kubernetes/monitoring/` contains `docker01`, `k8sdev01` or `server.lan`
+- [x] **Step 2:** Run it. Expected: FAIL, the files are still in `parked/`
+- [x] **Step 3:** Move and change the files
+- [x] **Step 4:** Run the test, `helm template`, `kubeconform`, `istioctl analyze`, `yamllint`. Expected: pass
+- [x] **Step 5:** Commit `feat(monitoring): run Prometheus and Grafana in the new cluster`
 - [ ] **Step 6 [operator]:** Check in Vault that `argocd/prometheus` has the three keys, names only
 - [ ] **Step 7 [operator]:** Push together with Tasks 1 and 3. Expected: all Applications `Healthy`, every target up at `https://prometheus.pcloud.rjst.de/targets`, login at `https://grafana.pcloud.rjst.de` through Keycloak works
 - [ ] **Step 8 [operator]:** Start a Job that fails: `kubectl --context nodecw -n storage create job --from=cronjob/check-backup alert-test --dry-run=client -o json`, with the command replaced by `false`, then apply it. Expected: `BackupFailed` arrives in Discord once, and resolves after the next successful run of `check-backup`. Delete the Job afterwards
@@ -91,8 +91,8 @@ Dashboards: `dashboard-backups.yaml` shows per watched CronJob the last success,
 - Tempo writes its metrics to both Prometheus instances by their pod names (`prometheus-prometheus-0` and `-1` of the Service `prometheus-operated`). The Service `prometheus-prometheus` would give them to one only
 - Alloy: the download of the GeoIP files keeps its limit of 60 s per file. If all attempts fail, the pod starts again
 
-- [ ] **Step 1:** Extend `stack-test.sh`: a log line written by a pod is found in Loki, a span sent to Tempo gives the same `traces_spanmetrics_calls_total` in both Prometheus instances. Run it. Expected: FAIL
-- [ ] **Step 2:** Move and change the files, run the test and the static checks. Expected: pass
-- [ ] **Step 3:** Commit `feat(monitoring): collect logs and traces in the new cluster`
+- [x] **Step 1:** Extend `stack-test.sh`: a log line written by a pod is found in Loki, a span sent to Tempo gives the same `traces_spanmetrics_calls_total` in both Prometheus instances. Run it. Expected: FAIL
+- [x] **Step 2:** Move and change the files, run the test and the static checks. Expected: pass
+- [x] **Step 3:** Commit `feat(monitoring): collect logs and traces in the new cluster`
 - [ ] **Step 4:** Before the push read `etcd_disk_wal_fsync_duration_seconds` from port 2381 of every node, there is no Prometheus yet that holds it
 - [ ] **Step 5 [operator]:** Push Tasks 1 to 3 together (decided by the operator on 2026-12-28, no day in between). Expected: the dashboard "Public traffic" shows requests, and a day later the fsync p99 is not clearly higher and no `EtcdLeaderChanged` came. Otherwise Tempo goes back to `parked/` first

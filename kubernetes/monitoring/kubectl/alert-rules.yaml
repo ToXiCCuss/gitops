@@ -184,7 +184,7 @@ spec:
             severity: warning
           annotations:
             summary: "The realm import of Keycloak failed or does not finish: kubectl -n keycloak logs job/keycloak-config (docs/keycloak.md: Realm as code)"
-        # Replaces DockerContainerNearMemoryLimit of the Docker time (limit 1920 MiB, 7-day peak was 1267 MiB). OOMKilled has its own rule.
+        # The 7-day peak was 1267 MiB. OOMKilled has its own rule.
         - alert: KeycloakNearMemoryLimit
           expr: (container_memory_working_set_bytes{namespace="keycloak", pod=~"keycloak-[0-9]+", container="keycloak"} / on(namespace, pod, container) kube_pod_container_resource_limits{resource="memory"}) > 0.9
           for: 15m

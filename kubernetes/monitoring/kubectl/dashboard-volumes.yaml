@@ -1,5 +1,5 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
-# Volume view: disk usage per local-path volume (PVC) of the k3s node. The kubelet reports the usage of the whole disk
+# Volume view: disk usage per local-path volume (PVC) of every node. The kubelet reports the usage of the whole disk
 # for these volumes, so the numbers come from node_pvc_used_bytes, which the node_exporter role writes from the volume
 # directories (ansible/roles/node_exporter/files/node-pvc-usage.sh), and from the filesystem metrics of the node.
 apiVersion: v1
@@ -98,8 +98,8 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "(1 - node_filesystem_avail_bytes{instance=~\"k8sdev01.*\",mountpoint=\"/\"} / node_filesystem_size_bytes{instance=~\"k8sdev01.*\",mountpoint=\"/\"}) * 100",
-              "legendFormat": "",
+              "expr": "(1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}) * 100",
+              "legendFormat": "{{instance}}",
               "refId": "A",
               "format": "time_series",
               "instant": true,
@@ -131,7 +131,7 @@ data:
             },
             "overrides": []
           },
-          "description": "Root disk of the k3s node (all volumes, images, logs and the system).",
+          "description": "Root disk of every node (all volumes, images, logs and the system).",
           "options": {
             "reduceOptions": {
               "calcs": [
@@ -164,8 +164,8 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "node_filesystem_avail_bytes{instance=~\"k8sdev01.*\",mountpoint=\"/\"}",
-              "legendFormat": "",
+              "expr": "node_filesystem_avail_bytes{mountpoint=\"/\"}",
+              "legendFormat": "{{instance}}",
               "refId": "A",
               "format": "time_series",
               "instant": true,
@@ -210,8 +210,8 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(node_pvc_used_bytes) / scalar(node_filesystem_size_bytes{instance=~\"k8sdev01.*\",mountpoint=\"/\"}) * 100",
-              "legendFormat": "",
+              "expr": "sum by (instance) (node_pvc_used_bytes) / on (instance) node_filesystem_size_bytes{mountpoint=\"/\"} * 100",
+              "legendFormat": "{{instance}}",
               "refId": "A",
               "format": "time_series",
               "instant": true,
@@ -224,7 +224,7 @@ data:
             },
             "overrides": []
           },
-          "description": "What the volumes take of the whole root disk. The rest is the system, images, logs and the Docker data.",
+          "description": "What the volumes take of the root disk of their node. The rest is the system, images and logs.",
           "options": {
             "reduceOptions": {
               "calcs": [
@@ -499,8 +499,8 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "node_filesystem_size_bytes{instance=~\"k8sdev01.*\",mountpoint=\"/\"} - node_filesystem_avail_bytes{instance=~\"k8sdev01.*\",mountpoint=\"/\"}",
-              "legendFormat": "used",
+              "expr": "node_filesystem_size_bytes{mountpoint=\"/\"} - node_filesystem_avail_bytes{mountpoint=\"/\"}",
+              "legendFormat": "{{instance}} used",
               "refId": "A",
               "format": "time_series"
             },
@@ -509,8 +509,8 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(node_pvc_used_bytes)",
-              "legendFormat": "all volumes",
+              "expr": "sum by (instance) (node_pvc_used_bytes)",
+              "legendFormat": "{{instance}} volumes",
               "refId": "B",
               "format": "time_series"
             }
@@ -526,7 +526,7 @@ data:
             },
             "overrides": []
           },
-          "description": "Used space of the root disk against the part that the volumes take.",
+          "description": "Used space of the root disks against the part that the volumes take.",
           "options": {
             "legend": {
               "displayMode": "table",

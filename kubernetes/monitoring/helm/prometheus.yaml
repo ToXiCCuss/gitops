@@ -32,6 +32,9 @@ spec:
               enabled: true
               # Internal only (no gateway): look at it with a port-forward to the service
               alertmanagerSpec:
+                # Two on different nodes: both get every alert, only one of them tells Discord
+                replicas: 2
+                podAntiAffinity: hard
                 resources:
                   # The operator defaults the memory request to 200Mi, which would exceed the limit
                   requests:
@@ -43,9 +46,9 @@ spec:
               config:
                 route:
                   receiver: discord
+                  # A lost node fires many alerts at once, one message per kind is enough
                   group_by:
                     - alertname
-                    - instance
                   group_wait: 30s
                   group_interval: 5m
                   repeat_interval: 12h
@@ -59,6 +62,10 @@ spec:
             grafana:
               enabled: true
               fullnameOverride: grafana
+              # A lost node is noticed after about 50 s, then the pod moves after 60 s instead of 300 s
+              tolerations:
+                - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
+                - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
               # 7 days at most 757 MiB and 0.11 cores
               resources:
                 requests:
@@ -126,12 +133,14 @@ spec:
                     sourceLabels:
                       - node
                     targetLabel: instance
-            # The control plane endpoints need an IP (the chart builds an Endpoints object from them): the fixed node address
-            # k3s_node_ip of the Ansible role k3s (dummy interface), which does not change with the public IP of the host.
+            # The control plane endpoints need an IP (the chart builds an Endpoints object from them): the addresses of the nodes
+            # in their tunnel, which do not change with the public IP.
             kubeControllerManager:
               enabled: true
               endpoints:
-                - 10.254.0.1
+                - 10.254.0.11
+                - 10.254.0.12
+                - 10.254.0.13
             coreDns:
               enabled: true
             kubeDns:
@@ -139,19 +148,29 @@ spec:
             kubeEtcd:
               enabled: true
               endpoints:
-                - 10.254.0.1
+                - 10.254.0.11
+                - 10.254.0.12
+                - 10.254.0.13
             kubeScheduler:
               enabled: true
               endpoints:
-                - 10.254.0.1
+                - 10.254.0.11
+                - 10.254.0.12
+                - 10.254.0.13
             kubeProxy:
               enabled: true
               endpoints:
-                - 10.254.0.1
+                - 10.254.0.11
+                - 10.254.0.12
+                - 10.254.0.13
             kubeStateMetrics:
               enabled: true
             kube-state-metrics:
               fullnameOverride: kube-state-metrics
+              # Without it nobody sees the lost node, so it moves early
+              tolerations:
+                - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
+                - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
               selfMonitor:
                 enabled: true
               resources:
@@ -176,8 +195,8 @@ spec:
                       sourceLabels:
                         - __meta_kubernetes_pod_node_name
                       targetLabel: kubernetes_node
-            # No node-exporter pod: every host (docker01 and the k3s node) runs the exporter from the Ansible role
-            # node_exporter, which also writes the textfile metrics (backups, deploy, updates). The hosts are scraped
+            # No node-exporter pod: every node runs the exporter from the Ansible role
+            # node_exporter, which also writes the textfile metrics (volumes, updates). They are scraped
             # by the job node-exporter below. The pod would use the port 9100 of the host as well.
             nodeExporter:
               enabled: false
@@ -200,8 +219,13 @@ spec:
               podMonitor:
                 enabled: true
               enabled: true
+              # The two instances have slightly different values: without it the lines of a panel jump between them
+              service:
+                sessionAffinity: ClientIP
               prometheusSpec:
-                replicas: 1
+                # Two on different nodes, both scrape everything and send every alert
+                replicas: 2
+                podAntiAffinity: hard
                 replicaExternalLabelName: "replica"
                 ruleSelectorNilUsesHelmValues: false
                 serviceMonitorSelectorNilUsesHelmValues: false
@@ -209,7 +233,7 @@ spec:
                 retention: 7d
                 storageSpec:
                   volumeClaimTemplate:
-                    # PVC data-prometheus-prometheus-0; the operator would otherwise repeat the name of the resource
+                    # PVC data-prometheus-prometheus-<n>; the operator would otherwise repeat the name of the resource
                     metadata:
                       name: data
                     spec:
@@ -263,27 +287,14 @@ spec:
                     scrape_interval: 30s
                     metrics_path: /metrics
                     static_configs:
-                      # The Kubernetes dashboards filter on cluster="$cluster", and the Kubernetes node has no cluster
-                      # label. A label on the Docker host keeps it out of those views (it has its own dashboards).
-                      - targets:
-                          - docker01.server.lan:9100
-                        labels:
-                          cluster: docker
-                      # k8sdev01 by its NetBird name, like docker01 (the pod CIDR may reach the host in UFW)
-                      - targets:
-                          - k8sdev01.server.lan:9100
-                    relabel_configs:
-                      - target_label: job
-                        replacement: node-exporter
-                  - job_name: postgres-exporter
-                    scrape_interval: 30s
-                    metrics_path: /metrics
-                    static_configs:
-                      - targets:
-                          - docker01.server.lan:9187
-                    relabel_configs:
-                      - target_label: job
-                        replacement: postgres-exporter
+                      # The addresses of the tunnel between the nodes (Ansible role wireguard). instance is the name of the node,
+                      # as in the metrics of the kubelet
+                      - targets: ["10.254.0.11:9100"]
+                        labels: {instance: nodecw01}
+                      - targets: ["10.254.0.12:9100"]
+                        labels: {instance: nodecw02}
+                      - targets: ["10.254.0.13:9100"]
+                        labels: {instance: nodecw03}
             thanosRuler:
               enabled: false
   syncPolicy:

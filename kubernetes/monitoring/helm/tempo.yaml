@@ -37,7 +37,6 @@ spec:
               # (prometheusSpec.enableRemoteWriteReceiver), the processors have to be switched on in the overrides too.
               metricsGenerator:
                 enabled: true
-                remoteWriteUrl: http://prometheus-prometheus.prometheus:9090/api/v1/write
                 processor:
                   service_graphs:
                     # Only peer.service names a node without its own spans: external hosts (set by the Istio Telemetry
@@ -49,12 +48,19 @@ spec:
                   span_metrics: {}
                 storage:
                   path: /var/tempo/generator/wal
+                  # Each instance by its name, the Service would give the metrics to one of them only
+                  remote_write:
+                    - url: http://prometheus-prometheus-0.prometheus-operated.prometheus:9090/api/v1/write
+                    - url: http://prometheus-prometheus-1.prometheus-operated.prometheus:9090/api/v1/write
               overrides:
                 defaults:
                   metrics_generator:
                     processors:
                       - service-graphs
                       - span-metrics
+            # The volume is on the disk of this node. RustFS and the NetBird server are on the two others
+            nodeSelector:
+              kubernetes.io/hostname: nodecw01
             persistence:
               enabled: true
               size: 5Gi

@@ -91,6 +91,15 @@ istioctl verify-install -f istio/istio-operator.yaml
 - The internal gateway (`istio-internal-gateway`) is an Argo CD Application in `kubernetes/infra/helm`, not part of this file
 - Not tracked by Renovate (version is passed to the scripts)
 
+#### Metrics and alerts (Prometheus, Alertmanager)
+
+- Two instances each on different nodes, so alerts still arrive while one node is off. Both Prometheus send every alert, the two Alertmanager agree on one message to Discord
+- Alerts of the same kind come in one message (`group_by: alertname`): a lost node fires many at once
+- kube-state-metrics and Grafana leave a lost node after 60 s instead of 300 s. The loss of a node is therefore reported after five to six minutes (`NodeNotReady`)
+- Nobody inside reports that the whole cluster or its internet access is gone, that comes from the hoster
+- `https://prometheus.pcloud.rjst.de` (targets, alerts) and `https://grafana.pcloud.rjst.de`. Alertmanager has no address: `kubectl -n prometheus port-forward svc/prometheus-alertmanager 9093`
+- Tests: `tests/monitoring/alerts-test.sh` (every rule with its cases) and `tests/monitoring/stack-test.sh` (the whole stack in a local cluster, one node is switched off)
+
 #### Distributed tracing (Tempo)
 
 Sidecars and gateways send spans as OTLP/gRPC to Tempo (`monitoring/helm/tempo.yaml`, namespace `tempo`, ClusterIP only).
@@ -98,13 +107,13 @@ Sidecars and gateways send spans as OTLP/gRPC to Tempo (`monitoring/helm/tempo.y
 - `meshConfig.extensionProviders` in `istio/istio-operator.yaml` defines provider `tempo`: run `istioctl install` **before** the `Telemetry` resource (`infra/kubectl/kube-istio-telemetry.yaml`) syncs, else istiod rejects the unknown provider. Restart workloads in `istio-injection: enabled` namespaces afterwards
 - `Telemetry` samples 100% mesh-wide (low traffic); lower `randomSamplingPercentage` if Tempo grows, or override per namespace
 - Apps must pass trace headers on (Spring Boot: Micrometer Tracing with OpenTelemetry bridge, W3C `traceparent`), else every hop is its own trace. Put `traceId` into the log pattern
-- Tempo derives RED metrics and service graph and writes them to Prometheus (`prometheusSpec.enableRemoteWriteReceiver`); Grafana reads via datasource `Tempo` (Explore -> Tempo -> Service Graph). Traces kept 48 h, not backed up
+- Tempo derives RED metrics and service graph and writes them to both Prometheus instances (`prometheusSpec.enableRemoteWriteReceiver`); Grafana reads via datasource `Tempo` (Explore -> Tempo -> Service Graph). Traces kept 48 h, not backed up
 
 #### Logs (Loki, Alloy)
 
 | Part | Detail |
 |---|---|
-| Loki | `monitoring/helm/loki.yaml`, namespace `loki`, one pod, filesystem storage, 7 days, no backup, cluster-internal only (`loki.loki:3100`, no gateway entry) |
+| Loki | `monitoring/helm/loki.yaml`, namespace `loki`, one pod on `nodecw01`, filesystem storage, 7 days, no backup, cluster-internal only (`loki.loki:3100`, no gateway entry) |
 | Alloy | `monitoring/helm/alloy.yaml`, namespace `alloy`, reads logs of all pods via the Kubernetes API, pushes to Loki |
 | Labels | only `namespace`, `pod`, `container`, `app`; ids like `traceId` are never labels: `{app="er-launcher-service"} \|= "<id>"` |
 | Datasources | `Loki` and `Tempo` from ConfigMap `monitoring/kubectl/loki.yaml`; trace id in a log line opens the trace (expects `[app,traceId,spanId]` or ECS JSON `"traceId"`) and back |
@@ -137,7 +146,7 @@ The PodMonitor `monitoring/kubectl/argocd-metrics.yaml` keeps only `argocd_app_i
 
 Both AVP plugins fail the whole render as soon as one step fails (sealed Vault after a reboot, missing Vault key), so Argo CD keeps the live state and syncs nothing. A partial render would be pruned against: that deleted the namespaces of `secrets/namespaces.yaml` on 2026-12-05, which therefore also carry `Prune=false`.
 
-More alerts to Discord (`alert-rules.yaml`): group `kubernetes-workloads`: `PodCrashLooping` (CrashLoopBackOff for 10 min), `ContainerOOMKilled` (at once, on the restart after an OOM kill), `PodNotReady` (15 min not ready, Ready unknown, or stuck in phase Pending/Unknown, one alert per pod; not for Job pods and finished pods, not in `vault` and `keycloak`), `VaultNotReady` (5 min; the readiness probe of `vault-N` also fails while Vault is sealed, so this catches a sealed Vault), `WorkloadIncomplete` (Deployment or StatefulSet below its replicas for 15 min). Group `keycloak`: `KeycloakNotReady` (critical, no ready pod for 5 min: a pod that is not ready, a missing pod or failing kube-state-metrics; no SSO login meanwhile), `KeycloakRealmImportFailed` (warning, the Job `keycloak-config` has failed pods and is not complete for 10 min) and `KeycloakNearMemoryLimit` (warning, above 90 % of the memory limit for 15 min). Group `cert-manager`: `CertificateExpiresSoon` (less than 14 days left for 1 h; renewal normally happens at 30 days; a certificate that was never issued reports expiry 0 and only triggers `CertificateNotReady`) and `CertificateNotReady` (1 h). Dashboard **Certificates** in folder Infrastructure (`dashboard-certificates.yaml`), fed by the ServiceMonitor of the cert-manager chart (`infra/helm/cert-manager.yaml`).
+More alerts to Discord: the backups ([backups.md](backups.md)), PostgreSQL ([databases.md](databases.md#monitoring)), the hosts and etcd ([ansible.md](ansible.md)) and these of `alert-rules.yaml`: `NodeNotReady` (3 min). Group `kubernetes-workloads`: `PodCrashLooping` (CrashLoopBackOff for 10 min), `ContainerOOMKilled` (at once, on the restart after an OOM kill), `PodNotReady` (15 min not ready, Ready unknown, or stuck in phase Pending/Unknown, one alert per pod; not for Job pods and finished pods, not in `vault` and `keycloak`), `VaultNotReady` (5 min; the readiness probe of `vault-N` also fails while Vault is sealed, so this catches a sealed Vault), `WorkloadIncomplete` (Deployment or StatefulSet below its replicas for 15 min). Group `keycloak`: `KeycloakNotReady` (critical, no ready pod for 5 min: a pod that is not ready, a missing pod or failing kube-state-metrics; no SSO login meanwhile), `KeycloakRealmImportFailed` (warning, the Job `keycloak-config` has failed pods and is not complete for 10 min) and `KeycloakNearMemoryLimit` (warning, above 90 % of the memory limit for 15 min). Group `cert-manager`: `CertificateExpiresSoon` (less than 14 days left for 1 h; renewal normally happens at 30 days; a certificate that was never issued reports expiry 0 and only triggers `CertificateNotReady`) and `CertificateNotReady` (1 h). Dashboard **Certificates** in folder Infrastructure (`dashboard-certificates.yaml`), fed by the ServiceMonitor of the cert-manager chart (`infra/helm/cert-manager.yaml`).
 
 ### 2. Deploy Vault standalone
 

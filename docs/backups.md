@@ -26,7 +26,11 @@ flowchart LR
 
 - Only the offsite sync writes to pCloud
 - At most six hours of the databases are lost, plus the time of the sync when RustFS is lost too
-- **Nobody is told about a failed job until the monitoring runs in the cluster.** Look once a day: `kubectl get jobs -A | grep backup`
+- Alerts to Discord (`alert-rules-backups.yaml`), dashboard "Backups":
+  - `BackupFailed`: a run failed and none succeeded since. Resolves with the next successful run
+  - `BackupTooOld`, `BackupNeverSucceeded`: no success for 8 h (databases, offsite sync), 26 h (the nightly ones) or 3 h (`rustfs-setup`)
+  - `BackupCronJobMissing`: a CronJob is gone or suspended
+  - `JobRunsTooLong`: any job that runs for more than 45 minutes, for example because it hangs
 - **Not covered:** etcd (the cluster is built from Git), metrics, logs and traces. Forgejo follows with its service
 - Restorable: by hand once per quarter, from **pCloud**
 

@@ -258,7 +258,7 @@ Never run two instances against one database or one restic repository.
 - The data exists only in pCloud until step 3 is done. Nothing writes to `/Backups/before-wipe` before the apps run
 - Something that was in no backup is lost
 - Whether three etcd members run stably on these disks is only known after about two weeks. If not: Plan B
-- Until the monitoring runs (step 5) nobody is told about a failed backup
+- Nothing inside the cluster can report that the whole cluster is gone. The hoster tells the operator
 
 ## Rollback
 

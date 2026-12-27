@@ -20,7 +20,7 @@ spec:
           value: |
             fullnameOverride: alloy
             # Reads the logs of all pods through the Kubernetes API (loki.source.kubernetes), so one pod is enough
-            # and it needs no host path. The logs of docker01 are not collected.
+            # and it needs no host path.
             # A dollar sign is written twice in this file: ArgoCD turns a double one into a single one and replaces a single
             # one followed by a name with an empty string.
             controller:

@@ -1,5 +1,5 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
-# Overview of the targets, PostgreSQL, the firing alerts, the backup age (details: dashboard Backups), the disk usage, the Docker deploy,
+# Overview of the targets, PostgreSQL, the firing alerts, the backup age (details: dashboard Backups), the disk usage,
 # the apply of the declared databases, and the OS updates of the hosts, see alert-rules*.yaml.
 apiVersion: v1
 kind: ConfigMap
@@ -165,7 +165,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "min(pg_up) or vector(0)",
+              "expr": "min(cnpg_collector_up) or vector(0)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -219,7 +219,7 @@ data:
         {
           "id": 3,
           "type": "bargauge",
-          "title": "Backup age (alert after 26 h)",
+          "title": "Backup age, 100 % is the alert limit",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -236,31 +236,19 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "time() - backup_last_success_timestamp_seconds",
-              "legendFormat": "{{backup}}",
-              "instant": true,
-              "range": false,
-              "format": "time_series",
-              "refId": "A"
-            },
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "prometheus"
-              },
-              "expr": "time() - kube_cronjob_status_last_successful_time{cronjob=~\".*backup.*\"}",
+              "expr": "(time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"postgresql-backup|offsite-sync-backup\"})) / (8 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"vault-backup|netbird-backup|check-backup\"})) / (26 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=\"rustfs-setup\"})) / (3 * 3600)",
               "legendFormat": "{{cronjob}}",
               "instant": true,
               "range": false,
               "format": "time_series",
-              "refId": "B"
+              "refId": "A"
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
+              "unit": "percentunit",
               "min": 0,
-              "max": 172800,
+              "max": 1.2,
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -270,14 +258,15 @@ data:
                   },
                   {
                     "color": "yellow",
-                    "value": 79200
+                    "value": 0.85
                   },
                   {
                     "color": "red",
-                    "value": 93600
+                    "value": 1
                   }
                 ]
-              }
+              },
+              "decimals": 0
             },
             "overrides": []
           },
@@ -520,136 +509,17 @@ data:
           }
         },
         {
-          "id": 13,
-          "type": "stat",
-          "title": "Docker deploy: last success (every 3 h 08-20, alert after 6 h by day)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 24,
-            "w": 12,
-            "h": 4
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "prometheus"
-              },
-              "expr": "time() - gitops_deploy_last_success_timestamp_seconds",
-              "legendFormat": "",
-              "instant": true,
-              "range": false,
-              "format": "time_series",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "decimals": 0,
-              "noValue": "Keine Daten",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "yellow",
-                    "value": 46800
-                  },
-                  {
-                    "color": "red",
-                    "value": 90000
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "background",
-            "graphMode": "none",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            }
-          }
-        },
-        {
-          "id": 14,
-          "type": "stat",
-          "title": "Docker deploy: deployed commit",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "gridPos": {
-            "x": 12,
-            "y": 24,
-            "w": 12,
-            "h": 4
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "prometheus"
-              },
-              "expr": "gitops_deploy_revision_info",
-              "legendFormat": "{{revision}}",
-              "instant": true,
-              "range": false,
-              "format": "time_series",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "none",
-              "decimals": 0,
-              "noValue": "Keine Daten",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "blue",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "none",
-            "graphMode": "none",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "textMode": "name"
-          }
-        },
-        {
           "id": 19,
           "type": "stat",
-          "title": "Databases apply: last success (every 3 h, PostgreSQL 08:30-20:30, alert after 6 h by day)",
+          "title": "Databases apply: last success (every 30 min, 08:00-20:30, alert after 90 min by day)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
           "gridPos": {
             "x": 0,
-            "y": 28,
-            "w": 12,
+            "y": 24,
+            "w": 24,
             "h": 4
           },
           "targets": [
@@ -658,8 +528,8 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "time() - gitops_databases_last_success_timestamp_seconds",
-              "legendFormat": "{{dbms}}",
+              "expr": "time() - max by (cronjob) (kube_cronjob_status_last_successful_time{namespace=\"postgresql\", cronjob=\"postgresql-apply\"})",
+              "legendFormat": "{{cronjob}}",
               "instant": true,
               "range": false,
               "format": "time_series",
@@ -670,7 +540,7 @@ data:
             "defaults": {
               "unit": "s",
               "decimals": 0,
-              "noValue": "Keine Daten",
+              "noValue": "No data",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -699,62 +569,6 @@ data:
                 "lastNotNull"
               ]
             }
-          }
-        },
-        {
-          "id": 20,
-          "type": "stat",
-          "title": "Databases apply: applied commit",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "gridPos": {
-            "x": 12,
-            "y": 28,
-            "w": 12,
-            "h": 4
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "prometheus"
-              },
-              "expr": "gitops_databases_revision_info",
-              "legendFormat": "{{dbms}}: {{revision}}",
-              "instant": true,
-              "range": false,
-              "format": "time_series",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "none",
-              "decimals": 0,
-              "noValue": "Keine Daten",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "blue",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "none",
-            "graphMode": "none",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "textMode": "name"
           }
         },
         {
@@ -767,7 +581,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 32,
+            "y": 28,
             "w": 24,
             "h": 5
           },

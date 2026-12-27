@@ -26,7 +26,7 @@ Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart
 
 ## Alerts
 
-Not active before the monitoring runs again. Group `keycloak` in `kubernetes/parked/monitoring/kubectl/alert-rules.yaml` (to Discord, [kubernetes.md](kubernetes.md)):
+Group `keycloak` in `kubernetes/monitoring/kubectl/alert-rules.yaml` (to Discord, [kubernetes.md](kubernetes.md)):
 
 - `KeycloakNotReady` (critical, 5 min): no ready pod, so no SSO login. Look at `kubectl -n keycloak get pods` and the logs of `keycloak-0`; a database that is not reachable ([databases.md](databases.md)) is the usual cause
 - `KeycloakRealmImportFailed` (warning, 10 min): the Job `keycloak-config` did not finish; `kubectl -n keycloak logs job/keycloak-config`. It stays until the next sync of `infra-kubectl` replaces the Job
