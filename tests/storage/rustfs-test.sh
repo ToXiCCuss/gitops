@@ -13,7 +13,8 @@ readonly CLIENT="gitops-test-storage-client"
 readonly STORAGE_IMAGE="gitops-test-storage-client"
 readonly VAULT_IMAGE="hashicorp/vault:2.2.2"
 readonly ROOT_ACCESS_KEY="testroot"
-readonly ROOT_SECRET_KEY="only-for-this-test"
+# Base64 like the real one
+readonly ROOT_SECRET_KEY="only+for/this+test/0000000000000="
 readonly SOURCE="/pcloud/before-wipe"
 
 native_path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
@@ -120,6 +121,16 @@ check_setup() {
   assert_equals "and changes no key" "$keys" "$(all_keys)"
 }
 
+# curl signs a "+" in the access key in another way than RustFS, which then answers "does not exist"
+check_unusable_root_key() {
+  local output status=0
+  vault_command kv patch docker/rustfs RUSTFS_ACCESS_KEY="test+root" >/dev/null
+  output=$(run_script setup_rustfs.sh) || status=$?
+  assert_equals "a root access key with special characters is refused" 1 "$status"
+  assert_contains "with the reason" "letters and digits" "$output"
+  vault_command kv patch docker/rustfs RUSTFS_ACCESS_KEY="$ROOT_ACCESS_KEY" >/dev/null
+}
+
 check_restore() {
   local output status=0
   output=$(in_client "RESTORE_SOURCE=/pcloud/missing $WORK_DIR/scripts/storage/restore_buckets.sh" 2>&1) || status=$?
@@ -152,6 +163,7 @@ main() {
   prepare_vault
   fill_source
   check_setup
+  check_unusable_root_key
   check_restore
   check_second_restore
   finish_tests

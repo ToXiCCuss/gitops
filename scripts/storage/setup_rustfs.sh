@@ -182,6 +182,9 @@ read_root_key() {
         || { error "no RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY in $VAULT_KV_MOUNT/rustfs ($(vault_errors "$response"))"; return 1; }
     ROOT_ACCESS_KEY="${keys%% *}"
     ROOT_SECRET_KEY="${keys#* }"
+    # curl signs special characters in the access key in another way than RustFS, which then answers "does not exist"
+    [[ "$ROOT_ACCESS_KEY" =~ ^[A-Za-z0-9]+$ ]] \
+        || { error "RUSTFS_ACCESS_KEY in $VAULT_KV_MOUNT/rustfs may only have letters and digits"; return 1; }
 }
 
 # rustfs_admin <PUT|POST> <path and query> [body file]: a request to the admin API as root. The root key goes to curl

@@ -88,7 +88,7 @@ kubectl -n storage logs -f job/rustfs-setup-now
 
 - **New bucket or identity:** `storage/identities.json`. With `vaultCopy` (`path`, `accessKey`, `secretKey`) the keys are merged into the secret of the app; the policy `docker-s3-keys` (`kube-vault-config.yaml`) needs the same path
 - **Delete:** a bucket under `removedBuckets` is deleted with all objects (irreversible), a name under `removedIdentities` loses its user and policy
-- **Root key:** Vault `docker/rustfs` (`RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`). The console has no login with Keycloak until Keycloak runs in the cluster
+- **Root key:** Vault `docker/rustfs` (`RUSTFS_ACCESS_KEY` only letters and digits, `RUSTFS_SECRET_KEY`), restart `rustfs-0` after a change. The console has no login with Keycloak until Keycloak runs in the cluster
 - **CORS:** `RUSTFS_CORS_ALLOWED_ORIGINS` lists the origins whose pages may call the S3 from a browser. It grants no access, every request still needs a signature
 
 ### Restore from pCloud
