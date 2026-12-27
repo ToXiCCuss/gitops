@@ -20,11 +20,15 @@ node_exporter_hosts:
    - docker01
    - k8sdev01
    - nodecw01
+   - nodecw02
+   - nodecw03
 
 # The k3s node: the kubelet cannot report the usage of local-path volumes, the exporter writes it from the directories
 node_exporter_pvc_usage_hosts:
    - k8sdev01
    - nodecw01
+   - nodecw02
+   - nodecw03
 
 # Runs deploy.sh regularly (systemd timer). Needs the Docker projects and Vault, so only Docker hosts
 gitops_deploy_hosts:
@@ -36,6 +40,8 @@ firewall_hosts:
    - docker01
    - k8sdev01
    - nodecw01
+   - nodecw02
+   - nodecw03
 
 # The client is installed here, the join is manual (netbird up --setup-key ...). Hosts in
 # this list only get an active firewall once they are connected to NetBird.
@@ -57,6 +63,8 @@ ssh_authorized_keys:
 k3s_hosts:
    - k8sdev01
    - nodecw01
+   - nodecw02
+   - nodecw03
 
 # ── Per-host configuration (plain, NOT secret) ───────────────────────────────
 # Non-confidential settings that differ per host: an entry under the hostname wins
@@ -98,6 +106,8 @@ host_config:
 # Example: nodecw01: { public_address: 192.0.2.11, cluster_address: 10.254.0.11, wireguard_public_key: "..." }
 k3s_nodes:
   nodecw01: { public_address: 89.106.75.197, cluster_address: 10.254.0.11, wireguard_public_key: "+YC3YLK1UcC4jNrJ7wAUX76iLlSAANkPW55dFqV5rzE=" }
+  nodecw02: { public_address: 5.231.252.35, cluster_address: 10.254.0.12, wireguard_public_key: "42N595R1VI8OvYBh6hF8229ACtVHy3khfCIElp98OH4=" }
+  nodecw03: { public_address: 5.249.161.53, cluster_address: 10.254.0.13, wireguard_public_key: "uuOh3zQUk+rwsEZqbnSljJwbAS71+BKukerIVtpULyc=" }
 
 # Tunnel between the nodes. It carries everything between them: etcd, the k3s API and the pod network
 wireguard_hosts: "{{ k3s_nodes.keys() | list }}"
