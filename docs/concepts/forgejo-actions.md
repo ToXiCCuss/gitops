@@ -89,7 +89,7 @@ Added in parallel to the subjects of `jenkins`, which were removed at the end:
 - `kubernetes/cicd/kubectl/helm-deployer.yaml`: ServiceAccount `helm-deployer` in `forgejo-runner`, subjects for `istio-system`, `istio-internal`, `developer-portal`
 - `kubernetes/spring/kubectl/helm-deployer.yaml`: subject in `dev` and `prod`
 - `kubernetes/cicd/kubectl/testcontainers.yaml`: subject `pipeline` for the Role `kubedock`
-- `kubernetes/infra/kubectl/kube-vault-config.yaml`: Kubernetes auth role `ci` for `forgejo-runner` (`pipeline`, `helm-deployer`) with the existing policy `jenkins`. The mount `jenkins/` and the policy outlive Jenkins, the jobs read them; renaming is optional
+- `kubernetes/infra/kubectl/kube-vault-config.yaml`: Kubernetes auth role `ci` for `forgejo-runner` (`pipeline`, `helm-deployer`) with the existing policy `jenkins`. The mount `jenkins/` and the policy outlived Jenkins; with the new cluster they are called `forgejo/` and `ci`
 - `kubernetes/secrets/`: namespace `forgejo-runner` and the Secret with the registration token
 
 Later improvement, not part of this concept: Forgejo 15 issues OIDC tokens per job with repository and branch. Vault could then give production secrets only to `master`.
@@ -193,7 +193,7 @@ Done on 2026-12-23. The merge removed the Application, Gateway, NetBird resource
 
 The Application had no finalizer, so the merge left Jenkins running. By hand afterwards: namespace `jenkins` deleted (with the Jenkins home, no backup), `argocd/data/jenkins` deleted in Vault.
 
-- **Keep** the KV engine `jenkins/` and the policy `jenkins`: every job of Forgejo Actions reads them through the role `ci`
+- **Keep** the KV engine and the policy (`forgejo/` and `ci`, before the new cluster both `jenkins`): every job of Forgejo Actions reads them through the role `ci`
 - **Keep** the GitHub App: it is still needed for `gitops`, which stays on GitHub
 
 ## Rollback

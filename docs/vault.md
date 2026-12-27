@@ -7,7 +7,7 @@ flowchart LR
   subgraph cluster["Kubernetes"]
     vault[("Vault")]
     avp["Argo CD + AVP plugin"] -->|"k8s auth, role argocd, reads argocd/"| vault
-    runner["Forgejo Actions jobs"] -->|"k8s auth, role ci, reads jenkins/"| vault
+    runner["Forgejo Actions jobs"] -->|"k8s auth, role ci, reads forgejo/"| vault
     vco["Vault Config Operator"] -->|"k8s auth, role vault-config"| vault
     unsealer["vault-unsealer"] -->|unseal| vault
   end
@@ -20,7 +20,7 @@ flowchart LR
 | Engine | Content | Reader |
 |---|---|---|
 | `argocd` | secrets of the Kubernetes apps (`argocd/data/<app>`), restic passwords (`restic-backup`), root key of RustFS (`rustfs`), S3 keys (`s3/<identity>`), access to pCloud (`offsite-sync`) | Argo CD AVP plugin, CronJob `rustfs-setup` (role `rustfs_setup`: only `rustfs` and `s3/`) |
-| `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Forgejo Actions, Spring apps |
+| `forgejo`, `dev`, `prod` | pipeline secrets (`forgejo/pipeline`; the secrets of Forgejo itself are in `argocd/forgejo`) and Spring app secrets | Forgejo Actions, Spring apps |
 | `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the CronJob `postgresql-apply` (role `database_apply`) |
 
 The AVP plugin (`avp-helm`/`avp`) reads at sync time: a missing path makes that Application fail to render, so populate Vault **before** the `secrets` app is applied. No script is needed, only the `vault` CLI and `kubectl`. On a fresh setup reach Vault by port-forward (`kubectl port-forward -n vault svc/vault 8200:8200`, `export VAULT_ADDR=http://127.0.0.1:8200`); later `https://vault.pcloud.rjst.de` works over NetBird.
@@ -54,7 +54,7 @@ RESTIC_REPOSITORY=rclone:pCloud:/Backups/nodecw/vault/raft scripts/vault/vault_r
 ## KV engines and Kubernetes auth
 
 ```bash
-for engine in argocd jenkins dev prod databases; do vault secrets enable -path=$engine -version=2 kv; done
+for engine in argocd forgejo dev prod databases; do vault secrets enable -path=$engine -version=2 kv; done
 ```
 
 Kubernetes auth lets workloads log in with their ServiceAccount: `vault auth enable kubernetes`, the configuration comes from `vault_restore.sh --finish`.
@@ -73,7 +73,7 @@ EOF
 vault write auth/kubernetes/role/argocd bound_service_account_names=argocd-repo-server bound_service_account_namespaces=argocd policies=argocd ttl=24h audience=https://kubernetes.default.svc.cluster.local
 ```
 
-- The jobs of Forgejo Actions read `jenkins/data/jenkins` via role `ci` with the token of the job pod (ServiceAccounts `pipeline` and `helm-deployer` in `forgejo-runner`; helm needs no kubeconfig). Engine and policy keep the name `jenkins` from the time before Forgejo Actions: **do not delete them**
+- The jobs of Forgejo Actions read `forgejo/data/pipeline` via role `ci` with the token of the job pod (ServiceAccounts `pipeline` and `helm-deployer` in `forgejo-runner`; helm needs no kubeconfig). The path is the default of `actions/vault-secrets` in `cicd-library`
 - Spring apps do not read Vault at runtime yet (Vault Agent / Spring Cloud Vault is a later step, app by app)
 
 ## Secrets
@@ -199,7 +199,7 @@ The [vault-config-operator](https://github.com/redhat-cop/vault-config-operator)
 
 | In Git (operator) | By hand |
 |---|---|
-| policies + roles `argocd`, `spring_dev`, `spring_prod`; role `ci` with policy `jenkins`; roles `rustfs_setup`, `vault_snapshot` and `database_apply` of the CronJobs with their policies; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, every secret value |
+| policies + roles `argocd`, `spring_dev`, `spring_prod`; role `ci` with policy `ci`; roles `rustfs_setup`, `vault_snapshot` and `database_apply` of the CronJobs with their policies; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, every secret value |
 
 Every resource names ServiceAccount `vault/vault-config` and Vault role `vault-config`. Create the role once, **before the first sync**, with an admin token inside the Vault pod (`kubectl -n vault exec -it vault-0 -- sh`, then `vault login`). The policy is as powerful as an admin (the operator may create policies):
 

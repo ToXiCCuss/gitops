@@ -72,7 +72,7 @@ One user for all automation, one token per purpose with only the scopes it needs
 
 | Token | Scopes | In Vault |
 |---|---|---|
-| pipelines | `package` and `repository`: read and write | `jenkins/jenkins`, key `FORGEJO_TOKEN` (the user is `FORGEJO_USERNAME`) |
+| pipelines | `package` and `repository`: read and write | `forgejo/pipeline`, key `FORGEJO_TOKEN` (the user is `FORGEJO_USERNAME`) |
 | `renovate` | `repository` and `issue`: read and write, `user` and `organization`: read | `argocd/renovate` ([updates.md](updates.md#repositories-in-forgejo)) |
 | `developer-portal` | `repository` and `organization`: read and write | `argocd/developer-portal` ([below](#developer-portal)) |
 

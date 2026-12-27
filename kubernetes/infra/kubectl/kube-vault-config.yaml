@@ -62,8 +62,8 @@ spec:
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: Policy
 metadata:
-  # The secrets of the pipelines. The name comes from Jenkins, like the KV engine jenkins that the jobs still read
-  name: jenkins
+  # The secrets of the pipelines
+  name: ci
   namespace: vault
 spec:
   authentication:
@@ -73,7 +73,7 @@ spec:
       name: vault-config
   type: acl
   policy: |
-    path "jenkins/data/*" {
+    path "forgejo/data/*" {
       capabilities = ["read"]
     }
 
@@ -93,7 +93,7 @@ spec:
       name: vault-config
   path: kubernetes
   policies:
-    - jenkins
+    - ci
   targetNamespaces:
     targetNamespaces:
       - forgejo-runner
