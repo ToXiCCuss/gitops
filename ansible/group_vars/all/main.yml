@@ -97,7 +97,7 @@ host_config:
 #   wireguard_public_key: no secret. The role wireguard creates the key pair on the host and prints this part
 # Example: nodecw01: { public_address: 192.0.2.11, cluster_address: 10.254.0.11, wireguard_public_key: "..." }
 k3s_nodes:
-  nodecw01: { public_address: 89.106.75.197, cluster_address: 10.254.0.11 }
+  nodecw01: { public_address: 89.106.75.197, cluster_address: 10.254.0.11, wireguard_public_key: "+YC3YLK1UcC4jNrJ7wAUX76iLlSAANkPW55dFqV5rzE=" }
 
 # Tunnel between the nodes. It carries everything between them: etcd, the k3s API and the pod network
 wireguard_hosts: "{{ k3s_nodes.keys() | list }}"
