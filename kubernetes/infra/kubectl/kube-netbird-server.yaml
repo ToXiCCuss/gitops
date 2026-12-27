@@ -84,9 +84,9 @@ spec:
           env:
             - name: RESTIC_REPOSITORY
               value: s3:http://rustfs.storage.svc.cluster.local:9000/netbird/restic
-            # none: start empty, only until the first backup exists. Then latest, or the id of a snapshot to go back to it
+            # The id of a snapshot instead of latest goes back to it, together with an empty volume. none: start empty
             - name: RESTORE_SNAPSHOT
-              value: none
+              value: latest
           envFrom:
             - secretRef:
                 name: netbird-backup
