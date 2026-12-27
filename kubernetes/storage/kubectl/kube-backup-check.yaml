@@ -1,0 +1,52 @@
+# Reads a part of every restic repository each night (docs/backup-services.md, "Repository check"). The name ends with
+# "backup" like the other jobs, because the alert for failed backups looks for it.
+# Run it now: kubectl -n storage create job --from=cronjob/check-backup check-backup-now
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: check-backup
+  namespace: storage
+spec:
+  # Between the backups, which lock the repositories
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  startingDeadlineSeconds: 3600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No second try in a loop
+      backoffLimit: 0
+      activeDeadlineSeconds: 5400
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: check
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  apk add --no-cache --quiet bash git restic
+                  git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops
+                  echo "revision $(git -C /work/gitops rev-parse --short HEAD)"
+                  exec /work/gitops/scripts/storage/check_repositories.sh
+              env:
+                - {name: RESTIC_CACHE_DIR, value: /work/cache}
+                - {name: TMPDIR, value: /work}
+              envFrom:
+                - configMapRef: {name: storage-jobs}
+                - secretRef: {name: check-backup}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "2", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - {name: work, mountPath: /work}
+          volumes:
+            - name: work
+              emptyDir: {}

@@ -2,75 +2,43 @@
 
 Setup details per service. Overview, schedule and restore: [backups.md](backups.md).
 
-## restic-backup
-
-One container with one shell script (`docker/restic-backup/backup.sh`, no UI). Once a night (03:00 UTC, after `vault-backup`, before the offsite sync) it does everything on the local S3, so backup, forget, prune and check never fight over the repository lock.
-
-| Repository | Steps | Notes |
-|---|---|---|
-| `docker` (`backups/docker`) | `backup`, `forget`, `prune`, `check` | key files (below). `forget` keeps 7d/4w/6m over **all** snapshots (`--group-by ''`, so old Backrest snapshots age out). `prune` removes a pack when >10% unused; `check` reads 10%. `forget`/`prune` skipped when the backup failed |
-| `databases` (`databases/restic`) | `backup-postgresql`, `forget`, `prune`, `check` | one SQL file per database, see [Database dumps](#database-dumps). `forget` keeps 14d/8w/6m per engine (tag). `forget`/`prune` skipped when no dump was backed up |
-| `vault` (`vault/raft`), `netbird` (`netbird/restic`) | `check` | written/pruned by `vault-backup` and `netbird_backup.sh`; must exist, a missing one fails the step |
-
-| Setting | Value |
-|---|---|
-| Paths | `/userdata/gitops` (checkout `/root/gitops`, no secrets), `/userdata/docker/offsite-sync/rclone/rclone.conf` (`KEY_FILES` in `backup.sh`) |
-| Excludes | `/userdata/gitops/.git` (history is on GitHub) |
-| Schedule | daily 03:00 UTC (`BACKUP_HOUR`, `BACKUP_MINUTE`) |
-| Retention | daily 7, weekly 4, monthly 6 |
-
-- Data directories of running databases are **not** copied (a live copy is inconsistent); databases go as dumps
-- Secrets in Vault `docker/restic-backup` (S3 keys added from `docker/s3/restic-backup`); `default.env` lists all variables (run time, `KEEP_*`, `DATABASES_KEEP_*`, DB hosts and logins, `CHECK_READ_DATA_SUBSET`)
-- Order on a new host: `setup-backup-host.sh`, secret in Vault (`vault kv put docker/restic-backup ...`), `deploy.sh restic-backup`
-- The `docker` and `databases` repositories are initialised by the first run; `vault`/`netbird` already exist
-- Checkout (`/root/gitops`) and `/root/docker` are mounted read-only; writable only `/restore`, `/dump`, restic cache
-- `rclone.conf` of the offsite sync is mounted read-only, used only to restore from pCloud
-- Run now: `docker exec restic-backup sh /backup.sh now` (log must end with `Run finished`). Everything incl. offsite sync: `sudo scripts/docker/backup-now.sh` (`--background` survives a dropped SSH session, follow with `tail -f`); NetBird server separately via `netbird_backup.sh`
-- Failed steps are posted to Discord (optional) and the run exits with an error
-
 ## Database dumps
 
-`restic-backup` dumps the databases itself: it asks the server which exist, so a new database is in the next run. PostgreSQL 18 runs on the host, the container reaches it as `host.docker.internal`.
+CronJob `postgresql-backup` in the namespace `postgresql` (`kubernetes/databases/kubectl/kube-postgresql-backup.yaml`), every six hours, runs `scripts/postgresql/backup_databases.sh`. Repository `databases/restic`. Tested by `tests/postgresql/backup-test.sh`.
 
-| Engine | Dumped | Not dumped |
-|---|---|---|
-| PostgreSQL | `pg_dumpall --globals-only --no-role-passwords` + `pg_dump` of every database that accepts connections (not templates) | data directory, role passwords (in Vault) |
+| Snapshot (tag) | Content |
+|---|---|
+| `postgresql-roles` | `/roles/roles.sql`: all roles with the hashes of their passwords |
+| `postgresql` | `/dump/postgresql/<database>.sql`, one file per database. It asks the server which exist, so a new database is in the next run |
 
-- Dumps go to scratch folder `/dump` (`/root/docker/restic-backup/dump`, mode 700), are backed up as files, then the folder is emptied
-- A failed dump is removed, others are still backed up, the step is reported failed (`restic_step_success{repository="databases"}`, `ResticStepFailed`). No pipe straight into restic: `/bin/sh` has no `pipefail`, a half-dead dump would look fine
-- `pg_dump` must be version 18+ (Alpine `postgresql-client`)
-
-### Setup
-
-1. Create the backup login once (`scripts/postgresql/backup_user_create.sh`): `pg_read_all_data` + `CONNECT` on every database (the `ro` role of `user_create.sh` only sees `public` of one database and would miss e.g. schema `audit`). The password goes to Vault (`databases/postgresql/backup`); existing login keeps its password, `reset` sets a new one
-2. `CONNECT` is needed because `db_create.sh` revokes it from `PUBLIC`. `db_create.sh` grants it on new databases (databases and logins are only created through GitOps, never by hand)
-3. Containers of the Docker network must reach PostgreSQL 5432 and S3 9000 of the host. The Ansible `firewall` role allows `172.16.0.0/12`. Test from a container (`open` is right; timeout = blocked):
+- Retention per tag: the last 8, 14 daily, 8 weekly, 6 monthly. `prune` rewrites a pack when more than 10 % of it is unused
+- A database that cannot be dumped fails the job. The others are backed up anyway, and no old snapshot is removed
+- It refuses a server without databases or with an unfinished restore (`<name>_restoring`): the restore loads the newest snapshot, which would be an empty or half one
+- Password of the repository: Vault `docker/restic-backup#RESTIC_PASSWORD_DATABASES`, S3 keys of the identity `restic-backup`
+- Restore: [databases.md](databases.md#restore-into-the-cluster)
 
 ```bash
-docker run --rm --add-host=host.docker.internal:host-gateway alpine nc -zv -w 5 host.docker.internal 5432
-docker run --rm --add-host=host.docker.internal:host-gateway alpine nc -zv -w 5 host.docker.internal 9000
+kubectl -n postgresql create job --from=cronjob/postgresql-backup postgresql-backup-now
+kubectl -n postgresql logs -f job/postgresql-backup-now        # ends with "backup finished"
 ```
 
-4. The host cannot read Vault passwords: copy them into the project secret (`vault kv patch` keeps other keys; new `RESTIC_PASSWORD_DATABASES`: `openssl rand -base64 24`, also into the password manager):
+## Repository check
 
-```bash
-vault kv patch docker/restic-backup \
-  POSTGRES_PASSWORD=$(vault kv get -field=password databases/postgresql/backup) \
-  RESTIC_PASSWORD_DATABASES=<new password>
-```
-
-5. Identity `restic-backup` must write bucket `databases`: `sudo scripts/docker/setup-rustfs.sh`, then `sudo scripts/docker/setup-backup-host.sh` (folder `dump`) and `sudo scripts/docker/deploy.sh restic-backup` (recreated for the new mount)
-6. Run once (`docker exec restic-backup sh /backup.sh now`), then restore a dump into a scratch database ([backups.md](backups.md#postgresql))
-
-Status: PostgreSQL tested (complete run + restore into a scratch database).
+CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `vault/raft` and `forgejo/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
 
 ## Offsite sync
 
-Nightly `rclone sync` of the S3 to pCloud (05:00 UTC, `SYNC_HOUR`) followed by `rclone check`. Deleted/overwritten files move to `Backups-deleted/<date>`; a date folder is removed `RETENTION_DAYS` after that date (the age of the files does not count). **Only container holding pCloud credentials.** To get files back: [backups.md](backups.md#files-deleted-or-overwritten-in-the-s3).
+CronJob `offsite-sync-backup` in the namespace `storage`, 30 minutes after each dump, runs `scripts/storage/offsite_sync.sh`: `rclone sync` of all buckets to `pCloud:/Backups/nodecw`, then `rclone check` by size (S3 and pCloud have no hash in common). Tested by `tests/storage/offsite-test.sh`.
 
-- `rclone.conf` (pCloud remote) installed to `/root/docker/offsite-sync/rclone/rclone.conf` by `setup-backup-host.sh`
-- S3 keys (read-only identity `offsite-sync`) from Vault `docker/s3/offsite-sync`; `DISCORD_WEBHOOK_URL` in Vault `docker/offsite-sync`
-- `docker compose up -d` in the offsite-sync folder (or `deploy.sh offsite-sync`)
+- Deleted and overwritten files move to `pCloud:/Backups-deleted/nodecw/<date>` and stay 30 days. The date of the folder counts, not the age of the files. To get them back: [backups.md](backups.md#files-deleted-or-overwritten-in-the-s3)
+- It refuses to run when a bucket of `storage/identities.json` or the repository of the databases is missing: an empty S3 would empty the copy it is restored from
+- S3 keys of the identity `offsite-sync`, which can only read. Access to pCloud: Vault `docker/offsite-sync#rclone_conf`
+- `pCloud:/Backups/before-wipe` is the last state of the old servers (2026-12-27). Nothing writes there
+
+```bash
+kubectl -n storage create job --from=cronjob/offsite-sync-backup offsite-sync-now
+kubectl -n storage logs -f job/offsite-sync-now                # ends with "sync finished"
+```
 
 ## RustFS
 
@@ -113,13 +81,13 @@ kubectl -n storage logs -f job/rustfs-restore-now
 
 ## Vault backup
 
-CronJob `vault-backup` in namespace `vault` (`kubernetes/infra/kubectl/kube-vault-backup.yaml`), daily 02:30 UTC: fetches the Raft snapshot (`sys/storage/raft/snapshot`) from `http://vault.vault:8200`, writes it with restic to `vault/raft` on the RustFS of `docker01` (`docker01.server.lan:9000`, so the backup still lands outside the cluster) and applies the retention 14d/8w/12m. Snapshots carry the host `vault-backup` and `forget` groups by tag, so older snapshots of the former container (host `docker01`) fall under the same retention. Replaced the Docker container `docker/vault-backup` on 2026-11-20.
+CronJob `vault-backup` in the namespace `vault` (`kubernetes/infra/kubectl/kube-vault-backup.yaml`), nightly: fetches the Raft snapshot from the active member and stores it with restic in `vault/raft`. Retention 14 daily, 8 weekly, 12 monthly. Tested by `tests/vault/restore-test.sh`.
 
-- Token: periodic, renewed by every run, valid as long as the backup runs at least once per period (32 days); create as in [backups.md](backups.md#setup-order)
-- Vault secret `argocd/vault-backup`: `token`, `restic_password`, `s3_access_key`, `s3_secret_key` (keys of identity `vault`), rendered by AVP into the Secret `vault/vault-backup` (`kubernetes/secrets/vault-backup.yaml`); after a change a Hard Refresh of the Application `secrets`
-- Failures: alerts `CronJobBackupFailed`, `CronJobBackupTooOld`, `CronJobBackupNeverReported` (Alertmanager -> Discord)
-- Run now: `kubectl -n vault create job vault-backup-now --from=cronjob/vault-backup`
-- Restore: `scripts/vault/vault_restore.sh` ([backups.md](backups.md#vault))
+- It logs in with its ServiceAccount (role `vault_snapshot`, `kube-vault-config.yaml`), which can do nothing but read the snapshot
+- Password of the repository: Vault `docker/restic-backup#RESTIC_PASSWORD_VAULT`, S3 keys of the identity `vault`
+- **A snapshot needs the unseal keys and the root token of the time it was made.** They are only in the password manager
+- Run now: `kubectl -n vault create job --from=cronjob/vault-backup vault-backup-now`
+- Restore: [vault.md](vault.md#restore-into-the-cluster)
 
 ## NetBird backup
 

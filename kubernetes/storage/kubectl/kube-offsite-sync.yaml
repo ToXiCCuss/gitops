@@ -1,0 +1,57 @@
+# Copies all buckets to pCloud, 30 minutes after each backup of PostgreSQL (docs/backup-services.md, "Offsite sync").
+# Run it now: kubectl -n storage create job --from=cronjob/offsite-sync-backup offsite-sync-now
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: offsite-sync-backup
+  namespace: storage
+spec:
+  schedule: "0 5,11,17,23 * * *"
+  timeZone: Etc/UTC
+  startingDeadlineSeconds: 3600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No second try in a loop
+      backoffLimit: 0
+      # Less than the time to the next run
+      activeDeadlineSeconds: 18000
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: sync
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  apk add --no-cache --quiet bash coreutils git jq rclone
+                  git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops
+                  echo "revision $(git -C /work/gitops rev-parse --short HEAD)"
+                  exec /work/gitops/scripts/storage/offsite_sync.sh
+              env:
+                - {name: RCLONE_CONFIG, value: /rclone/rclone.conf}
+                # /Backups/before-wipe next to it is the last state of the old servers, nothing writes there
+                - {name: OFFSITE_TARGET, value: "pCloud:/Backups/nodecw"}
+                - {name: OFFSITE_DELETED, value: "pCloud:/Backups-deleted/nodecw"}
+              envFrom:
+                - configMapRef: {name: storage-jobs}
+                - secretRef: {name: offsite-sync}
+              resources:
+                # 7-day peak 109 MiB on the old server (2026-12)
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "2", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - {name: work, mountPath: /work}
+                - {name: rclone, mountPath: /rclone, readOnly: true}
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: rclone
+              secret: {secretName: rclone}

@@ -187,6 +187,50 @@ check_three_members() {
   assert_equals "and has the data" "$ENTRY_VALUE" "$(read_entry vault-1)"
 }
 
+# as_admin <shell command>: with the root token of the old Vault
+as_admin() { printf '%s\n' "$SOURCE_TOKEN" | vault_pod vault-0 sh -c "read -r VAULT_TOKEN; export VAULT_TOKEN; $1" 2>&1; }
+
+# The policy and the role as in Git, and the manifest with a repository on the disk of the node instead of the S3
+deploy_snapshot_job() {
+  local policy
+  policy=$(python -I -c 'import sys, yaml
+sys.stdout.reconfigure(newline="\n")
+for o in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")):
+    if o and o["kind"] == "Policy" and o["metadata"]["name"] == "vault-snapshot": print(o["spec"]["policy"])' \
+    "$(native_path "$REPOSITORY_ROOT/kubernetes/infra/kubectl/kube-vault-config.yaml")")
+  as_admin "echo '$policy' | vault policy write vault_snapshot - && vault write auth/kubernetes/role/vault_snapshot \
+    bound_service_account_names=vault-backup bound_service_account_namespaces=vault policies=vault_snapshot ttl=10m \
+    audience=https://kubernetes.default.svc.cluster.local" >/dev/null
+  kubectl -n vault create secret generic vault-backup --from-literal=RESTIC_PASSWORD="$RESTIC_TEST_PASSWORD" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  python -I -c 'import sys, yaml
+sys.stdout.reconfigure(newline="\n")
+objects = list(yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")))
+pod = next(o for o in objects if o["kind"] == "CronJob")["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+pod["nodeName"] = sys.argv[2]
+pod["volumes"].append({"name": "repository", "hostPath": {"path": "/tmp/vault-repository", "type": "DirectoryOrCreate"}})
+pod["containers"][0]["volumeMounts"].append({"name": "repository", "mountPath": "/repository"})
+for variable in pod["containers"][0]["env"]:
+    if variable["name"] == "RESTIC_REPOSITORY": variable["value"] = "/repository"
+print(yaml.safe_dump_all(objects))' "$(native_path "$REPOSITORY_ROOT/kubernetes/infra/kubectl/kube-vault-backup.yaml")" "${CLUSTER_NODES[0]}" | kubectl apply -f - >/dev/null
+}
+
+# The snapshot arrives in the repository without any token in a Secret, and it is one that a restore accepts
+check_snapshot_job() {
+  local output snapshot_file
+  deploy_snapshot_job
+  kubectl -n vault create job snapshot-now --from=cronjob/vault-backup >/dev/null
+  kubectl -n vault wait job/snapshot-now --for=condition=Complete --timeout=90s >/dev/null 2>&1 || true
+  output=$(kubectl -n vault logs job/snapshot-now 2>&1)
+  assert_equals "the snapshot job succeeds" 1 "$(kubectl -n vault get job snapshot-now -o jsonpath='{.status.succeeded}')"
+  assert_contains "it says so" "Backup finished" "$output"
+  docker exec "${CLUSTER_NODES[0]}" tar -C /tmp -cf - vault-repository | docker exec -i "$OPERATOR" tar -C /tmp -xf -
+  snapshot_file=$(docker exec "$OPERATOR" restic -q -r /tmp/vault-repository ls latest --tag vault | grep 'vault.snap$')
+  assert_equals "the file has the name that the restore looks for" /dump/vault.snap "$snapshot_file"
+  output=$(docker exec "$OPERATOR" sh -c "restic -q -r /tmp/vault-repository dump latest /dump/vault.snap |
+    kubectl -n vault exec -i vault-0 -c vault -- sh -c 'cat >/tmp/job.snap; vault operator raft snapshot inspect /tmp/job.snap; rm /tmp/job.snap'" 2>&1)
+  assert_contains "Vault can read it" "Index" "$output"
+}
+
 remove_all() {
   docker rm -f -v "$SOURCE" "$OPERATOR" >/dev/null 2>&1 || true
   clean_up_cluster_test
@@ -209,6 +253,7 @@ main() {
   check_restore
   check_second_run
   check_three_members
+  check_snapshot_job
   finish_tests
 }
 

@@ -1,62 +1,32 @@
 # Backups
 
-All backups of the Docker host go to the local RustFS S3 first, then once a night to pCloud. Every service is its own Compose project (setup per service: [backup-services.md](backup-services.md)).
+All backups go to RustFS, the S3 in the cluster, first and from there to pCloud. Setup per service: [backup-services.md](backup-services.md).
 
 ## Overview
 
 ```mermaid
 flowchart LR
-  vault[("Vault (Kubernetes)")]
-  subgraph host["Docker host"]
-    vault -->|"snapshot API, periodic token"| vaultbackup["vault-backup (restic)"]
-    keys["Key files"] -->|read-only| resticbackup["restic-backup (restic)"]
-    pg[("PostgreSQL")] -->|"pg_dump"| resticbackup
-    resticbackup -->|"buckets backups, databases"| s3[("RustFS S3")]
-    vaultbackup -->|bucket vault| s3
-    netbird["NetBird server (netbird_backup.sh, restic)"] -->|bucket netbird| s3
-    s3 -->|read-only identity| sync["offsite-sync (rclone, 05:00 UTC)"]
+  subgraph cluster["Cluster nodecw"]
+    pg[("PostgreSQL")] -->|"postgresql-backup, every 6 h"| s3[("RustFS")]
+    vault[("Vault")] -->|"vault-backup, nightly"| s3
+    s3 -->|"check-backup, nightly"| check["restic check"]
+    s3 -->|read-only identity| sync["offsite-sync-backup, every 6 h"]
   end
-  forgejobackup["forgejo-backup (CronJob in Kubernetes, restic)"] -->|bucket forgejo| s3
   sync -->|"rclone sync, deleted files go to Backups-deleted"| pcloud(["pCloud"])
 ```
 
-| Service | Task | Notes |
-|---|---|---|
-| RustFS | local S3 staging | one identity per service (`storage/identities.json`, keys in Vault); offsite sync is read-only |
-| restic-backup | one nightly run: key files + SQL dumps of all PostgreSQL databases, forget, prune, check; also checks the Vault and NetBird repositories | repositories `backups/docker`, `databases/restic`; reports every step to Prometheus |
-| vault-backup | daily Raft snapshot of Vault | periodic read-only token, repository `vault/raft`, own retention |
-| NetBird backup | config + database of the NetBird server (`scripts/netbird/`) | repository `netbird/restic`, own retention, runs before each upgrade and by hand |
-| forgejo-backup | CronJob: stops Forgejo, dump + data volume in one snapshot, starts it | repository `forgejo/restic`, see [apps.md](apps.md#forgejo) |
-| Offsite sync | copies the whole S3 to pCloud and verifies | deleted/overwritten files stay 30 days in `Backups-deleted` |
+| CronJob | UTC | Task | Repository, retention |
+|---|---|---|---|
+| `vault/vault-backup` | 02:30 | Raft snapshot of Vault | `vault/raft`: 14 daily, 8 weekly, 12 monthly |
+| `storage/check-backup` | 03:00 | `restic check` with 10 % of the data | `databases`, `vault`, `forgejo` |
+| `postgresql/postgresql-backup` | 04:30, 10:30, 16:30, 22:30 | roles and all databases | `databases/restic`: last 8, 14 daily, 8 weekly, 6 monthly |
+| `storage/offsite-sync-backup` | 05:00, 11:00, 17:00, 23:00 | all buckets to `pCloud:/Backups/nodecw` | deleted files stay 30 days |
 
-- Everything writes to the S3 only; pCloud is written by the offsite sync alone
-- **Not covered:** Kubernetes PVCs except Forgejo, etcd snapshots, Traces and Loki logs are also not covered
-
-## Retention, checks and schedule
-
-| Data | Daily | Weekly | Monthly | Set in |
-|---|---|---|---|---|
-| Vault | 14 | 8 | 12 | `vault-backup` (`restic forget --prune` after each run) |
-| SQL dumps | 14 | 8 | 6 | `restic-backup` (`DATABASES_KEEP_*`, per engine) |
-| Key files | 7 | 4 | 6 | `restic-backup` (`KEEP_*`) |
-| NetBird | 0 | 8 | 6 | `netbird_backup.sh` (`RESTIC_KEEP_*` in `/etc/netbird-backup.cred`) |
-| Forgejo | 14 | 8 | 6 | `kubernetes/cicd/kubectl/forgejo-backup.yaml` (`KEEP_*`) |
-| Deleted files in pCloud | 30 days | | | `RETENTION_DAYS` of the offsite sync |
-
-| Check | How |
-|---|---|
-| Repository + data sample | `restic-backup` nightly on `docker`, `databases`, `vault`, `netbird` and `forgejo`: `restic check` with 10% read-data subset (`CHECK_READ_DATA_SUBSET`), whole repo read after ~10 nights |
-| Offsite copy | `rclone check --one-way --size-only` S3 -> pCloud after each sync (no common hash); mismatch fails the sync |
-| Failed jobs | Discord for offsite sync, `netbird_backup.sh`, optional `restic-backup`; Alertmanager -> Discord for the CronJobs `vault-backup` and `forgejo-backup` |
-| Missing runs | Prometheus age alerts ([below](#backup-age-alerts)) |
-| Restorable | by hand once per quarter, from **pCloud** |
-
-| Time (UTC) | Job |
-|---|---|
-| 02:00 | forgejo-backup (Forgejo stopped 1-2 min) |
-| 02:30 | vault-backup |
-| 03:00 | restic-backup (key files, SQL dumps, forget, prune, checks of the repositories) |
-| 05:00 | offsite sync + check (nothing writes to the S3 any more) |
+- Only the offsite sync writes to pCloud
+- At most six hours of the databases are lost, plus the time of the sync when RustFS is lost too
+- **Nobody is told about a failed job until the monitoring runs in the cluster.** Look once a day: `kubectl get jobs -A | grep backup`
+- **Not covered:** etcd (the cluster is built from Git), metrics, logs and traces. Forgejo and NetBird follow with their services
+- Restorable: by hand once per quarter, from **pCloud**
 
 ## Discord alerts
 
@@ -96,40 +66,15 @@ docker exec offsite-sync sh -c 'wget -q -O /dev/null --header "Content-Type: app
 - Run log of `restic-backup`: `docker logs restic-backup`
 - Check after first deploy: `curl -s localhost:9100/metrics | grep backup_last` on `docker01`
 
-## Setup order
-
-1. pCloud remote: on a machine with browser + rclone run `rclone authorize "pcloud"`, keep the token JSON (setup script asks for it and creates remote `pCloud` in `/root/.config/rclone/rclone.conf`; an existing remote is reused)
-2. Discord webhook ([above](#discord-alerts))
-3. Prepare the host (data directories, `rclone.conf`, pCloud check): `sudo scripts/docker/setup-backup-host.sh`
-4. RustFS ([backup-services.md](backup-services.md#rustfs)): keys in Vault, deploy `rustfs`, `scripts/storage/setup_rustfs.sh` (buckets `backups`, `databases`, `vault`, `netbird`, users, policies)
-5. Secrets into Vault (`vault kv put docker/<project> ...`, admin token); `deploy.sh` lists what is missing:
-
-| Secret | Keys |
-|---|---|
-| `docker/restic-backup` | `RESTIC_PASSWORD_DOCKER`, `RESTIC_PASSWORD_DATABASES` (new: `openssl rand -base64 24`, also into the password manager), `POSTGRES_PASSWORD` ([dumps](backup-services.md#database-dumps)), `RESTIC_PASSWORD_VAULT`, `RESTIC_PASSWORD_NETBIRD` (= `RESTIC_PASSWORD` of `docker/vault-backup` = first line of `/root/restic`), optional `DISCORD_WEBHOOK_URL` |
-| `docker/offsite-sync` | `DISCORD_WEBHOOK_URL` |
-| `docker/vault-backup` | `VAULT_TOKEN`, `RESTIC_PASSWORD` (Vault repository); kept as the source of `argocd/vault-backup` (CronJob, [backup-services.md](backup-services.md#vault-backup)) and of `RESTIC_PASSWORD_VAULT` |
-
-`VAULT_TOKEN` is a periodic token that may only read the Raft snapshot (policy `vault_snapshot`, `infra/kubectl/kube-vault-config.yaml`). Create it once with an admin token (shown once):
-
-```bash
-vault token create -policy=vault_snapshot -period=768h -orphan -field=token
-vault kv patch docker/vault-backup VAULT_TOKEN=<token>
-vault kv patch argocd/vault-backup token=<token>
-```
-
-- `docker01` must reach `https://vault.pcloud.rjst.de`: it is a NetBird peer in group `k8s-users` (policy `k8s-users` -> `kubernetes-services`, see [netbird.md](netbird.md#configuration-for-kubernetes))
-
-6. Deploy: `sudo scripts/docker/deploy.sh restic-backup offsite-sync`; the Vault backup is the CronJob `vault-backup` ([backup-services.md](backup-services.md#vault-backup))
-7. Database backup logins ([dumps](backup-services.md#database-dumps)), test: `docker exec restic-backup sh /backup.sh now`
-8. Restic passwords and `rclone.conf` into the password manager (without them pCloud backups are unreadable)
-
-- The S3 port (`9000`) is published on all interfaces: restrict them to NetBird with a host firewall and NetBird policies
-- Schedule backups between 01:00 and 03:00 so they finish before the sync
-
 ## Test the restore
 
-A backup never restored is not a backup. After the first nightly sync, then quarterly, restore a volume or database from **pCloud**, not the local S3. Key files: `sudo scripts/docker/restore.sh --from pcloud restore docker`.
+A backup never restored is not a backup. Once per quarter load the newest dump from **pCloud**, not from RustFS, into a PostgreSQL that is thrown away, and compare the number of rows with the live database. On a node with `rclone.conf`:
+
+```bash
+restic --no-lock -r rclone:pCloud:/Backups/nodecw/databases/restic restore latest --tag postgresql --target /tmp/restore-test
+```
+
+The dumps hold all data in plain text: delete the folder afterwards.
 
 ## Rotate restic passwords
 
@@ -171,63 +116,23 @@ vault login -method=oidc role=default
 
 ## Restore
 
-**Keep in the password manager** (not on the servers, nothing is readable without them):
+**Keep in the password manager** (nothing is readable without them):
 
-- restic passwords of `docker`, `databases` (project `restic-backup`), `vault` (CronJob `vault-backup`), `netbird` (`/root/restic`)
-- the pCloud `rclone.conf` (token)
-- Vault unseal keys and root token (printed once by `vault operator init`)
+- restic passwords of `databases`, `vault`, `forgejo` (Vault `docker/restic-backup`)
+- the pCloud `rclone.conf`
+- Vault unseal keys and root token
 
-| Data | Restore with |
-|---|---|
-| Key files (`rclone.conf`, `secret.key`; secrets are in Vault) | `scripts/docker/restore.sh`, repository `docker` |
-| PostgreSQL | `scripts/docker/restore.sh`, repository `databases` |
-| Vault | `scripts/vault/vault_restore.sh` |
-| NetBird server | `netbird_restore.sh` |
-| Forgejo | CronJob `forgejo-restore`, see [apps.md](apps.md#forgejo) |
-| Whole S3 lost | restic directly from pCloud |
+**Everything is lost:** in this order, each step needs the ones before.
 
-`restore.sh` takes `docker`, `databases`, `vault`, `netbird`, `forgejo` (the last three can be browsed this way). Needs the running container `restic-backup`; with the S3 gone use `--from pcloud`.
-
-### Key files
-
-```bash
-sudo scripts/docker/restore.sh snapshots docker
-sudo scripts/docker/restore.sh files docker <snapshot>
-sudo scripts/docker/restore.sh restore docker                       # default latest
-sudo scripts/docker/restore.sh restore docker <snapshot> --include /userdata/docker/offsite-sync/rclone/rclone.conf
-```
-
-- Restores into a **new** folder `/root/docker/restic-backup/restore/<repository>-<snapshot>-<time>` (never overwrites); files hold secrets in plain text: delete afterwards
-- Snapshot path `/userdata/docker` = host `/root/docker`, `/userdata/gitops` = `/root/gitops`
-- Copy the file back (`/root/docker/offsite-sync/rclone/rclone.conf`), check owner/mode `600`, deploy the project with `deploy.sh`
-- After a total RustFS loss: deploy it, run `setup-rustfs.sh` again (keys are in Vault), then fill it from pCloud ([below](#the-s3-is-lost))
+1. Cluster: [ansible.md](ansible.md) and [kubernetes.md](kubernetes.md)
+2. Vault, directly from pCloud: [vault.md](vault.md#restore-into-the-cluster)
+3. RustFS, from pCloud: [backup-services.md](backup-services.md#restore-from-pcloud)
+4. PostgreSQL, from RustFS: [databases.md](databases.md#restore-into-the-cluster)
 
 ### PostgreSQL
 
-Dumps are plain SQL, one file per database, repository `databases`: `postgresql/<database>.sql` and `postgresql/globals.sql` (roles without passwords, tablespaces; only a record, see below), tag `postgresql`. Passwords are in Vault, not in the dumps.
-
-```bash
-sudo scripts/docker/restore.sh --tag postgresql snapshots databases
-sudo scripts/docker/restore.sh --tag postgresql restore databases
-sudo scripts/docker/restore.sh --tag postgresql restore databases <snapshot> --include /dump/postgresql/<database>.sql
-```
-
-On a new server the databases and logins come from Git, not from the backup:
-
-1. Ansible ([ansible.md](ansible.md)): roles `postgresql` (PostgreSQL 18), `postgres_exporter` (its login `prometheus`), `postgresql_apply`
-2. Databases and logins:
-   - PostgreSQL: `sudo scripts/postgresql/apply_declared.sh --dry-run`, then without (or wait for the timer `postgresql-apply`). It creates every database of `databases/postgresql.yaml` with its roles, logins and people. The passwords are new and go to Vault: deploy the Docker apps again (`deploy.sh`) and refresh the Argo CD apps that read them, so they get the new ones
-   - Backup login: `backup_user_create.sh`, password into `docker/restic-backup` ([backup-services.md](backup-services.md#setup))
-3. Load the dump (restore into a scratch database first; the shell reads the file because user `postgres` cannot enter `/root`):
-
-```bash
-sudo -u postgres psql --set ON_ERROR_STOP=on --single-transaction --dbname <database> < <folder>/dump/postgresql/<database>.sql
-```
-
-- `--single-transaction`: a failing statement leaves the database as it was, not half loaded
-- Then run `apply_declared.sh` again (or wait for the timer): a dump from before the [role model](databases.md#role-model-postgresql) (2026-12) brings back objects of `<db>_owner` and its default privileges, the run hands them to `<db>_role_owner`
-- `globals.sql` is not restored (the roles come from `databases/postgresql.yaml`, Ansible and `backup_user_create.sh`). It only records which roles existed at the backup: if a dump fails with `role ... does not exist`, look the role up there and declare it
-- Without the Docker host: same with `--from pcloud`, or `restic -r rclone:pCloud:/Backups/s3/databases/restic restore latest --tag postgresql --target <folder>` with the `databases` password
+- All databases or one: [databases.md](databases.md#restore-into-the-cluster)
+- **An older state or single rows:** on a node `restic --no-lock snapshots --tag postgresql`, then `restic --no-lock restore <id> --target <folder>`. The files are plain SQL, load them into a scratch database first
 
 ### Vault
 
@@ -246,26 +151,21 @@ sudo netbird_restore.sh
 
 ### Files deleted or overwritten in the S3
 
-What a nightly sync removed or replaced in pCloud is in `pCloud:/Backups-deleted/<date of that sync>/<bucket>/<path>`, for `RETENTION_DAYS` (30 days).
+What a sync removed or replaced in pCloud is in `pCloud:/Backups-deleted/nodecw/<date of that sync>/<bucket>/<path>`, for 30 days.
 
-1. Stop the sync before anything else, or the next night moves the files away again: `sudo systemctl stop gitops-deploy.timer` (it would start the container), then `docker stop offsite-sync`
-2. Look what is there: `rclone lsf --dirs-only pCloud:/Backups-deleted`, then `rclone lsf -R pCloud:/Backups-deleted/<date>`
-3. Copy it back over the copy in pCloud: `rclone copy pCloud:/Backups-deleted/<date> pCloud:/Backups/s3`. After several damaged nights copy every date since the damage, **newest first**, so that the oldest version wins
-4. restic repository: `restic -r rclone:pCloud:/Backups/s3/<repository path> check` (paths below). Packs that `prune` had removed are only extra data
-5. Refill the S3 from pCloud ([below](#the-s3-is-lost)), then `docker start offsite-sync` and `sudo systemctl start gitops-deploy.timer`
+1. Stop the sync before anything else, or the next run moves the files away again: `suspend: true` in `kubernetes/storage/kubectl/kube-offsite-sync.yaml` with a commit
+2. Look what is there: `rclone lsf -R pCloud:/Backups-deleted/nodecw/<date>`
+3. Copy it back over the copy in pCloud: `rclone copy pCloud:/Backups-deleted/nodecw/<date> pCloud:/Backups/nodecw`. After several damaged days copy every date since the damage, **newest first**, so that the oldest version wins
+4. A restic repository: `restic -r rclone:pCloud:/Backups/nodecw/<bucket and path> check`. Packs that `prune` had removed are only extra data
+5. Refill RustFS from pCloud ([below](#the-s3-is-lost)), then remove `suspend: true`
 
 ### The S3 is lost
 
-If a sync ran after the loss, `Backups/s3` is incomplete: first do the steps above.
+If a sync ran after the loss, `Backups/nodecw` is incomplete: first do the steps above. Then set `RESTORE_SOURCE` in `kube-rustfs-restore.yaml` to `pCloud:/Backups/nodecw` and follow [backup-services.md](backup-services.md#restore-from-pcloud).
 
-The offsite sync keeps a copy of each bucket in `pCloud:/Backups/s3/<bucket>/`. Restic repositories can be read from there directly (needs `rclone.conf` + restic password):
+Restic can also read from pCloud directly, without RustFS (needs `rclone.conf` and the password of the repository):
 
 ```bash
-restic -r rclone:pCloud:/Backups/s3/backups/docker snapshots
-restic -r rclone:pCloud:/Backups/s3/databases/restic restore latest --tag postgresql --target /restore/databases
-restic -r rclone:pCloud:/Backups/s3/vault/raft restore latest --target /restore/vault
-restic -r rclone:pCloud:/Backups/s3/netbird/restic restore latest --target /restore/netbird
+restic --no-lock -r rclone:pCloud:/Backups/nodecw/databases/restic snapshots
+restic --no-lock -r rclone:pCloud:/Backups/nodecw/vault/raft snapshots
 ```
-
-- With `restic-backup` running: `sudo scripts/docker/restore.sh --from pcloud restore docker` (and `--tag postgresql restore databases`); reads the offsite sync's `rclone.conf`, needs no S3
-- Refill a new RustFS: `rclone sync pCloud:/Backups/s3 RUSTFS:` (S3 remote `RUSTFS`, root key from Vault `docker/rustfs`)

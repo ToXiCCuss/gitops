@@ -140,14 +140,14 @@ The branch `feature/rt-games-launcher-service` of the operator changes files tha
 **Interfaces:** Produces the Secret `postgresql/postgresql-backup` (`RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` of the identity `restic-backup`) and the suspended CronJob `postgresql-restore`.
 
 - `kube-postgresql.yaml`: `instances: 3`, `synchronous: {method: any, number: 1, dataDurability: preferred}`
-- `restore_databases.sh`: loads `roles.sql` of the newest snapshot with the tag `postgresql-roles`, then every `<database>.sql` of the newest one with the tag `postgresql`, each in one transaction. Skips `globals.sql` and `postgres.sql`. Refuses if one of the databases exists
+- `restore_databases.sh`: loads `roles.sql` of the newest snapshot with the tag `postgresql-roles`, then every `<database>.sql` of the newest one with the tag `postgresql`, each in one transaction. Skips `globals.sql` and `postgres.sql`. A database that exists is left alone and reported as `unchanged`, so an aborted run can be started again
 - **Guard:** `apply_declared.sh` stops with an error when `REQUIRE_EXISTING_LOGINS=true` and no role `*_owner` exists. The CronJob sets it. So an empty server never gets new passwords, even if somebody forgets to suspend the job
 
-- [ ] **Step 1: Write `restore-test.sh`** from the helpers of `move-test.sh`: dumps and roles of a source server in a restic repository, then the restore into the k3d cluster. Assertions: every login works with its old password; row counts are equal; `apply_declared.sh` afterwards reports nothing as `created` or `stored`; a second restore refuses; on an empty server `apply_declared.sh` with the guard ends with an exit code other than 0 and Vault gets no write
-- [ ] **Step 2: Run it.** Expected: FAIL, script does not exist
-- [ ] **Step 3: Implement**
-- [ ] **Step 4: Run all tests in `tests/postgresql/`** (independent ones at the same time). Expected: pass
-- [ ] **Step 5:** Commit `feat(databases): restore PostgreSQL from the backup`
+- [x] **Step 1: Write `restore-test.sh`** from the helpers of `move-test.sh`: dumps and roles of a source server in a restic repository, then the restore into the k3d cluster. Assertions: every login works with its old password; row counts are equal; `apply_declared.sh` afterwards reports nothing as `created` or `stored`; a second restore changes nothing; on an empty server `apply_declared.sh` with the guard ends with an exit code other than 0 and Vault gets no write
+- [x] **Step 2: Run it.** Expected: FAIL, script does not exist
+- [x] **Step 3: Implement**
+- [x] **Step 4: Run all tests in `tests/postgresql/`** (independent ones at the same time). Expected: pass
+- [x] **Step 5:** Commit `feat(databases): restore PostgreSQL from the backup`
 - [ ] **Step 6 [operator]:** Apply `kube-app-databases.yaml` with `postgresql-apply` still suspended, wait for three ready instances on three nodes, run `postgresql-restore`, then `postgresql-apply` once by hand. Expected: nine databases, 11 logins, nothing `created` or `stored`. Then remove `suspend: true` with a commit
 
 ### Task 5: Backups
@@ -164,11 +164,11 @@ The branch `feature/rt-games-launcher-service` of the operator changes files tha
 - `offsite_sync.sh` stops before the sync when `databases/restic/config` is missing in the S3 or a declared bucket does not exist
 - The metrics files of the node exporter are dropped: `kube-state-metrics` reports the last success of a CronJob. Alerts and the dashboard follow with the monitoring in part 4. **Until then nobody is told about a failed backup**, so the operator looks at the jobs once a day
 
-- [ ] **Step 1: Write both tests.** `offsite-test.sh`: a changed and a deleted file land in the folder of the day; a folder older than 30 days is removed, a newer one stays; with an empty S3 the exit code is not 0 and the target is unchanged. `backup-test.sh`: the snapshot can be loaded with `restore_databases.sh`; one database that cannot be dumped makes the job fail, is not in the snapshot, all others are
-- [ ] **Step 2: Run them.** Expected: FAIL, scripts do not exist
-- [ ] **Step 3: Implement**
-- [ ] **Step 4: Run tests, `shellcheck`, `kubeconform`, `yamllint`.** Expected: pass
-- [ ] **Step 5:** Commit `feat(storage): back up the cluster to pCloud`
+- [x] **Step 1: Write both tests.** `offsite-test.sh`: a changed and a deleted file land in the folder of the day; a folder older than 30 days is removed, a newer one stays; with an empty S3 the exit code is not 0 and the target is unchanged. `backup-test.sh`: the snapshot can be loaded with `restore_databases.sh`; one database that cannot be dumped makes the job fail, is not in the snapshot, all others are
+- [x] **Step 2: Run them.** Expected: FAIL, scripts do not exist
+- [x] **Step 3: Implement**
+- [x] **Step 4: Run tests, `shellcheck`, `kubeconform`, `yamllint`.** Expected: pass
+- [x] **Step 5:** Commit `feat(storage): back up the cluster to pCloud`
 - [ ] **Step 6 [operator]:** Start each CronJob once by hand, in the order of the table without `check-backup`, which comes last. Expected: all succeed, `pCloud:/Backups/nodecw` equals the S3
 - [ ] **Step 7 [operator]:** Restore test from `/Backups/nodecw`: load the newest dump into a throwaway PostgreSQL. Expected: row counts equal the live databases
 

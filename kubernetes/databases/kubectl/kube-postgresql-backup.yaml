@@ -1,0 +1,74 @@
+# Dumps of all databases and the roles with their password hashes, four times a day into the restic repository
+# databases/restic (docs/backup-services.md, "Database dumps"). The offsite sync follows 30 minutes later.
+# Run it now: kubectl -n postgresql create job --from=cronjob/postgresql-backup postgresql-backup-now
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgresql-backup
+  namespace: postgresql
+spec:
+  schedule: "30 4,10,16,22 * * *"
+  timeZone: Etc/UTC
+  # A run missed by more than this is dropped, the next one is six hours away
+  startingDeadlineSeconds: 3600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No second try in a loop
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  apk add --no-cache --quiet bash coreutils git postgresql18-client restic sed
+                  git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops
+                  echo "revision $(git -C /work/gitops rev-parse --short HEAD)"
+                  exec /work/gitops/scripts/postgresql/backup_databases.sh
+              # The repository and how to reach PostgreSQL are the same as for postgresql-apply
+              envFrom:
+                - configMapRef:
+                    name: postgresql-apply
+                - secretRef:
+                    name: postgresql-backup
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: s3:http://rustfs.storage.svc.cluster.local:9000/databases/restic
+                - name: RESTIC_CACHE_DIR
+                  value: /work/cache
+                - name: TMPDIR
+                  value: /work
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgresql-superuser
+                      key: password
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "2", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: certificates
+                  mountPath: /certificates
+                  readOnly: true
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: certificates
+              secret:
+                secretName: postgresql-ca
+                items:
+                  - key: ca.crt
+                    path: ca.crt

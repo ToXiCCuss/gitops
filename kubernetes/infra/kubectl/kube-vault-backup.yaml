@@ -1,6 +1,17 @@
-# Nightly Raft snapshot of Vault into the restic repository vault/raft on the RustFS S3 of docker01, so the backup
-# still lands outside the cluster. Replaced the container docker/vault-backup on 2026-11-20 (same repository and
-# S3 identity vault). Environment: kubernetes/secrets/vault-backup.yaml (Vault argocd/data/vault-backup).
+# Nightly Raft snapshot of Vault into the restic repository vault/raft on RustFS (docs/backup-services.md, "Vault backup").
+# Restic password and S3 keys: kubernetes/secrets/vault-backup.yaml.
+# Run it now: kubectl -n vault create job --from=cronjob/vault-backup vault-backup-now
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  # Its login in Vault is the role vault_snapshot (kube-vault-config.yaml)
+  name: vault-backup
+  namespace: vault
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+
+---
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -11,18 +22,20 @@ metadata:
 data:
   backup.sh: |
     #!/bin/sh
-    # Logs in with the periodic token of the policy vault_snapshot (only allowed to read the snapshot),
-    # renews it on every run so it never expires, and stores the snapshot in restic.
+    # Logs in with the ServiceAccount of the pod (the role is only allowed to read the snapshot) and stores the snapshot in restic
     set -eu
 
-    readonly VAULT_URL=http://vault.vault:8200
+    # The active member: a standby does not answer a request for the snapshot itself
+    readonly VAULT_URL=http://vault-active.vault:8200
+    readonly VAULT_ROLE=vault_snapshot
+    readonly SERVICE_ACCOUNT_TOKEN=/var/run/secrets/kubernetes.io/serviceaccount/token
     readonly SNAPSHOT_FILE=/dump/vault.snap
     readonly REQUEST_TIMEOUT_SECONDS=30
     readonly SNAPSHOT_TIMEOUT_SECONDS=300
     readonly KEEP_DAILY=14
     readonly KEEP_WEEKLY=8
     readonly KEEP_MONTHLY=12
-    # The nightly restic check of restic-backup on docker01 may hold the lock for a while
+    # The CronJob check-backup may hold the lock for a while
     readonly RETRY_LOCK=30m
     # A fixed host name instead of the pod name, and forget groups by tag: restic groups by host and path by
     # default, which made every snapshot its own group (pod names and the dated file names of the old
@@ -31,13 +44,15 @@ data:
 
     log() { echo "$*" >&2; }
 
-    renewToken() {
-        curl -fsS -m "$REQUEST_TIMEOUT_SECONDS" -X POST -H "X-Vault-Token: $VAULT_TOKEN" \
-            "$VAULT_URL/v1/auth/token/renew-self" >/dev/null
+    # login: prints a token that is valid for ten minutes. jq reads the ServiceAccount token, so it is no argument
+    login() {
+        jq -n --arg role "$VAULT_ROLE" --rawfile jwt "$SERVICE_ACCOUNT_TOKEN" '{role: $role, jwt: $jwt}' \
+            | curl -fsS -m "$REQUEST_TIMEOUT_SECONDS" -d @- "$VAULT_URL/v1/auth/kubernetes/login" \
+            | jq -er '.auth.client_token'
     }
 
     downloadSnapshot() {
-        curl -fsS -m "$SNAPSHOT_TIMEOUT_SECONDS" -H "X-Vault-Token: $VAULT_TOKEN" \
+        printf 'X-Vault-Token: %s' "$1" | curl -fsS -m "$SNAPSHOT_TIMEOUT_SECONDS" -H @- \
             "$VAULT_URL/v1/sys/storage/raft/snapshot" -o "$SNAPSHOT_FILE"
         if [ ! -s "$SNAPSHOT_FILE" ]; then
             log "snapshot is empty"
@@ -46,10 +61,10 @@ data:
     }
 
     main() {
-        apk add --no-cache curl restic >/dev/null
-        log "== renew the token and download the snapshot"
-        renewToken
-        downloadSnapshot
+        apk add --no-cache curl jq restic >/dev/null
+        log "== download the snapshot"
+        token=$(login)
+        downloadSnapshot "$token"
         restic cat config >/dev/null 2>&1 || restic init
         log "== back up the snapshot"
         restic backup --host "$SNAPSHOT_HOST" --tag vault --retry-lock "$RETRY_LOCK" "$SNAPSHOT_FILE"
@@ -72,7 +87,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "4"
 spec:
-  # Before restic-backup on docker01 (03:00 UTC, checks this repository) and the offsite sync (05:00 UTC)
+  # Before check-backup (03:00 UTC, checks this repository) and the offsite sync (05:00 UTC)
   schedule: "30 2 * * *"
   timeZone: Etc/UTC
   # A run missed by more than this is dropped: the next night takes a new snapshot anyway
@@ -87,18 +102,18 @@ spec:
       activeDeadlineSeconds: 1800
       template:
         spec:
+          serviceAccountName: vault-backup
           restartPolicy: Never
           containers:
             - name: backup
-              # The same image as restic-backup on docker01
               image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
               command: ["/bin/sh", "/scripts/backup.sh"]
               env:
                 - name: RESTIC_REPOSITORY
-                  value: s3:http://docker01.server.lan:9000/vault/raft
+                  value: s3:http://rustfs.storage.svc.cluster.local:9000/vault/raft
                 - name: RESTIC_CACHE_DIR
                   value: /cache
-              # VAULT_TOKEN, RESTIC_PASSWORD and the S3 keys of the identity vault (kubernetes/secrets/vault-backup.yaml)
+              # RESTIC_PASSWORD and the S3 keys of the identity vault (kubernetes/secrets/vault-backup.yaml)
               envFrom:
                 - secretRef:
                     name: vault-backup
