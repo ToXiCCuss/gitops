@@ -12,6 +12,7 @@ data:
     # Copies every database with VACUUM INTO, which reads one consistent state while the server keeps running
     set -eu
 
+    readonly INSTALL_TIMEOUT_SECONDS=60
     readonly DATA_DIRECTORY=/data
     readonly COPY_DIRECTORY=/dump
     # The server waits up to 5 s for a lock itself
@@ -25,6 +26,15 @@ data:
     readonly SNAPSHOT_HOST=netbird-backup
 
     log() { echo "$*" >&2; }
+
+    # apk waits forever for a connection that stands still
+    installPackages() {
+        for attempt in 1 2 3; do
+            timeout "$INSTALL_TIMEOUT_SECONDS" apk add --no-cache "$@" >/dev/null && return
+            log "install $attempt of 3 failed"
+        done
+        exit 1
+    }
 
     copyDatabase() {
         sqlite3 -cmd ".timeout $LOCK_TIMEOUT_MILLISECONDS" "$1" "VACUUM INTO '$2'"
@@ -52,7 +62,7 @@ data:
     }
 
     main() {
-        apk add --no-cache restic sqlite >/dev/null
+        installPackages restic sqlite
         mkdir -p "$COPY_DIRECTORY"
         log "== copy the data"
         copyData

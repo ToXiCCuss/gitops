@@ -15,6 +15,7 @@ CronJob `postgresql-backup` in the namespace `postgresql` (`kubernetes/databases
 - A database that cannot be dumped fails the job. The others are backed up anyway under the tag `postgresql-incomplete`, which a restore does not load by itself, and no old snapshot is removed
 - It refuses a server without databases or with an unfinished restore (`<name>_restoring`): the restore loads the newest snapshot, which would be an empty or half one
 - Every job removes the locks that a killed job left in the repository (`restic unlock`, only locks older than 30 minutes). Until then a backup can fail once
+- `apk add` and `git clone` wait forever for a connection that stands still. Every job ends them after 60 seconds, tries three times and then fails
 - Password of the repository: Vault `docker/restic-backup#RESTIC_PASSWORD_DATABASES`, S3 keys of the identity `restic-backup`
 - Restore: [databases.md](databases.md#restore-into-the-cluster)
 

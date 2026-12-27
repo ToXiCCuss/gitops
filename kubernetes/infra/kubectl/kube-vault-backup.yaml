@@ -25,6 +25,7 @@ data:
     # Logs in with the ServiceAccount of the pod (the role is only allowed to read the snapshot) and stores the snapshot in restic
     set -eu
 
+    readonly INSTALL_TIMEOUT_SECONDS=60
     # The active member: a standby does not answer a request for the snapshot itself
     readonly VAULT_URL=http://vault-active.vault:8200
     readonly VAULT_ROLE=vault_snapshot
@@ -44,6 +45,15 @@ data:
 
     log() { echo "$*" >&2; }
 
+    # apk waits forever for a connection that stands still
+    installPackages() {
+        for attempt in 1 2 3; do
+            timeout "$INSTALL_TIMEOUT_SECONDS" apk add --no-cache "$@" >/dev/null && return
+            log "install $attempt of 3 failed"
+        done
+        exit 1
+    }
+
     # login: prints a token that is valid for ten minutes. jq reads the ServiceAccount token, so it is no argument
     login() {
         jq -n --arg role "$VAULT_ROLE" --rawfile jwt "$SERVICE_ACCOUNT_TOKEN" '{role: $role, jwt: $jwt}' \
@@ -61,7 +71,7 @@ data:
     }
 
     main() {
-        apk add --no-cache curl jq restic >/dev/null
+        installPackages curl jq restic
         log "== download the snapshot"
         token=$(login)
         downloadSnapshot "$token"

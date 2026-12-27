@@ -26,8 +26,12 @@ spec:
               args:
                 - |
                   set -eu
-                  apk add --no-cache --quiet bash git jq rclone
-                  # git itself waits forever for a connection that stands still
+                  # apk and git wait forever for a connection that stands still
+                  for attempt in 1 2 3; do
+                    timeout 60 apk add --no-cache --quiet bash git jq rclone && break
+                    echo "install $attempt of 3 failed" >&2
+                    [ "$attempt" -lt 3 ] || exit 1
+                  done
                   for attempt in 1 2 3; do
                     timeout 60 git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops && break
                     echo "clone $attempt of 3 failed" >&2
