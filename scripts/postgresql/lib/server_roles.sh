@@ -4,9 +4,9 @@
 #
 # Library of export_roles.sh and restore_databases.sh.
 
-# postgres, prometheus (postgres_exporter of the former server) and what CloudNativePG creates: the owner of its first
+# postgres, prometheus and backup (logins of the former server, still in old backups) and what CloudNativePG creates: the owner of its first
 # database (kube-postgresql.yaml), the login of the replicas and the one of the metrics
-readonly SERVER_ROLES="(postgres|prometheus|unused|streaming_replica|cnpg_[a-z_]+)"
+readonly SERVER_ROLES="(postgres|prometheus|backup|unused|streaming_replica|cnpg_[a-z_]+)"
 
 # without_server_roles: reads the output of pg_dumpall --roles-only and leaves them out
 without_server_roles() {

@@ -17,8 +17,6 @@
 # Call: db_create <database_name>
 
 db_create() (
-  readonly BACKUP_ROLE="backup"
-
   DB_NAME=""
   DB_USER=""
   ROLE_RO=""
@@ -42,7 +40,7 @@ db_create() (
     postgres_psql --no-psqlrc --quiet -v ON_ERROR_STOP=1 \
       -v db_name="$DB_NAME" -v db_user="$DB_USER" \
       -v role_ro="$ROLE_RO" -v role_rw="$ROLE_RW" -v role_owner="$ROLE_OWNER" \
-      -v backup_role="$BACKUP_ROLE" -v person_marker="$PERSON_MARKER" "$@"
+      -v person_marker="$PERSON_MARKER" "$@"
   }
 
   # query_exists <sql>: true if the query returns a row
@@ -151,15 +149,6 @@ SQL
     fi
   }
 
-  # The login of the former backup needs CONNECT on every database, if the role exists
-  ensure_backup_role_can_connect() {
-    apply_sql postgres applied "CONNECT of $BACKUP_ROLE (only if the role exists)" <<'SQL'
-SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'db_name', :'backup_role')
-WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = :'backup_role')
-\gexec
-SQL
-  }
-
   main() {
     parse_arguments "$@"
     require_commands openssl
@@ -175,7 +164,6 @@ SQL
     ensure_owner_user
     ensure_login_can_log_in "$DB_USER"
     ensure_login_works_as_owner_role "$DB_NAME" "$DB_USER"
-    ensure_backup_role_can_connect
     log "Done: $DB_NAME"
   }
 

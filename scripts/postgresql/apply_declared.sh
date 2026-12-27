@@ -109,8 +109,9 @@ declare -A DECLARED_OWNER_PRIVILEGE_SET=()
 declare -A DECLARED_LOGIN_ROLE=()
 declare -A DECLARED_PERSON_SET=()
 declare -A DECLARED_PERSON_ACCESS=()
-# The role names the file leads to, with what each one is; the roles that exist without the file are taken from the start
-declare -A CLAIMED_NAMES=([postgres]="the superuser postgres" [backup]="the login of the former backup"
+# The role names the file leads to, with what each one is; the roles that exist without the file and the
+# ones the backup leaves out (lib/server_roles.sh) are taken from the start
+declare -A CLAIMED_NAMES=([postgres]="the superuser postgres" [backup]="a login of the former server"
   [prometheus]="the login of postgres_exporter")
 
 usage() {
