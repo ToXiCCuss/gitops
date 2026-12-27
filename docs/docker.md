@@ -96,7 +96,7 @@ sequenceDiagram
 | Topic | Detail |
 |---|---|
 | Login | AppRole `docker01` (policy `docker`, in `infra/kubectl/kube-vault-config.yaml`); files `/etc/gitops/role_id`, `secret_id` (600) |
-| Setup | KV engine `docker` and the files: [vault.md](vault.md#approle-logins-of-the-hosts) |
+| Setup | gone with the Docker host (2026-12-27) |
 | **No CIDR binding** | Vault sees a pod address (`10.42.x.x`), else "source address unauthorized by CIDR restrictions" |
 | Compose (env_file) | default: reads `default.env` and `vault.env` (later wins; `vault.env` optional only so `docker compose logs` works). The values are environment variables of the container: visible in `docker inspect`, `docker exec env`, and stored in the container configuration on disk |
 | Compose (secret file) | the projects in `SECRETS_AS_FILE` of `deploy.sh` (`restic-backup`, `offsite-sync`): `vault.env` is a Compose secret, the container sees it as `/run/secrets/vault_env` and its script sources it (`common.sh`, `sync.sh`). Not part of the container environment, so not in `docker inspect` or `docker exec env`. `default.env` holds no secret names for them |

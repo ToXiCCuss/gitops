@@ -69,51 +69,51 @@
 
 **Files:** Modify all files with `targetRevision: project/nodecw`, `GIT_BRANCH` in `kube-postgresql-apply.yaml`, `AGENTS.md`, `docs/kubernetes.md` (section "Two clusters, two branches")
 
-- [ ] **Step 1:** Merge `origin/master` into `project/nodecw` (no conflicts, checked with `git merge-tree`)
-- [ ] **Step 2:** Replace `project/nodecw` by `master` in all manifests. Run `grep -rn "project/nodecw" --include=*.yaml .` Expected: no hit
-- [ ] **Step 3:** Remove the branch rules from `AGENTS.md` and `docs/kubernetes.md`, keep the rule for `kubernetes/parked/`
-- [ ] **Step 4:** Commit `feat(kubernetes): let the new cluster follow master`
+- [x] **Step 1:** Merge `origin/master` into `project/nodecw` (no conflicts, checked with `git merge-tree`)
+- [x] **Step 2:** Replace `project/nodecw` by `master` in all manifests. Run `grep -rn "project/nodecw" --include=*.yaml .` Expected: no hit
+- [x] **Step 3:** Remove the branch rules from `AGENTS.md` and `docs/kubernetes.md`, keep the rule for `kubernetes/parked/`
+- [x] **Step 4:** Commit `feat(kubernetes): let the new cluster follow master`
 - [ ] **Step 5 [operator]:** Merge into `master`, then apply `kubernetes/kube-app-infra.yaml` once: Argo CD cannot move its own root Application. Expected: `infra` and `infra-kubectl` are `Synced` and `Healthy` with `targetRevision: master`
 
 The branch `feature/rt-games-launcher-service` of the operator changes files that move here (`identities.json`, `kube-vault-config.yaml`, `renovate.yaml`, `kube-istio-security.yaml`). It is rebased after Task 3 and checked by hand.
 
 ### Task 2: Vault
 
-**Files:** Move `kube-vault.yaml` to `kubernetes/`; `infra/helm/{cert-manager,vault-config-operator,vault-unsealer}.yaml`, `infra/kubectl/kube-vault-config.yaml`, `monitoring/helm/prometheus-operator-crds.yaml` out of `parked/`. Modify `infra/apps.yaml` (add `infra-helm`), `scripts/vault/vault_restore.sh`, `docs/vault.md`. Create `tests/vault/restore-test.sh`
+**Files:** Move `kube-vault.yaml` to `kubernetes/`; `infra/helm/{cert-manager,vault-config-operator,vault-unsealer}.yaml`, `infra/kubectl/kube-vault-config.yaml`, `monitoring/helm/prometheus-operator-crds.yaml` (to `infra/helm/`, cert-manager needs it) out of `parked/`. Modify `infra/apps.yaml` (add `infra-helm`), `scripts/vault/vault_restore.sh`, `docs/vault.md`. Create `tests/vault/restore-test.sh`
 
 **Interfaces:** Produces the Vault roles `vault_snapshot` (`vault/vault-backup`), `rustfs_setup` (`storage/rustfs-setup`, policies `docker` and `docker-s3-keys`) and `database_apply` (exists in `kube-postgresql-apply.yaml`), and the policy `argocd` with `read` on `argocd/data/*` and `docker/data/*`.
 
 `vault_restore.sh [--context <kube context>]` needs `kubectl`, `restic`, `rclone`, `jq` and `RESTIC_REPOSITORY`. Order of its steps:
 
 1. Show context and node names, ask for confirmation
-2. Refuse if Vault is initialised, unless the operator types the name of the namespace: a restore overwrites everything
+2. Refuse if Vault is initialised. `--finish` only repeats steps 5 to 7, for a mistyped key
 3. Initialise with one throwaway key, unseal, `raft snapshot restore -force` from a pipe into the pod
 4. Restart `vault-0`. Without it the status still shows the throwaway key
 5. Unseal with three keys from the prompt, log in with the root token
-6. `vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443 disable_local_ca_jwt=false`, and clear the old `token_reviewer_jwt` and CA
+6. Restart `vault-unsealer` if it already runs: it reads its Secret only at the start. `vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443 disable_local_ca_jwt=false`, and clear the old `token_reviewer_jwt` and CA
 7. Create the Secret `vault-unsealer-config` from all five keys
 
-- [ ] **Step 1: Write `restore-test.sh`** (k3d, three nodes, chart 0.35.0). A source Vault with 5 keys and threshold 3 holds one KV entry, a Kubernetes login that points to a foreign cluster, and the role `argocd`. Assertions:
+- [x] **Step 1: Write `restore-test.sh`** (k3d, three nodes, chart 0.35.0). A source Vault with 5 keys and threshold 3 holds one KV entry, a Kubernetes login that points to a foreign cluster, and the role `argocd`. Assertions:
   - after the restore the entry is readable and the status shows 5 keys, threshold 3
   - a pod with the ServiceAccount `argocd-repo-server` logs in with the role `argocd`
   - a second run without the confirmation ends with an exit code other than 0, the entry is unchanged
   - after `replicas: 3` all members are voters, and a deleted `vault-1` is unsealed again within 2 minutes
   - no key or token shows up in the process list or in the output
-- [ ] **Step 2: Run it.** Expected: FAIL, the old script needs a local `vault` binary
-- [ ] **Step 3: Rewrite the script**, set `server.ha.raft.config` with a `retry_join` block for `vault-0` to `vault-2` (`http://vault-N.vault-internal:8200`), injector with two replicas
-- [ ] **Step 4: Run the test and `shellcheck`.** Expected: all assertions pass
-- [ ] **Step 5:** `kube-vault-config.yaml`: new roles and the extended policy as above. Remove the AppRoles `docker01` and `dbadmin`: their hosts are gone, their `secret_id`s would stay valid
-- [ ] **Step 6:** Commit `feat(vault): restore Vault into the cluster`
+- [x] **Step 2: Run it.** Expected: FAIL, the old script needs a local `vault` binary
+- [x] **Step 3: Rewrite the script**, set `server.ha.raft.config` with a `retry_join` block for `vault-0` to `vault-2` (`http://vault-N.vault-internal:8200`), injector with two replicas
+- [x] **Step 4: Run the test and `shellcheck`.** Expected: all assertions pass
+- [x] **Step 5:** `kube-vault-config.yaml`: new roles and the extended policy as above. Remove the AppRoles `docker01` and `dbadmin`: their hosts are gone, their `secret_id`s would stay valid
+- [x] **Step 6:** Commit `feat(vault): restore Vault into the cluster`
 - [ ] **Step 7 [operator]:** In this order, each one checked before the next:
 
 | Step | Expected |
 |---|---|
-| CRDs of Prometheus (Application `prometheus-operator-crds`): cert-manager brings a `ServiceMonitor` | CRDs exist |
 | apply `kubernetes/kube-vault.yaml` | `vault-0` runs, not initialised |
 | `vault_restore.sh` on `nodecw01`, then delete the temporary `rclone.conf` there | unsealed, 5 keys, threshold 3 |
-| merge the commit that adds `infra-helm` and `kube-vault-config.yaml` | cert-manager, unsealer and operator `Healthy`, every Vault resource `ReconcileSuccessful` |
+| merge the commit that adds `infra-helm` | CRDs of Prometheus, cert-manager, unsealer and operator `Healthy` |
 | restart `vault-0` | unsealed without help |
-| merge the commit with `replicas: 3` | three voters on three nodes |
+| merge the commit with `kube-vault-config.yaml` and `replicas: 3`, apply `kube-vault.yaml` again | every Vault resource `ReconcileSuccessful`, three voters on three nodes |
+| `vault auth disable approle` | the logins of the old hosts are gone. They came back with the snapshot, removing them from Git does not delete them |
 
 ### Task 3: Object storage
 

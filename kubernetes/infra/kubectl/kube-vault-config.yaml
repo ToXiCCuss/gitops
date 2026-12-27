@@ -3,12 +3,10 @@
 # which is created once by hand (docs/vault.md: Vault Config Operator).
 #
 # Removing a resource from this file removes it in Vault. argocd is the login of the AVP plugin of Argo CD: without it no Secret
-# renders any more (a missing Secret does not fail the sync). ci is the login of the pipelines. The AppRoles docker01 and
-# dbadmin are the logins of the Docker host (deploy.sh) and of the database scripts; a role that is removed and created again
-# invalidates the secret_ids of the hosts.
+# renders any more (a missing Secret does not fail the sync). ci is the login of the pipelines.
 #
 # Deliberately not here: the KV engines and the auth methods (removing one deletes everything below it), the config of the
-# kubernetes auth method, the secret_ids, and the group aliases of the Keycloak login. The rest of that login (config, role,
+# kubernetes auth method, and the group aliases of the Keycloak login. The rest of that login (config, role,
 # policies, groups) is in kube-vault-config-oidc.yaml.
 apiVersion: v1
 kind: ServiceAccount
@@ -32,6 +30,10 @@ spec:
   type: acl
   policy: |
     path "argocd/data/*" {
+      capabilities = ["read"]
+    }
+    # S3 keys and restic passwords of the storage and the backups. The name comes from the former Docker host
+    path "docker/data/*" {
       capabilities = ["read"]
     }
 
@@ -108,7 +110,7 @@ spec:
 
 ---
 
-# Read-only on the secrets of the Docker projects (deploy.sh)
+# Read-only on S3 keys, restic passwords and the root key of RustFS (setup_rustfs.sh)
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: Policy
 metadata:
@@ -130,7 +132,7 @@ spec:
 
 # What setup-rustfs.sh writes besides reading: new S3 keys (create, never update: an existing key is never overwritten) and the keys of an
 # app in its own secret (patch merges them into the secret, so the other keys stay; create only when the secret does not exist).
-# The host cannot read dev/ or prod/. A new app with S3 keys: add its path here and "vaultCopy" in docker/rustfs/identities.json
+# It cannot read dev/ or prod/. A new app with S3 keys: add its path here and "vaultCopy" in identities.json
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: Policy
 metadata:
@@ -145,7 +147,7 @@ spec:
   type: acl
   policy: |
     # Vault applies only the most specific matching path and does not merge capabilities from the shorter path docker/data/*
-    # of the policy docker: read has to be repeated here, otherwise deploy.sh could not read the S3 keys any more
+    # of the policy docker: read has to be repeated here, otherwise setup_rustfs.sh could not read the S3 keys any more
     path "docker/data/s3/*" {
       capabilities = ["create", "read"]
     }
@@ -158,11 +160,11 @@ spec:
 
 ---
 
-# Not bound to an address: Vault runs in the cluster and sees the address of a pod, a CIDR binding makes every login fail
+# Login of the CronJob rustfs-setup
 apiVersion: redhatcop.redhat.io/v1alpha1
-kind: AppRoleAuthEngineRole
+kind: KubernetesAuthEngineRole
 metadata:
-  name: docker01
+  name: rustfs-setup
   namespace: vault
 spec:
   authentication:
@@ -170,16 +172,23 @@ spec:
     role: vault-config
     serviceAccount:
       name: vault-config
-  path: approle
-  tokenPolicies:
+  name: rustfs_setup
+  path: kubernetes
+  policies:
     - docker
     - docker-s3-keys
-  tokenTTL: 5m
-  tokenMaxTTL: 10m
+  targetNamespaces:
+    targetNamespaces:
+      - storage
+  targetServiceAccounts:
+    - rustfs-setup
+  audience: https://kubernetes.default.svc.cluster.local
+  tokenTTL: 600
 
 ---
 
-# Write and delete, no read: the database host can store and remove a password but not read one back
+# Write and delete, no read, for the CronJob postgresql-apply (role database_apply): it can store and remove a password but
+# not read one back
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: Policy
 metadata:
@@ -203,27 +212,7 @@ spec:
 
 ---
 
-# Like docker01 not bound to an address
-apiVersion: redhatcop.redhat.io/v1alpha1
-kind: AppRoleAuthEngineRole
-metadata:
-  name: dbadmin
-  namespace: vault
-spec:
-  authentication:
-    path: kubernetes
-    role: vault-config
-    serviceAccount:
-      name: vault-config
-  path: approle
-  tokenPolicies:
-    - databases-write
-  tokenTTL: 5m
-  tokenMaxTTL: 10m
-
----
-
-# Only the Raft snapshot, for the periodic token of docker/vault-backup. The name in Vault has an underscore, which a Kubernetes
+# Only the Raft snapshot, for the CronJob vault-backup. The name in Vault has an underscore, which a Kubernetes
 # object name cannot have: spec.name is the name in Vault
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: Policy
@@ -242,6 +231,32 @@ spec:
     path "sys/storage/raft/snapshot" {
       capabilities = ["read"]
     }
+
+---
+
+# Login of the CronJob vault-backup
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: KubernetesAuthEngineRole
+metadata:
+  name: vault-snapshot
+  namespace: vault
+spec:
+  authentication:
+    path: kubernetes
+    role: vault-config
+    serviceAccount:
+      name: vault-config
+  name: vault_snapshot
+  path: kubernetes
+  policies:
+    - vault_snapshot
+  targetNamespaces:
+    targetNamespaces:
+      - vault
+  targetServiceAccounts:
+    - vault-backup
+  audience: https://kubernetes.default.svc.cluster.local
+  tokenTTL: 600
 
 ---
 

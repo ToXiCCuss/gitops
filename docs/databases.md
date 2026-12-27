@@ -17,8 +17,7 @@ PostgreSQL 18 runs on `docker01` (Ansible role `postgresql`). Scripts in `script
 
 | Item | Detail |
 |---|---|
-| Policy / AppRole | `databases-write` (create/update `databases/data/*`, delete `databases/metadata/*`, **no read**) / `dbadmin` (token 5 min), in `infra/kubectl/kube-vault-config.yaml` |
-| Host files | `/etc/gitops/databases_role_id`, `databases_secret_id` ([setup](vault.md#approle-logins-of-the-hosts)) |
+| Policy / login | `databases-write` (create/update `databases/data/*`, delete `databases/metadata/*`, **no read**) / Kubernetes role `database_apply` (token 5 min), in `infra/kubectl/kube-vault-config.yaml` |
 | Read a password | `vault kv get -field=password databases/postgresql/keycloak_owner` |
 | Rotate | `user_password.sh <login>` (or `<database> <username>`); old values stay as Vault versions |
 | CIDR binding | none (Vault sees a pod address) |

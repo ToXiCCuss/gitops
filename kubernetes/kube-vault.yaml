@@ -50,8 +50,8 @@ spec:
                   memory: 1Gi
               ha:
                 enabled: true
-                # One member for the restore (docs/vault.md, "Restore into the cluster"), then three
-                replicas: 1
+                # Restore into an empty Vault with 1 (docs/vault.md, "Restore into the cluster"), then 3 again
+                replicas: 3
                 raft:
                   enabled: true
                   # The default of the chart plus retry_join, so that a new member finds the others

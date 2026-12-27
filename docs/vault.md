@@ -4,20 +4,16 @@ Vault runs in the cluster (`kubernetes/kube-vault.yaml`, deployed standalone bef
 
 ```mermaid
 flowchart LR
-  subgraph cluster["Kubernetes (k8sdev01)"]
+  subgraph cluster["Kubernetes"]
     vault[("Vault")]
     avp["Argo CD + AVP plugin"] -->|"k8s auth, role argocd, reads argocd/"| vault
     runner["Forgejo Actions jobs"] -->|"k8s auth, role ci, reads jenkins/"| vault
     vco["Vault Config Operator"] -->|"k8s auth, role vault-config"| vault
     unsealer["vault-unsealer"] -->|unseal| vault
   end
-  git[("Git: kube-vault-config*.yaml")] -->|policies, roles, AppRoles| vco
+  git[("Git: kube-vault-config*.yaml")] -->|policies, roles| vco
   avp --> secrets["K8s Secrets (app secrets)"]
-  subgraph docker01["docker01"]
-    deploy["deploy.sh"] -->|"AppRole docker01, reads docker/"| vault
-    scripts["DB scripts"] -->|"AppRole dbadmin, writes databases/"| vault
-    backup["vault-backup"] -->|"periodic token, snapshot"| vault
-  end
+  jobs["CronJobs (database logins, S3 users, backup)"] -->|"k8s auth, one role each"| vault
   user["You"] -->|"Keycloak OIDC (admin, developer)"| vault
 ```
 
@@ -25,8 +21,8 @@ flowchart LR
 |---|---|---|
 | `argocd` | secrets of the Kubernetes apps (`argocd/data/<app>`) | Argo CD AVP plugin |
 | `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Forgejo Actions, Spring apps |
-| `docker` | secrets of Docker projects (`docker/<project>`) and S3 keys (`docker/s3/<identity>`) | `deploy.sh` (AppRole `docker01`) |
-| `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the host (AppRole `dbadmin`) |
+| `docker` | restic passwords, root key of RustFS and S3 keys (`docker/s3/<identity>`); the name comes from the former Docker host | Argo CD AVP plugin, CronJob `rustfs-setup` (role `rustfs_setup`) |
+| `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the CronJob `postgresql-apply` (role `database_apply`) |
 
 The AVP plugin (`avp-helm`/`avp`) reads at sync time: a missing path makes that Application fail to render, so populate Vault **before** the `secrets` app is applied. No script is needed, only the `vault` CLI and `kubectl`. On a fresh setup reach Vault by port-forward (`kubectl port-forward -n vault svc/vault 8200:8200`, `export VAULT_ADDR=http://127.0.0.1:8200`); later `https://vault.pcloud.rjst.de` works over NetBird.
 
@@ -50,7 +46,7 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 RESTIC_REPOSITORY=rclone:pCloud:<folder>/vault/raft scripts/vault/vault_restore.sh
 ```
 
-- `kube-vault.yaml` is applied with **one** member (`replicas: 1`) and never initialised. A second run refuses
+- `kube-vault.yaml` is applied with **one** member (`replicas: 1`, by a commit before the restore) and never initialised. A second run refuses
 - It asks for the restic password, the five unseal keys and the root token of the backed-up Vault, without echo
 - A mistyped key: run it again with `--finish`, the data is already there
 - It stopped before the snapshot was loaded: delete the PVC `data-vault-0` and the pod `vault-0`, then start again
@@ -59,10 +55,10 @@ RESTIC_REPOSITORY=rclone:pCloud:<folder>/vault/raft scripts/vault/vault_restore.
 ## KV engines and Kubernetes auth
 
 ```bash
-for engine in argocd jenkins dev prod; do vault secrets enable -path=$engine -version=2 kv; done
+for engine in argocd jenkins dev prod docker databases; do vault secrets enable -path=$engine -version=2 kv; done
 ```
 
-`docker`, `databases` and the AppRole method: [AppRole logins](#approle-logins-of-the-hosts). Kubernetes auth lets workloads log in with their ServiceAccount: `vault auth enable kubernetes`, the configuration comes from `vault_restore.sh --finish`.
+Kubernetes auth lets workloads log in with their ServiceAccount: `vault auth enable kubernetes`, the configuration comes from `vault_restore.sh --finish`.
 
 - Vault checks a token with its own ServiceAccount (`disable_local_ca_jwt=false`), which the chart allows with `system:auth-delegator`. So the configuration names no token and no CA of a cluster, and a restored snapshot works in another cluster
 - Vault reaches the API server via `https://kubernetes.default.svc:443`, not your kubeconfig address, so a new server IP does not break the login
@@ -197,7 +193,7 @@ The [vault-config-operator](https://github.com/redhat-cop/vault-config-operator)
 
 | In Git (operator) | By hand |
 |---|---|
-| policies + roles `argocd`, `spring_dev`, `spring_prod`; role `ci` with policy `jenkins`; AppRoles `docker01`, `dbadmin` with policies; policy `vault_snapshot`; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, `secret_id`s, tokens, every secret value |
+| policies + roles `argocd`, `spring_dev`, `spring_prod`; role `ci` with policy `jenkins`; roles `rustfs_setup`, `vault_snapshot` and `database_apply` of the CronJobs with their policies; Keycloak login (`kube-vault-config-oidc.yaml`) | KV engines and auth methods (removing one would delete everything below), the kubernetes auth config, on a fresh Vault policy + role `argocd`, every secret value |
 
 Every resource names ServiceAccount `vault/vault-config` and Vault role `vault-config`. Create the role once, **before the first sync**, with an admin token inside the Vault pod (`kubectl -n vault exec -it vault-0 -- sh`, then `vault login`). The policy is as powerful as an admin (the operator may create policies):
 
@@ -215,37 +211,6 @@ path "identity/*" { capabilities = ["create", "read", "update", "delete", "list"
 EOF
 vault write auth/kubernetes/role/vault-config bound_service_account_names=vault-config bound_service_account_namespaces=vault policies=vault-config ttl=1h
 ```
-
-## AppRole logins of the hosts
-
-`docker01` logs in with AppRole `docker01` (reads `docker/data/*`, creates `docker/data/s3/*` and merges the S3 keys into the secrets named in `identities.json`; used by `deploy.sh` and `setup-rustfs.sh`), the DB scripts with `dbadmin` (writes `databases/data/*`). Policies and roles are in Git. By hand with an admin token (inside the Vault pod or any machine reaching Vault):
-
-```bash
-vault secrets enable -path=docker -version=2 kv
-vault secrets enable -path=databases -version=2 kv
-vault auth enable approle
-```
-
-Then on the Docker host as root. Roles: `docker01` (files `role_id`, `secret_id`) and `dbadmin` (files `databases_role_id`, `databases_secret_id`). The token is read without echo, files get mode 600, a new `secret_id` is created and older ones are destroyed afterwards:
-
-```bash
-read -rsp 'Vault token: ' VAULT_TOKEN; echo
-export VAULT_ADDR=https://vault.pcloud.rjst.de
-api() { printf 'X-Vault-Token: %s' "$VAULT_TOKEN" | curl -fsS -H @- "$@"; }
-role=docker01; prefix=            # for dbadmin: role=dbadmin; prefix=databases_
-base="$VAULT_ADDR/v1/auth/approle/role/$role"
-install -d -m 700 /etc/gitops
-api "$base/role-id" | jq -r .data.role_id | (umask 077; cat > "/etc/gitops/${prefix}role_id")
-response=$(api -X POST "$base/secret-id")
-jq -r .data.secret_id <<<"$response" | (umask 077; cat > "/etc/gitops/${prefix}secret_id")
-keep=$(jq -r .data.secret_id_accessor <<<"$response")
-for accessor in $(api "$base/secret-id?list=true" | jq -r '.data.keys[]'); do
-  [ "$accessor" = "$keep" ] || api -X POST -d "{\"secret_id_accessor\":\"$accessor\"}" "$base/secret-id-accessor/destroy"
-done
-```
-
-- If the old file is still in use, run the destroy loop only after the new one works (`sudo scripts/docker/deploy.sh --list` logs in); without the loop both `secret_id`s stay valid
-- **Do not bind roles to an address** (`token_bound_cidrs`): Vault sees a pod address
 
 ## Login with Keycloak (OIDC)
 

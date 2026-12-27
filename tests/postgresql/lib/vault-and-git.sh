@@ -4,7 +4,7 @@
 readonly VAULT_TOKEN="only-for-this-test"
 readonly VAULT_IMAGE="hashicorp/vault:1.21"
 readonly GIT_POD="test-git"
-readonly VAULT_CONFIG="$REPOSITORY_ROOT/kubernetes/parked/infra/kubectl/kube-vault-config.yaml"
+readonly VAULT_CONFIG="$REPOSITORY_ROOT/kubernetes/infra/kubectl/kube-vault-config.yaml"
 
 # manifest_value <file> <kind> <name> <python expression on the object o>
 manifest_value() {
