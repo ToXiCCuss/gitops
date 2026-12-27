@@ -12,7 +12,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/ToXiCCuss/gitops.git
-    targetRevision: project/nodecw
+    targetRevision: master
     path: kubernetes/spring/kubectl
     directory:
       recurse: true

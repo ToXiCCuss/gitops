@@ -44,8 +44,7 @@ metadata:
   namespace: postgresql
 data:
   GIT_REPOSITORY: https://github.com/ToXiCCuss/gitops.git
-  # Becomes master when project/nodecw is merged
-  GIT_BRANCH: project/nodecw
+  GIT_BRANCH: master
   PGHOST: postgresql-rw.postgresql.svc.cluster.local
   PGUSER: postgres
   PGDATABASE: postgres
