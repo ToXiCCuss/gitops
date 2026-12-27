@@ -1,5 +1,7 @@
 # Keycloak
 
+> **Before the rebuild.** This page describes the servers `docker01` and `k8sdev01`, which are gone since 2026-12-27. It is rewritten when its services run in the cluster again ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
+
 Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **only through NetBird**. The database stays on the Docker host on purpose: users and group membership live only there, so a rebuilt cluster or a pruned namespace loses no data, and `restic-backup` keeps dumping it.
 
 | Item | Detail |

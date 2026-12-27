@@ -91,28 +91,4 @@ CronJob `vault-backup` in the namespace `vault` (`kubernetes/infra/kubectl/kube-
 
 ## NetBird backup
 
-The NetBird server (`docker01`, `/root/netbird`, `NETBIRD_DIR` in `/etc/netbird-backup.cred`) is backed up by the scripts in `scripts/netbird/`:
-
-| Script | Purpose |
-|---|---|
-| `netbird_backup.sh` | stops NetBird briefly, copies config, `/var/lib/netbird` (SQLite store, keys), CrowdSec data, certificates, restarts (also on errors), restic to `netbird/restic` on the local S3, retention 8 weekly / 6 monthly. **No schedule**: runs before each upgrade (tag `pre-upgrade`) and by hand, so everything changed since is lost on restore. Failures to Discord. Over NetBird use `sudo netbird_backup.sh --background` (the run drops the SSH session; log `/var/log/netbird-backup.log`) |
-| `netbird_restore.sh` | restore ([backups.md](backups.md#netbird)) |
-| `netbird_upgrade.sh` | pre-upgrade backup + local rollback point; takes **all** versions (also CrowdSec, Traefik, replaced one at a time with `--no-deps`) from `docker/netbird/docker-compose.yml` in `/root/gitops` (`GITOPS_DIR`); shows the diff and copies the file to `/root/netbird` only after the backup |
-| `netbird_rollback.sh` | back to the rollback point |
-| `netbird_backup_setup.sh` | installs the scripts to `/usr/local/bin`, writes `/etc/netbird-backup.cred`, removes the old cron job and logrotate file (it made NetBird stop rotating its own logs) |
-
-- A PostgreSQL/MySQL store would need a separate backup
-
-Set up on `docker01` (S3 on `127.0.0.1:9000`, no NetBird involved):
-
-1. Identity and bucket `netbird` come from `identities.json` (`setup-rustfs.sh`); keys: `vault kv get docker/s3/netbird`
-2. Discord webhook ([backups.md](backups.md#discord-alerts))
-3. Setup (installs restic if missing, asks for S3 keys and restic password, initialises the repository):
-
-```bash
-cd scripts/netbird
-sudo ./netbird_backup_setup.sh --discord-webhook <webhook url> --run
-```
-
-4. Restic password is in `/root/restic`: store it in the password manager
-5. Test later with `sudo netbird_backup.sh`. Snapshots from before the move: `rclone:pCloud:/Backups/netbird` (set `RESTIC_REPOSITORY` for `netbird_restore.sh`)
+The NetBird server is set up from scratch in the cluster (part 3 of the [roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)), its backup comes with it. The scripts in `scripts/netbird/` belong to the former server and go then.

@@ -1,5 +1,7 @@
 # Apps
 
+> **Before the rebuild.** This page describes the servers `docker01` and `k8sdev01`, which are gone since 2026-12-27. It is rewritten when its services run in the cluster again ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
+
 Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak login and a database:
 
 | Step | Where |

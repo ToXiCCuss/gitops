@@ -1,14 +1,14 @@
 # Databases
 
-PostgreSQL 18 runs on `docker01` (Ansible role `postgresql`). Scripts in `scripts/postgresql/`, run on the host with `sudo`. With `PGHOST` set they connect over the network instead of the local socket (`scripts/lib/postgresql-connection.sh`), and with `VAULT_KUBERNETES_ROLE` they log in to Vault as a ServiceAccount: that is how they run in the new cluster. Tests: `tests/postgresql/*-test.sh`, need only Docker
+PostgreSQL 18 runs in the cluster, see [PostgreSQL in the cluster](#postgresql-in-the-cluster). The scripts in `scripts/postgresql/` run in its CronJobs: with `PGHOST` set they connect over the network (`scripts/lib/postgresql-connection.sh`), and with `VAULT_KUBERNETES_ROLE` they log in to Vault as a ServiceAccount. Tests: `tests/postgresql/*-test.sh`, need only Docker.
 
 ## Script rules
 
-- Databases and logins are only created through GitOps (`databases/postgresql.yaml`), never by hand with `CREATE DATABASE` or `CREATE USER`: only then do the roles, the passwords in Vault and the access of the backup login get set up
+- Databases and logins are only created through GitOps (`databases/postgresql.yaml`), never by hand with `CREATE DATABASE` or `CREATE USER`: only then do the roles and the passwords in Vault get set up
 - Idempotent: second run reports `unchanged`; aborted runs are finished by running again
 - Everything that changes something has `--dry-run` (read-only `list_user_roles.sh`, `audit_list.sh` have none)
 - Errors stop the script; no password is ever printed
-- Needs `sudo`, DB client, `openssl`; password-storing scripts also `curl`, `jq`
+- Needs the PostgreSQL client and `openssl`; password-storing scripts also `curl`, `jq`
 - Names match `^[a-z][a-z0-9_]*$` (max 52 characters)
 
 ## Passwords in Vault
@@ -22,8 +22,7 @@ PostgreSQL 18 runs on `docker01` (Ansible role `postgresql`). Scripts in `script
 | Rotate | `user_password.sh <login>` (or `<database> <username>`); old values stay as Vault versions |
 | CIDR binding | none (Vault sees a pod address) |
 
-- Host can write/delete but not read: a leaked `secret_id` exposes no existing password, but can overwrite one. New `secret_id` cuts a leaked file off
-- Backup login `backup`: after `reset` or a new password copy it into `docker/restic-backup` (`POSTGRES_PASSWORD`) and redeploy `restic-backup`
+- The job can write and delete but not read: it exposes no existing password, but could overwrite one
 
 ### Script overview
 
@@ -59,8 +58,8 @@ Privileges belong to the three roles of a database, never to a login; a login on
 
 - `<db>_owner` works in its database **as** `<db>_role_owner` (`ALTER ROLE <login> IN DATABASE <db> SET role`, `session_user` is the login, `current_user` the role). Everything it creates belongs to the role, and the default privileges `FOR ROLE <db>_role_owner` give `rw` and `ro` their privileges on it
 - `db_create.sh` keeps it that way on every run: objects a login still owns go to `<db>_role_owner` (`REASSIGN OWNED`, `lock_timeout` 5 s: a lock of the running app fails the run, the next one tries again), and default privileges `FOR ROLE <login>` from before are removed. `user_create.sh` makes `ro`/`rw` logins only
-- People get `ro` or `rw` only. DDL by hand (exception): on `docker01` as `postgres` (`sudo -u postgres psql`) with `SET ROLE <db>_role_owner;` first, otherwise the objects belong to `postgres`; there are no personal superusers
-- Dumps for a restore by the owner login leave owners and privileges out (`pg_dump --no-owner --no-privileges`): the restore runs as `<db>_role_owner`, so the model recreates them. A dump restored by `postgres` may keep them (restic-backup)
+- People get `ro` or `rw` only. DDL by hand (exception): as `postgres` ([psql on the primary](#postgresql-in-the-cluster)) with `SET ROLE <db>_role_owner;` first, otherwise the objects belong to `postgres`; there are no personal superusers
+- Dumps for a restore by the owner login leave owners and privileges out (`pg_dump --no-owner --no-privileges`): the restore runs as `<db>_role_owner`, so the model recreates them. A dump restored by `postgres` keeps them
 
 ### Personal logins
 
@@ -75,7 +74,7 @@ People are declared under `people:` of `databases/<dbms>.yaml`; `apply_declared.
 
 ## Declared access
 
-`databases/postgresql.yaml` declares databases, application logins and personal logins of `docker01`. `scripts/postgresql/apply_declared.sh` makes the server match it (via the scripts above). Needs `yq` and `jq` (installed by role `base`).
+`databases/postgresql.yaml` declares databases, application logins and personal logins. `scripts/postgresql/apply_declared.sh` makes the server match it (via the scripts above). Needs `yq` and `jq`.
 
 ```yaml
 databases:
@@ -93,36 +92,23 @@ people:                # personal logins, ro or rw per database
 | Topic | Behavior |
 |---|---|
 | First time | `sudo scripts/<dbms>/export_declared.sh > databases/<dbms>.yaml` prints the real state (read only); databases without the `db_create.sh` roles get a comment, check before applying; `schemas:` lists only schemas of `schema_create` (default privileges `IN SCHEMA`), a schema the application made (`ownerPrivileges: [create]`) or one of another owner only gets a comment; commit the file. Also a check: the export of a server that matches the file has the same content |
-| Apply | the timer applies it after a merge to `master` ([Automatic apply](#automatic-apply)); by hand `sudo scripts/<dbms>/apply_declared.sh --dry-run`, then without; each part reported as created/updated/unchanged |
+| Apply | the CronJob applies it after a merge to `master` ([Automatic apply](#automatic-apply)); each part reported as created/updated/unchanged |
 | Removing access | automatic **only with the key `people:`** (unlisted personal logins dropped, unlisted databases revoked); without the key personal logins stay. `databases/postgresql.yaml` has the key: personal logins are made through the file only, one made by hand is dropped by the next run |
 | `ownerPrivileges` | `create` (schemas) and/or `temporary` on the database; unlisted privileges are revoked. With `create`, default privileges give `ro`/`rw` `USAGE` on schemas the owner creates later (existing schemas stay closed) |
 | `schemas` | further schemas besides `public` (refused: `public`, `pg_*`, `information_schema`, and `audit` of `audit_setup.sh`, which stays closed for the roles): created owned by `<db>_role_owner`, the grants and default privileges of `ro`, `rw` and owner are applied on every run, also to an existing schema. One taken out of the list is kept with its data (there is no delete); drop it by hand as `postgres` if needed |
 | Deleting | only what the key `removed:` lists (below); undeclared databases/logins are only reported. `--prune` deletes undeclared databases (`db_delete.sh`), asks for each name and needs a terminal |
-| `removed:` | `databases: [shop]` and `logins: {forgejo: [app]}` (`<database>: [<name>]`) are deleted for good by the timer: databases with all data, roles and logins (`db_delete.sh`), logins with their password in Vault (`user_delete.sh`, objects go to `<db>_role_owner`). A name that is declared **and** removed stops the run before anything changes; `<db>_owner` is removed only with its database; `postgres` and the templates are refused. The entries are idempotent and can be deleted once the timer ran |
+| `removed:` | `databases: [shop]` and `logins: {forgejo: [app]}` (`<database>: [<name>]`) are deleted for good by the CronJob: databases with all data, roles and logins (`db_delete.sh`), logins with their password in Vault (`user_delete.sh`, objects go to `<db>_role_owner`). A name that is declared **and** removed stops the run before anything changes; `<db>_owner` is removed only with its database; `postgres` and the templates are refused. The entries are idempotent and can be deleted once the job ran |
 | Backstage | reads the file to show databases and never writes to `master`; the templates "Request database access" and "Remove database access" open a pull request for an application login (`logins:`), a new database or a deletion (`removed:`), never for `people:`. Merge = live, as for every change of this file |
 
 ### Automatic apply
 
-Timer `postgresql-apply.timer` (role `postgresql_apply`, `docker01`) runs `apply_declared.sh --pull --metrics-file ...` in `/root/gitops` every 3 hours 08:30-20:30 (`postgresql_apply_calendar`), half an hour after `gitops-deploy.timer`. A merge to `master` that changes `databases/postgresql.yaml` is live on the server within 3 hours, **including every revoke** (`ownerPrivileges`, `people:`) **and every deletion** that `removed:` lists. **Rollback = `git revert` on `master`** (deleted data is only in the backup). A failed `git pull` (e.g. DNS) is tried 4 times, 30 seconds apart, before the run counts as failed. After the pull the script starts again, so the pulled file is applied with the pulled `apply_declared.sh` and `lib/`.
-
-```bash
-sudo ansible-playbook -i inventory.ini site.yml --tags postgresql_apply --check --diff   # in /root/gitops/ansible
-sudo ansible-playbook -i inventory.ini site.yml --tags postgresql_apply
-systemctl list-timers postgresql-apply.timer
-journalctl -u postgresql-apply -n 100
-sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root/gitops by hand
-```
+CronJob `postgresql-apply` in the namespace `postgresql`, every 30 minutes from 08:00 to 20:30. A merge to `master` that changes `databases/postgresql.yaml` is live with the next run, **including every revoke** (`ownerPrivileges`, `people:`) **and every deletion** that `removed:` lists. **Rollback = `git revert` on `master`** (deleted data is only in the backup).
 
 | Topic | Detail |
 |---|---|
-| Never automatic | `--prune`: undeclared databases are only deleted by hand at a terminal. Undeclared databases and logins are only reported in the journal; only `removed:` deletes |
-| Preconditions | AppRole files `/etc/gitops/databases_role_id`, `databases_secret_id`; without them the run is skipped |
-| Pull fails | local changes or a commit not on `master` stop the run |
-| Metrics | `/var/lib/prometheus/node-exporter/postgresql-apply.prom`: `gitops_databases_apply_success`, `gitops_databases_last_run_timestamp_seconds`, `gitops_databases_last_success_timestamp_seconds`, `gitops_databases_revision_info{revision}`, each with the label `dbms` (`postgresql`) |
-| Alerts | `kubernetes/monitoring/kubectl/alert-rules.yaml` (`databases-apply`, per `dbms`): `DatabasesApplyFailed` after 30 min, `DatabasesApplyStale`, `DatabasesApplyNeverReported` after 2 h, via Alertmanager to Discord |
-| First rollout | merge to `master`, `git pull` on the host, run the Ansible command; `--dry-run` of `apply_declared.sh` first must report only `unchanged`. |
-| Manual run | still allowed (`apply_declared.sh --dry-run`, then without); without `--metrics-file` it does not touch the metrics |
-| Not covered | audit setup, the `backup` login (`backup_user_create.sh`) |
+| Never automatic | `--prune`. Undeclared databases and logins are only reported in the log, only `removed:` deletes |
+| Pause | `suspend: true` in `kube-postgresql-apply.yaml` with a commit |
+| Not covered | audit setup |
 
 ## PostgreSQL in the cluster
 
@@ -135,7 +121,7 @@ sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root
 | Address | `postgresql-rw.postgresql.svc.cluster.local:5432`, always the primary |
 | Superuser | `postgres`, password in the Secret `postgresql-superuser`. The operator creates it |
 | Database `unused` | the operator insists on a first database. `apply_declared.sh` reports it as undeclared, that is fine |
-| Databases and logins | CronJob `postgresql-apply`, every 30 minutes from 08:00 to 20:30, instead of the timer. Same file, same scripts, same rules: `removed:` deletes, never `--prune`. It refuses an empty server (`REQUIRE_EXISTING_LOGINS`): new logins would get new passwords. A second run at the same time waits for the first one, at most 5 minutes |
+| Databases and logins | CronJob `postgresql-apply`, see [Automatic apply](#automatic-apply). It refuses an empty server (`REQUIRE_EXISTING_LOGINS`): new logins would get new passwords. A second run at the same time waits for the first one, at most 5 minutes |
 | Passwords | Vault as before, the CronJob logs in with its ServiceAccount (Vault role `database_apply`, policy `databases-write`) |
 
 ```bash
@@ -201,7 +187,7 @@ kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-appl
 
 ## PostgreSQL
 
-Audit log without extensions (since 2026-12-25). The role `postgresql` still installs `pg_cron` and `pg_partman` on `docker01`, nothing here uses them any more; they go with the server.
+Audit log without extensions.
 
 | Script | Purpose |
 |---|---|
@@ -210,12 +196,9 @@ Audit log without extensions (since 2026-12-25). The role `postgresql` still ins
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers |
 | `audit_list.sh <db>` | audited tables, retention, partitions with size and rows |
 | `export_roles.sh` | roles with their password hashes for [the backup](#restore-into-the-cluster), read only |
-| `backup_user_create.sh [reset]` | login `backup` (fixed name, `db_create.sh` grants it `CONNECT` on new databases) with `pg_read_all_data` + `CONNECT` on all databases; password to Vault `databases/postgresql/backup` |
 
 - Application roles of `db_create.sh` cannot read or change `audit.audit_log`; the trigger function runs as its owner. `postgres` and the backup role can read it
 - The audit log lives in the database (`db_delete.sh` takes it along) and holds personal data in clear text. It costs one extra INSERT per audited write: enable it only where history is needed
 - `apply_declared.sh` runs `audit.maintain_partitions()` at the end of every run in each declared database that has it (`lib/audit_maintain.sh`): this month and three ahead are created, months older than the retention dropped. If it does not run for months, the default partition keeps logging, and the next run moves the rows into their months
 - The function runs as the superuser, so it is skipped if the schema `audit` or the function belongs to anybody else (`skipped: audit partitions of <db>`)
-- PostgreSQL accepts connections from every address (`pg_hba.conf` `0.0.0.0/0`, `listen_addresses = '*'`): the firewall allows only the Docker network for 5432
-- **Monitoring:** role `postgres_exporter` (port 9187, peer login as DB role `prometheus` with `pg_monitor`, extension `pg_stat_statements`, extra collectors in `postgres_exporter_collectors`), `pg_up` for alerts
 - **Dashboard:** own build in `kubernetes/monitoring/kubectl/dashboard-postgresql.yaml` (folder Databases, uid `postgresql`): sessions and locks, throughput, storage and transaction ID age, checkpoints, `pg_stat_statements` top 10, exporter health. Replaces the import 9628. The SQL text of a statement is not exported (only the Query ID), look it up in `pg_stat_statements`

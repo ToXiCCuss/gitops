@@ -1,105 +1,40 @@
 ---
-docker_hosts:
-   - docker01
+# The exporter on the host replaces the node-exporter pod of the Prometheus stack (it also publishes the textfile
+# metrics, see docs/ansible.md: Node exporter and update monitoring)
+node_exporter_hosts: "{{ k3s_hosts }}"
 
-postgresql_hosts:
-   - docker01
-
-# Applies databases/postgresql.yaml regularly (systemd timer). Needs PostgreSQL on the same host and the AppRole of
-# the database scripts in Vault, so only hosts from postgresql_hosts
-postgresql_apply_hosts:
-   - docker01
-
-# Needs PostgreSQL on the same host (local socket), so only hosts from postgresql_hosts
-postgres_exporter_hosts:
-   - docker01
-
-# The exporter on the host replaces the node-exporter pod of the Prometheus stack on k8sdev01 (it writes the
-# textfile metrics there too, see docs/ansible.md: Node exporter and update monitoring)
-node_exporter_hosts:
-   - docker01
-   - k8sdev01
-   - nodecw01
-   - nodecw02
-   - nodecw03
-
-# The k3s node: the kubelet cannot report the usage of local-path volumes, the exporter writes it from the directories
-node_exporter_pvc_usage_hosts:
-   - k8sdev01
-   - nodecw01
-   - nodecw02
-   - nodecw03
-
-# Runs deploy.sh regularly (systemd timer). Needs the Docker projects and Vault, so only Docker hosts
-gitops_deploy_hosts:
-   - docker01
+# The kubelet cannot report the usage of local-path volumes, the exporter writes it from the directories
+node_exporter_pvc_usage_hosts: "{{ k3s_hosts }}"
 
 # Hosts with a UFW policy (default deny incoming, rules from host_config).
-# Public are only the services of a host and SSH with a key, everything else is reached through NetBird.
-firewall_hosts:
-   - docker01
-   - k8sdev01
-   - nodecw01
-   - nodecw02
-   - nodecw03
+# Public are only the services of a host and SSH with a key.
+firewall_hosts: "{{ k3s_hosts }}"
 
-# The client is installed here, the join is manual (netbird up --setup-key ...). Hosts in
-# this list only get an active firewall once they are connected to NetBird.
-netbird_hosts:
-   - k8sdev01
-   - docker01
+# The client is installed here, the join is manual (netbird up --setup-key ...). Hosts in this list only get an active
+# firewall once they are connected to NetBird. Empty until the NetBird server runs in the cluster
+netbird_hosts: []
 
-# Fixed WireGuard port of the NetBird client, opened in UFW on every host in netbird_hosts. 51820 is taken on both
-# hosts (the NetBird reverse proxy container on docker01, flannel wireguard-native on k8sdev01), so the client would
-# pick a random port that UFW blocks and every connection would go through the relay on docker01, which drops
-# during a NetBird server upgrade. Set at the join (netbird up --wireguard-port), the role only checks it.
+# Fixed WireGuard port of the NetBird client, opened in UFW on every host in netbird_hosts. 51820 is taken by the tunnel
+# between the nodes, so the client would pick a random port that UFW blocks. Set at the join (netbird up --wireguard-port),
+# the role only checks it.
 netbird_wireguard_port: 51821
 
 # SSH public keys for root (key-only login, password login gets disabled)
 ssh_authorized_keys:
    - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ557k6uQaq3TV0Li8Y3+S3tOgQUPU6y0IM8E/TWSJGA robert@pc"
 
-# k3s nodes installed by the k3s role (flags in host_config).
-k3s_hosts:
-   - k8sdev01
-   - nodecw01
-   - nodecw02
-   - nodecw03
+# k3s nodes installed by the k3s role
+k3s_hosts: "{{ k3s_nodes.keys() | list }}"
 
 # ── Per-host configuration (plain, NOT secret) ───────────────────────────────
 # Non-confidential settings that differ per host: an entry under the hostname wins
 # over the one under "all".
 host_config:
   all: {}
-  docker01:
-    firewall_rules:
-      - { port: 22,    proto: tcp, comment: "SSH with key, emergency access without NetBird" }
-      - { port: 80,    proto: tcp, comment: "NetBird server (HTTP)" }
-      - { port: 443,   proto: tcp, comment: "NetBird server (HTTPS)" }
-      - { port: 3478,  proto: udp, comment: "NetBird server (STUN/TURN)" }
-      - { port: 51820, proto: udp, comment: "NetBird reverse proxy (WireGuard)" }
-      - { port: 5432,  proto: tcp, from_ip: 172.16.0.0/12, comment: "PostgreSQL from the Docker networks" }
-      - { port: 9000,  proto: tcp, from_ip: 172.16.0.0/12, comment: "RustFS S3 from the Docker networks" }
-    firewall_rules_removed:
-      - { port: 15636, proto: udp, comment: "Enshrouded game server" }
-      - { port: 15637, proto: udp, comment: "Enshrouded query (Steam)" }
-      - { port: 2456,  proto: udp, comment: "Valheim game server" }
-      - { port: 2457,  proto: udp, comment: "Valheim game server" }
-      - { port: 2458,  proto: udp, comment: "Valheim game server" }
-  k8sdev01:
-    # UFW also filters what the pods send to the host (e.g. the Kubernetes service address of the API server).
-    # docs.k3s.io asks for both CIDRs.
-    firewall_rules:
-      - { port: 22,  proto: tcp, comment: "SSH with key, emergency access without NetBird" }
-      - { from_ip: 10.42.0.0/16, comment: "k3s pod CIDR" }
-      - { from_ip: 10.43.0.0/16, comment: "k3s service CIDR" }
-      - { port: 80,  proto: tcp, comment: "Public ingress gateway (HTTP, redirects to HTTPS)" }
-      - { port: 443, proto: tcp, comment: "Public ingress gateway (HTTPS)" }
-    k3s_config: "{{ k3s_common_config | combine({'cluster-init': true, 'flannel-backend': 'wireguard-native'}) }}"
 
 # ── k3s nodes ────────────────────────────────────────────────────────────────
-# The nodes of the new cluster (docs/concepts/k3s-three-nodes.md). A host in this map gets the WireGuard tunnel to the
-# other nodes, k3s_server_config, and its cluster address as node-ip. Add it here before it goes into k3s_hosts.
+# The nodes of the cluster (docs/concepts/k3s-three-nodes.md). A host in this map gets k3s, the WireGuard tunnel to the
+# other nodes, the firewall and the exporter.
 #   public_address:       where the other nodes try to reach it first. A new public IP does not touch the cluster
 #   cluster_address:      fixed address in the tunnel, never change it (etcd knows the node by it)
 #   wireguard_public_key: no secret. The role wireguard creates the key pair on the host and prints this part
@@ -110,7 +45,7 @@ k3s_nodes:
   nodecw03: { public_address: 5.249.161.53, cluster_address: 10.254.0.13, wireguard_public_key: "uuOh3zQUk+rwsEZqbnSljJwbAS71+BKukerIVtpULyc=" }
 
 # Tunnel between the nodes. It carries everything between them: etcd, the k3s API and the pod network
-wireguard_hosts: "{{ k3s_nodes.keys() | list }}"
+wireguard_hosts: "{{ k3s_hosts }}"
 wireguard_interface: wg0
 wireguard_port: 51820
 wireguard_prefix_length: 24
@@ -127,18 +62,16 @@ k3s_token_file: /etc/rancher/k3s/cluster-token
 # gives up its lease and ends the whole k3s process, see docs/ansible.md: k3s restarts by itself. The Kubernetes components
 # take the times as flags, the controllers of k3s itself as environment variables (role k3s)
 #
-# The nodes of the new cluster get shorter times, still above the longest stall: when the server that watches the nodes is
-# lost, another one takes over only after the lease. Until a lost node is noticed that took 173 s with 120 s, 119 s with 60 s
-k3s_leader_election: "{{ _k3s_leader_election_three_nodes if _scope_host in k3s_nodes else _k3s_leader_election_single_node }}"
-_k3s_leader_election_single_node: { lease_duration: 120s, renew_deadline: 90s, retry_period: 10s }
-_k3s_leader_election_three_nodes: { lease_duration: 60s, renew_deadline: 45s, retry_period: 5s }
+# Above the longest stall, but not longer: when the server that watches the nodes is lost, another one takes over only
+# after the lease. Until a lost node is noticed that took 173 s with a lease of 120 s, 119 s with 60 s
+k3s_leader_election: { lease_duration: 60s, renew_deadline: 45s, retry_period: 5s }
 _k3s_leader_election_args:
   - "leader-elect-lease-duration={{ k3s_leader_election.lease_duration }}"
   - "leader-elect-renew-deadline={{ k3s_leader_election.renew_deadline }}"
   - "leader-elect-retry-period={{ k3s_leader_election.retry_period }}"
 
-# k3s flags that k8sdev01 and the new nodes share
-k3s_common_config:
+# k3s flags of every node. k3s expects the same values on all servers
+k3s_config:
   disable:
     - traefik
     # A Service of type LoadBalancer would be published on the node's public IP, past UFW. Nothing uses it:
@@ -150,10 +83,6 @@ k3s_common_config:
   kube-scheduler-arg: "{{ ['bind-address=0.0.0.0'] + _k3s_leader_election_args }}"
   kube-cloud-controller-manager-arg: "{{ _k3s_leader_election_args }}"
   etcd-expose-metrics: true
-
-# k3s flags of every host in k3s_nodes. k3s expects the same values on all servers
-k3s_server_config: "{{ k3s_common_config | combine(_k3s_new_node_config) }}"
-_k3s_new_node_config:
   # The pod network runs inside the tunnel, which encrypts it. VXLAN itself does neither encrypt nor check the sender,
   # so its port must only be reachable through the tunnel
   flannel-backend: vxlan
@@ -170,7 +99,7 @@ _k3s_new_node_config:
 # Defined here so every variable below stays a readable one-liner.
 #
 # Why not host_vars/? inventory.ini only knows "localhost", and Ansible resolves
-# host_vars/ by inventory name - host_vars/docker01.yml would never be loaded.
+# host_vars/ by inventory name - host_vars/nodecw01.yml would never be loaded.
 # ansible_hostname is a fact and holds the real hostname, which is also what the
 # *_hosts gates above compare against. The fallback to inventory_hostname keeps
 # the lookups working if facts were not gathered.
@@ -188,16 +117,12 @@ _k3s_node_firewall_rules:
   - { port: 443, proto: tcp, comment: "Public ingress gateway (HTTPS)" }
   - { port: "{{ wireguard_port }}", proto: udp, comment: "WireGuard between the k3s nodes" }
   - { interface: "{{ wireguard_interface }}", comment: "Everything from the other k3s nodes" }
-firewall_rules: "{{ (_config['firewall_rules'] | default([])) + (_k3s_node_firewall_rules if _scope_host in k3s_nodes else []) }}"
+firewall_rules: "{{ _k3s_node_firewall_rules + (_config['firewall_rules'] | default([])) }}"
 firewall_rules_removed: "{{ _config['firewall_rules_removed'] | default([]) }}"
-k3s_config: "{{ k3s_server_config if _scope_host in k3s_nodes else (_config['k3s_config'] | default({})) }}"
 
-# k8sdev01 has a fixed address on a dummy interface: its public IP may change without touching the cluster. It must be
-# an address that no other network uses (pods 10.42.0.0/16, services 10.43.0.0/16, NetBird 100.67.0.0/16). A changed
-# node-ip needs the etcd reset, see docs/ansible.md "Change the node address"
-k3s_node_ip: "{{ k3s_nodes[_scope_host].cluster_address | default('10.254.0.1') }}"
+k3s_node_ip: "{{ k3s_nodes[_scope_host].cluster_address }}"
 
 _k3s_join_start: { cluster-init: true }
 _k3s_join_first_server: { server: "https://{{ k3s_nodes[k3s_first_server].cluster_address }}:6443" }
 _k3s_join_target: "{{ _k3s_join_start if _scope_host == k3s_first_server else _k3s_join_first_server }}"
-k3s_join_config: "{{ {'token-file': k3s_token_file} | combine(_k3s_join_target) if _scope_host in k3s_nodes else {} }}"
+k3s_join_config: "{{ {'token-file': k3s_token_file} | combine(_k3s_join_target) }}"

@@ -90,7 +90,7 @@ vault login -method=oidc role=default
 .\scripts\vault\Generate-Secrets.ps1
 ```
 
-The values come from the random number generator of the system, go to Vault through the standard input of the vault process (the script keeps a byte order mark of a UTF-8 console out of them) and are never printed. The list holds only random values: what has to match reality is typed (see below), database logins come from `db_create.sh`, S3 keys from `setup-rustfs.sh`, the values of the NetBird installer from the installer. **Never replace `security.secret_key` of Forgejo** (it encrypts the database; the script never changes an existing key). A new app adds its lines to the list and runs the script again; a pod reads its secrets at start, so restart it after a change. The server has no Vault CLI and no browser for the login, so the script runs on your PC.
+The values come from the random number generator of the system, go to Vault through the standard input of the vault process (the script keeps a byte order mark of a UTF-8 console out of them) and are never printed. The list holds only random values: what has to match reality is typed (see below), database logins come from `db_create.sh`, S3 keys from `setup_rustfs.sh`, the values of the NetBird installer from the installer. **Never replace `security.secret_key` of Forgejo** (it encrypts the database; the script never changes an existing key). A new app adds its lines to the list and runs the script again; a pod reads its secrets at start, so restart it after a change. The server has no Vault CLI and no browser for the login, so the script runs on your PC.
 
 ### Sync with KeePassXC
 
@@ -142,7 +142,7 @@ gen() { openssl rand -base64 300 | tr -dc "${2:-A-Za-z0-9}" | head -c "${1:-32}"
 kv_set() { vault kv patch -method=rw "$@" 2>/dev/null || vault kv put -cas=0 "$@"; }
 ```
 
-S3 keys of the RustFS identities: `scripts/storage/setup_rustfs.sh` generates missing keys itself (an existing key is never changed) and copies the keys of an identity with `vaultCopy` into the secret of its app (e.g. `dev/er-launcher-service`), see [backup-services.md](backup-services.md#rustfs). By hand, on the Docker host or anywhere with the checkout and `jq`:
+S3 keys of the RustFS identities: `scripts/storage/setup_rustfs.sh` generates missing keys itself (an existing key is never changed) and copies the keys of an identity with `vaultCopy` into the secret of its app (e.g. `dev/er-launcher-service`), see [backup-services.md](backup-services.md#rustfs). By hand, anywhere with the checkout and `jq`:
 
 ```bash
 for name in $(jq -r '.identities[].name' storage/identities.json); do
@@ -151,7 +151,7 @@ for name in $(jq -r '.identities[].name' storage/identities.json); do
 done
 ```
 
-Forgejo backups need their S3 keys in the cluster; `restic-backup` needs the restic password of Forgejo for integrity checks. The AVP plugin may only read `argocd/` and the Docker host only `docker/`, so the values are copied (re-run after a change):
+The backup of Forgejo needs its S3 keys in its own secret, and the CronJob `check-backup` needs the restic password of Forgejo. The values are copied (re-run after a change):
 
 ```bash
 for app in forgejo; do
@@ -167,7 +167,7 @@ read -rsp 'Hetzner Cloud API token (DNS read/write): ' token; echo; kv_set -moun
 read -rsp 'NetBird Management API token: ' token; echo; kv_set -mount=argocd netbird api_key="$token"
 ```
 
-Database logins come from `databases/postgresql.yaml` (the timer `postgresql-apply` runs `db_create`, which stores the owner's password in `databases/...`), so the database must be created first:
+Database logins come from `databases/postgresql.yaml` (the CronJob `postgresql-apply` runs `db_create`, which stores the owner's password in `databases/...`), so the database must be created first:
 
 ```bash
 kv_set -mount=argocd forgejo database.username=forgejo_owner "database.password=$(vault kv get -mount=databases -field=password postgresql/forgejo_owner)"
@@ -178,7 +178,7 @@ kv_set -mount=argocd developer-portal database.username=developer_portal_owner "
 |---|---|
 | `argocd/data/hetzner` | `token` (Hetzner Cloud API token, DNS read/write) |
 | `argocd/data/netbird` | `api_key` (NetBird Management API token) |
-| `argocd/data/prometheus` | `password` (Grafana admin), `oidc.client_secret` (Keycloak client `grafana`), `discord_webhook_url` (Alertmanager, see [backups.md](backups.md#backup-age-alerts)) |
+| `argocd/data/prometheus` | `password` (Grafana admin), `oidc.client_secret` (Keycloak client `grafana`), `discord_webhook_url` (Alertmanager) |
 | `argocd/data/argocd` | `oidc.client_secret` (client `argocd`) |
 | `argocd/data/vault` | `oidc.client_secret` (client `vault`) |
 | `argocd/data/forgejo` | `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.*`, `backup.*`, `runner.registration_token` (typed, see [apps.md](apps.md#actions)) |

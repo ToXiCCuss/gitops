@@ -1,5 +1,5 @@
 # Makes PostgreSQL match databases/postgresql.yaml: databases, logins and personal access, including every revoke and what
-# removed: lists (docs/databases.md). It replaces the timer postgresql-apply of docker01. A CronJob and no hook of Argo CD:
+# removed: lists (docs/databases.md). A CronJob and no hook of Argo CD:
 # a change of databases/postgresql.yaml is outside the path of the Application and would not start a sync.
 # Run it now: kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-apply-now
 apiVersion: v1

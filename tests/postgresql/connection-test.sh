@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The database scripts reach PostgreSQL over the local socket (docker01) and over the network (the CronJob in the
+# The database scripts reach PostgreSQL over the local socket and over the network (the CronJob in the
 # cluster), with the same result. Needs Docker. Usage: connection-test.sh
 set -euo pipefail
 

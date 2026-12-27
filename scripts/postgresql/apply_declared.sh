@@ -110,7 +110,7 @@ declare -A DECLARED_LOGIN_ROLE=()
 declare -A DECLARED_PERSON_SET=()
 declare -A DECLARED_PERSON_ACCESS=()
 # The role names the file leads to, with what each one is; the roles that exist without the file are taken from the start
-declare -A CLAIMED_NAMES=([postgres]="the superuser postgres" [backup]="the backup login of backup_user_create.sh"
+declare -A CLAIMED_NAMES=([postgres]="the superuser postgres" [backup]="the login of the former backup"
   [prometheus]="the login of postgres_exporter")
 
 usage() {

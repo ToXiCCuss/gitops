@@ -1,18 +1,21 @@
 # GitOps
 
-Infrastructure as code for two servers: a Docker host (`docker01`) and a k3s node (`k8sdev01`). Only **third-party apps**; own Spring apps are deployed by Forgejo Actions (Helm), not from here.
+Infrastructure as code for a k3s cluster of three nodes (`nodecw01` to `nodecw03`). Only **third-party apps**; own Spring apps are deployed by Forgejo Actions (Helm), not from here.
 
 > **A merge to `master` is a live deployment.** Prepare changes on a branch. Agent rules: [AGENTS.md](AGENTS.md).
+
+> **The cluster is being rebuilt** since 2026-12-27. Running: Argo CD, Vault, RustFS, PostgreSQL, backups. What follows is in `kubernetes/parked/`, in the order of the [roadmap](docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md).
 
 ## Contents
 
 | Folder | Content | Docs |
 |---|---|---|
 | `kubernetes/` | Argo CD app-of-apps, one folder per domain | [kubernetes.md](docs/kubernetes.md) |
-| `docker/` | one Compose project per service on `docker01` | [docker.md](docs/docker.md) |
-| `ansible/` | host setup: base, firewall, Docker, NetBird client, k3s, databases, exporters, timers | [ansible.md](docs/ansible.md) |
-| `databases/` | declared PostgreSQL access of `docker01` | [databases.md](docs/databases.md) |
-| `scripts/` | `docker`, `postgresql`, `netbird`, `vault`, `lib` | per topic |
+| `docker/netbird` | the former NetBird server, goes when it runs in the cluster | [netbird.md](docs/netbird.md) |
+| `ansible/` | host setup: base, firewall, WireGuard between the nodes, k3s, NetBird client, node exporter | [ansible.md](docs/ansible.md) |
+| `databases/` | declared PostgreSQL databases and logins | [databases.md](docs/databases.md) |
+| `storage/` | declared buckets and S3 users | [backup-services.md](docs/backup-services.md#rustfs) |
+| `scripts/` | `postgresql`, `storage`, `vault`, `netbird`, `lib` | per topic |
 | `istio/` | `IstioOperator` for the manual `istioctl install` (not synced by Argo CD) | [kubernetes.md](docs/kubernetes.md#istio-installation) |
 | `docs/concepts/` | concepts for larger changes before they are built | [k3s-three-nodes.md](docs/concepts/k3s-three-nodes.md), [k3s-ha-cluster.md](docs/concepts/k3s-ha-cluster.md) (reference), [forgejo-actions.md](docs/concepts/forgejo-actions.md) |
 
@@ -21,43 +24,25 @@ Infrastructure as code for two servers: a Docker host (`docker01`) and a k3s nod
 ```mermaid
 flowchart TB
   you["You / Renovate"] -->|"PR, merge"| git[("GitHub: gitops, branch master")]
-  peers["Your devices (NetBird peers)"] -->|"VPN, HTTPS"| mesh
-  internet(["Internet"]) -->|"public hosts"| mesh
-  subgraph k8s["k8sdev01 (k3s)"]
+  subgraph cluster["k3s: nodecw01, nodecw02, nodecw03"]
     argocd["Argo CD"]
-    vault[("Vault")]
-    mesh["Istio gateways (public + internal)"]
-    apps["Forgejo, Developer Portal"]
-    kc["Keycloak"]
-    obs["Prometheus, Grafana, Loki, Tempo"]
-    nbop["NetBird operator + router"]
-  end
-  subgraph docker01["docker01"]
-    timer["gitops-deploy timer"]
-    nb["NetBird server"]
-    db[("PostgreSQL")]
-    s3[("RustFS S3")]
+    vault[("Vault, 3 members")]
+    db[("PostgreSQL, 3 instances")]
+    s3[("RustFS, 1 replica")]
+    jobs["CronJobs: databases, S3 users, backups"]
   end
   git --> argocd
-  git --> timer
-  argocd -->|"sync"| apps
-  argocd --> obs
+  git --> jobs
   argocd -->|"AVP reads secrets"| vault
-  mesh --> apps
-  mesh --> obs
-  apps -->|"OIDC login"| kc
-  kc --> db
-  apps --> db
-  timer -->|"Compose projects"| nb
-  timer --> s3
-  nbop --- nb
+  argocd -->|"sync"| db
+  argocd -->|"sync"| s3
+  jobs --> db
+  jobs --> s3
   s3 -->|"offsite sync"| pcloud(["pCloud"])
 ```
 
-| Host | Runs | Reached via |
-|---|---|---|
-| `k8sdev01` | k3s: Argo CD, Vault, Istio, Keycloak, Forgejo, Developer Portal frame, Prometheus/Grafana, Loki/Alloy, Tempo | NetBird only (`https://<app>.pcloud.rjst.de`); public hosts only through the public Istio gateway |
-| `docker01` | Compose projects (NetBird server, RustFS, backups), PostgreSQL 18, Ansible-managed timers | NetBird only (SSH as `root`, repo at `/root/gitops`) |
+- One node may fail: Vault and PostgreSQL go on with the other two. RustFS lives on `nodecw03` and is gone until that node is back
+- `kubectl` reaches the cluster through an SSH tunnel until NetBird runs, see [kubernetes.md](docs/kubernetes.md#parked-manifests)
 
 ## How a change goes live
 
@@ -65,7 +50,7 @@ flowchart TB
 flowchart LR
   pr["PR (you, Renovate)"] --> master[("master")]
   master -->|"automated sync, prune, selfHeal"| argo["Argo CD: Kubernetes"]
-  master -->|"every 3 h 08-20h: git pull + deploy.sh"| dock["docker01: Compose projects"]
+  master -->|"git clone in every run"| jobs["CronJobs: databases, S3 users, backups"]
   master -.->|"by hand: git pull + ansible-playbook"| hosts["Hosts: Ansible roles"]
   actions["Forgejo Actions (own Spring apps)"] -->|"helm upgrade"| spring["Namespaces dev and prod"]
 ```
@@ -73,9 +58,10 @@ flowchart LR
 | Target | Trigger | Rollback | Details |
 |---|---|---|---|
 | Kubernetes (`kubernetes/`) | merge to `master`, Argo CD syncs at once | `git revert` | [kubernetes.md](docs/kubernetes.md) |
-| Docker (`docker/`) | `gitops-deploy.timer`, every 3 hours 08:00-20:00 (NetBird project: by hand) | `git revert` | [docker.md](docs/docker.md) |
 | Hosts (`ansible/`) | by hand: dry run (`--check --diff`), then apply, on explicit request | `git revert` + re-run | [ansible.md](docs/ansible.md) |
-| Databases (`databases/`) | `postgresql-apply.timer` 08:30-20:30, every 3 hours (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
+| Databases (`databases/`) | CronJob `postgresql-apply`, every 30 minutes 08:00-20:30 (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
+| Buckets, S3 users (`storage/`) | CronJob `rustfs-setup`, hourly | `git revert` | [backup-services.md](docs/backup-services.md#rustfs) |
+| Scripts of the CronJobs (`scripts/`) | live with the next run | `git revert` | |
 | Versions | Renovate PRs; some Docker digests auto-merge | `git revert` | [updates.md](docs/updates.md) |
 
 ## Secrets
@@ -86,64 +72,43 @@ Nothing secret in Git (not even base64). Everything lives in Vault.
 flowchart LR
   vault[("Vault")]
   vault -->|"AVP at sync time"| ksecrets["Kubernetes Secrets"]
-  vault -->|"AppRole docker01: vault.env in tmpfs"| dproj["Docker projects"]
-  dbscripts["DB scripts (AppRole dbadmin)"] -->|"write only"| vault
+  dbjob["CronJob postgresql-apply"] -->|"write only"| vault
+  s3job["CronJob rustfs-setup"] -->|"S3 keys"| vault
   gitres[("Git: Vault Config Operator resources")] -->|"policies, roles"| vault
-  kc["Keycloak"] -->|"OIDC login"| vault
-  vbackup["vault-backup (periodic token)"] -->|"Raft snapshot"| vault
+  vault -->|"Raft snapshot"| vbackup["CronJob vault-backup"]
 ```
 
 | Where | Secrets | Docs |
 |---|---|---|
 | Vault `argocd/` | Kubernetes app secrets (rendered by the AVP plugin) | [vault.md](docs/vault.md) |
-| Vault `docker/` | Docker project secrets, S3 keys | [docker.md](docs/docker.md#secrets-from-vault) |
-| Vault `databases/` | DB passwords (hosts can write, not read) | [databases.md](docs/databases.md#passwords-in-vault) |
-| Ansible | none; NetBird join is a manual step with a one-time key | [ansible.md](docs/ansible.md#netbird-client) |
+| Vault `docker/` | restic passwords, root key of RustFS, S3 keys | [vault.md](docs/vault.md) |
+| Vault `databases/` | DB passwords (the job can write, not read) | [databases.md](docs/databases.md#passwords-in-vault) |
+| Ansible | none; the join token of k3s and the NetBird join are manual steps | [ansible.md](docs/ansible.md#join-token) |
 | Password manager | restic passwords, pCloud `rclone.conf`, Vault unseal keys + root token | [backups.md](docs/backups.md#restore) |
 
 ## Backups
 
 ```mermaid
 flowchart LR
-  src["Key files, PostgreSQL, Vault, NetBird, Forgejo"] -->|"restic, nightly"| s3[("RustFS S3 on docker01")]
-  s3 -->|"rclone sync 05:00 UTC"| pcloud(["pCloud"])
-  s3 -.->|"failures"| discord["Discord"]
-  s3 -.->|"age metrics"| prom["Prometheus alerts"]
+  src["PostgreSQL (every 6 h), Vault (nightly)"] -->|restic| s3[("RustFS")]
+  s3 -->|"rclone sync, every 6 h"| pcloud(["pCloud"])
 ```
 
-| Time (UTC) | Job |
-|---|---|
-| 02:00 | `forgejo-backup` (CronJob) |
-| 02:30 | `vault-backup` |
-| 03:00 | `restic-backup` (key files, SQL dumps, prune, checks) |
-| 05:00 | offsite sync to pCloud + check |
-
-Overview, retention, restore and per-service setup: [backups.md](docs/backups.md), [backup-services.md](docs/backup-services.md).
-
-## Monitoring and access
-
-| Topic | Tool | Docs |
-|---|---|---|
-| Metrics, dashboards | Prometheus, Grafana (Keycloak login), node/postgres exporters | [ansible.md](docs/ansible.md#node-exporter-and-update-monitoring) |
-| Alerts | Alertmanager to Discord (deploy, backup age, OS updates, DB) | [backups.md](docs/backups.md#backup-age-alerts) |
-| Logs / traces | Loki + Alloy, Tempo | [kubernetes.md](docs/kubernetes.md#logs-loki-alloy) |
-| VPN, proxy, DNS | NetBird (config by hand in the dashboard) | [netbird.md](docs/netbird.md) |
-| Login | Keycloak, realm `rjst` as code | [keycloak.md](docs/keycloak.md) |
+Schedule, retention, restore and per-service setup: [backups.md](docs/backups.md), [backup-services.md](docs/backup-services.md).
 
 ## Docs
 
 | Topic | File |
 |---|---|
 | Kubernetes, deployment guide, Istio, tracing, logs | [docs/kubernetes.md](docs/kubernetes.md) |
-| Vault: init, secrets, operator, AppRoles, OIDC | [docs/vault.md](docs/vault.md) |
-| Docker host: deploy, timer, secrets | [docs/docker.md](docs/docker.md) |
-| Backups: overview, alerts, restore | [docs/backups.md](docs/backups.md) |
-| Backup services: restic, dumps, RustFS, Vault, NetBird | [docs/backup-services.md](docs/backup-services.md) |
-| Ansible roles, firewall, k3s, timers | [docs/ansible.md](docs/ansible.md) |
+| Vault: init, secrets, operator, OIDC | [docs/vault.md](docs/vault.md) |
+| Backups: overview, restore | [docs/backups.md](docs/backups.md) |
+| Backup services: dumps, offsite sync, RustFS, Vault | [docs/backup-services.md](docs/backup-services.md) |
+| Ansible roles, firewall, network between the nodes, k3s | [docs/ansible.md](docs/ansible.md) |
 | Databases: scripts, audit log, declared access | [docs/databases.md](docs/databases.md) |
-| NetBird: server, CrowdSec, Kubernetes access | [docs/netbird.md](docs/netbird.md) |
-| Keycloak and OIDC logins | [docs/keycloak.md](docs/keycloak.md) |
-| Forgejo, Developer Portal | [docs/apps.md](docs/apps.md) |
+| NetBird (before the rebuild) | [docs/netbird.md](docs/netbird.md) |
+| Keycloak and OIDC logins (before the rebuild) | [docs/keycloak.md](docs/keycloak.md) |
+| Forgejo, Developer Portal (before the rebuild) | [docs/apps.md](docs/apps.md) |
 | Renovate | [docs/updates.md](docs/updates.md) |
 
 ## Quick commands
@@ -151,13 +116,9 @@ Overview, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Task | Command |
 |---|---|
 | Ansible dry run | `cd ansible && ansible-playbook -i inventory.ini site.yml --check --diff` |
-| Deploy a Docker project | `sudo scripts/docker/deploy.sh <project>` (`--list` shows all) |
-| Deploy timer log | `journalctl -u gitops-deploy -n 100` |
-| Backup now | `sudo scripts/docker/backup-now.sh [--background]` |
-| Restore key files / dumps | `sudo scripts/docker/restore.sh snapshots docker` ([backups.md](docs/backups.md#restore)) |
-| Declared DB access | `sudo scripts/postgresql/apply_declared.sh --dry-run` |
-| DB apply timer log | `journalctl -u postgresql-apply -n 100` |
-| Join NetBird (once) | `netbird up --setup-key <key> --management-url <url>` |
+| Databases backup now | `kubectl -n postgresql create job --from=cronjob/postgresql-backup postgresql-backup-now` |
+| Apply declared databases now | `kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-apply-now` |
+| State of the backups | `kubectl get jobs -A \| grep backup` |
 | Argo CD apps | `kubectl get applications -n argocd` |
 
 ## Rules

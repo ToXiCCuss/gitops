@@ -2,7 +2,6 @@
 # Without the token the first server would invent one, and the others could not join
 - name: Check the join token
   ansible.builtin.import_tasks: token.yml
-  when: _scope_host in k3s_nodes
 
 - name: Set the kernel parameters the kubelet expects
   ansible.posix.sysctl:
@@ -21,37 +20,7 @@
   vars:
     database_tuning_name: kubernetes-postgresql
     database_tuning_sysctls: "{{ k3s_database_sysctls }}"
-  when: _scope_host in k3s_nodes
   tags: [k3s, k3s_database_tuning]
-
-# The unit creates the dummy interface with the node-ip before every start of k3s. The nodes in k3s_nodes use
-# their address in the WireGuard tunnel instead.
-- name: Install the unit that holds the fixed node address
-  ansible.builtin.template:
-    src: k3s-node-address.service.j2
-    dest: /etc/systemd/system/k3s-node-address.service
-    owner: root
-    group: root
-    mode: "0644"
-  register: k3s_node_address_unit
-  when: _scope_host not in k3s_nodes
-  tags: [k3s, k3s_node_address]
-
-- name: Reload systemd after the node address unit changed
-  ansible.builtin.systemd:
-    daemon_reload: true
-  when: k3s_node_address_unit is changed
-  tags: [k3s, k3s_node_address]
-
-# In check mode on a new host the unit file does not exist yet, so enabling it would fail
-- name: Ensure the node address exists and is enabled
-  ansible.builtin.systemd:
-    name: k3s-node-address.service
-    state: started
-    enabled: true
-  ignore_errors: "{{ ansible_check_mode }}"
-  when: _scope_host not in k3s_nodes
-  tags: [k3s, k3s_node_address]
 
 # etcd and the pod network need the tunnel. Wants and not Requires, so that a problem with the tunnel does not stop k3s
 - name: Make sure the folder for the k3s unit settings exists
@@ -59,7 +28,6 @@
     path: /etc/systemd/system/k3s.service.d
     state: directory
     mode: "0755"
-  when: _scope_host in k3s_nodes
 
 - name: Start k3s after the tunnel
   ansible.builtin.copy:
@@ -70,7 +38,6 @@
     dest: /etc/systemd/system/k3s.service.d/wireguard.conf
     mode: "0644"
   register: k3s_tunnel_order
-  when: _scope_host in k3s_nodes
 
 - name: Reload systemd after the start order changed
   ansible.builtin.systemd:
@@ -135,7 +102,7 @@
   notify: restart k3s
 
 # k3s does not survive a changed node-ip on its own: the embedded etcd keeps the old peer address and k3s
-# restarts in a loop. The role therefore refuses to rewrite it, the change is a manual procedure.
+# restarts in a loop. The role therefore refuses to rewrite it.
 - name: Read the current config.yaml
   ansible.builtin.slurp:
     src: /etc/rancher/k3s/config.yaml
@@ -146,7 +113,7 @@
   ansible.builtin.assert:
     that:
       - (k3s_config_current.content | b64decode | from_yaml | default({}, true)).get('node-ip', k3s_node_ip) == k3s_node_ip
-    fail_msg: "The node-ip in /etc/rancher/k3s/config.yaml differs from k3s_node_ip ({{ k3s_node_ip }}). k3s does not start with a changed node-ip: follow docs/ansible.md, section 'Change the node address'."
+    fail_msg: "The node-ip in /etc/rancher/k3s/config.yaml differs from k3s_node_ip ({{ k3s_node_ip }}). k3s does not start with a changed node-ip: take the node out of the cluster and join it again."
   when: k3s_config_current.content is defined
 
 - name: Write config.yaml
@@ -156,34 +123,6 @@
     owner: root
     group: root
     mode: "0600"
-  notify: restart k3s
-
-- name: Check the previous registry configuration checksum
-  ansible.builtin.stat:
-    path: /etc/rancher/k3s/registries.yaml
-    checksum_algorithm: sha256
-  register: k3s_registries_current
-
-# Match the file rendered by the old role to preserve custom registry settings.
-# The hash below is of the text the old role rendered, so the domain stays k8sdev.rjst.de
-# on purpose: do not move it to pcloud.rjst.de, the file would never match and stay on the host.
-- name: Remove the legacy Harbor mirror configuration
-  ansible.builtin.file:
-    path: /etc/rancher/k3s/registries.yaml
-    state: absent
-  vars:
-    k3s_legacy_registries: |
-      mirrors:
-        docker.io:
-          endpoint:
-            - "https://harbor.k8sdev.rjst.de/v2/docker.io"
-        ghcr.io:
-          endpoint:
-            - "https://harbor.k8sdev.rjst.de/v2/ghcr.io"
-  when: >-
-    (k3s_registries_current.stat.checksum | default(''))
-    == (k3s_legacy_registries | hash('sha256'))
-  diff: false
   notify: restart k3s
 
 # Before the start: on a new node the restart is its first start. Started first and restarted right after, it would leave

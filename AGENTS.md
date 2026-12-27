@@ -1,12 +1,12 @@
-# AGENTS.md – GitOps (external apps via Argo CD, Ansible and Docker)
+# AGENTS.md – GitOps (external apps via Argo CD and Ansible)
 
 Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`). Fill in project-specific details at the bottom.
 
 ## Scope
-- This repo is only for **external (third-party) apps**, deployed via Argo CD (Kubernetes: Vault, Forgejo, Prometheus, cert-manager, NetBird, Argo itself), Ansible (hosts) or Docker Compose (Docker host).
+- This repo is only for **external (third-party) apps**, deployed via Argo CD (Kubernetes: Vault, Forgejo, Prometheus, cert-manager, NetBird, Argo itself) or Ansible (hosts).
 - **Own Spring applications** are never deployed from here: Forgejo Actions deploys them with Helm (Forgejo organization `RJST`, repos `cicd-library`, `kubernetes-values`, `spring-boot-chart`). Only the deployer's permissions live here (`kubernetes/spring/kubectl/helm-deployer.yaml`).
 - The **Developer Portal** (Backstage) is our own build and is deployed by Forgejo Actions the same way. Only its frame lives here: Gateway/VirtualService/NetBird (`kubernetes/management/kubectl/developer-portal.yaml`), Secret, namespace, Keycloak client and the Role of the deployer in the namespace `developer-portal`.
-- Layout: `kubernetes/` (Argo CD), `ansible/` (hosts, roles), `docker/` (Compose projects), `databases/` (declared PostgreSQL access of docker01), `scripts/`, `docs/` (documentation per topic, entry point `README.md`), `istio/` (input for a manual `istioctl install`, not synced by Argo CD).
+- Layout: `kubernetes/` (Argo CD), `ansible/` (hosts, roles), `docker/netbird` (the former NetBird server, goes with its move into the cluster), `databases/` (declared PostgreSQL access), `storage/` (declared buckets and S3 users), `scripts/`, `docs/` (documentation per topic, entry point `README.md`), `istio/` (input for a manual `istioctl install`, not synced by Argo CD).
 
 ## Core principle
 - Git is the source of truth. All Applications run with `automated` (`prune` and `selfHeal`) on `targetRevision: master`: **a merge to `master` is a live deployment.** Prepare changes on a branch; never commit, push or merge without a request.
@@ -14,7 +14,7 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 - Do not repair drift in the cluster (`selfHeal` would revert it anyway); fix it in Git or report it.
 
 ## Structure (app of apps)
-- `kubernetes/kube-app-<domain>.yaml`: one Argo Application per domain (`cicd`, `infra`, `management`, `monitoring`, `secrets`, `spring`); it points to `kubernetes/<domain>/apps.yaml`.
+- `kubernetes/kube-app-<domain>.yaml`: one Argo Application per domain (`cicd`, `databases`, `infra`, `management`, `monitoring`, `secrets`, `spring`, `storage`); it points to `kubernetes/<domain>/apps.yaml`.
 - `kubernetes/<domain>/apps.yaml`: two Applications, `<domain>-helm` (sync wave 0) and `<domain>-kubectl` (sync wave 1). Helm charts come before the plain manifests.
 - `<domain>/helm/<app>.yaml`: one Application per third-party chart (`repoURL` = chart repo, `targetRevision` = chart version, values inline via `plugin.env: HELM_VALUES`). `<domain>/kubectl/*.yaml`: plain manifests (CRDs, gateways, RBAC, network rules).
 - The cluster is being rebuilt: `kubernetes/parked/` holds what is not deployed yet, no Application reads it. A file moves to `kubernetes/<domain>/` when its part is built (`docs/kubernetes.md`, "Parked manifests").
@@ -34,10 +34,10 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 - Never read, print or commit: `override.env` (only on the server, gitignored). Do not fill secrets manifests under `kubernetes/secrets/` with real values.
 - Found a plaintext secret: report it, do not delete it silently (it is in the history, rotate the secret).
 
-## Ansible and Docker
+## Ansible, databases and storage
 - Ansible: dry run first (see `docs/ansible.md`, section "Run"), apply only on explicit request.
-- Database access is declared in `databases/postgresql.yaml`; the timer `postgresql-apply` (role `postgresql_apply`) applies it on docker01 within 3 hours of a merge to `master`, **including revokes and the deletions that the key `removed:` lists** (databases with all data, logins), never with `--prune`. So a change to the file is live like a merge for Argo CD. I change the files, I do not run `apply_declared.sh` against the host unless asked (`--dry-run` first).
-- Docker projects: defaults in `default.env`, overrides in `override.env` (not in Git, keep the template `override.env.example` up to date).
+- Database access is declared in `databases/postgresql.yaml`; the CronJob `postgresql-apply` applies it between 08:00 and 20:30 within 30 minutes of a merge to `master`, **including revokes and the deletions that the key `removed:` lists** (databases with all data, logins), never with `--prune`. So a change to the file is live like a merge for Argo CD. I change the files, I do not run `apply_declared.sh` against the server unless asked (`--dry-run` first).
+- Buckets and S3 users are declared in `storage/identities.json`; the CronJob `rustfs-setup` applies the file every hour, **including the deletions under `removedBuckets`** (with all objects).
 
 ## Check before "done" (local, without cluster)
 - YAML valid and schema-checked: `kubeconform -strict -ignore-missing-schemas` on changed `kubectl/` manifests, `yamllint` on all changed files.

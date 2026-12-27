@@ -130,7 +130,7 @@ spec:
 
 ---
 
-# What setup-rustfs.sh writes besides reading: new S3 keys (create, never update: an existing key is never overwritten) and the keys of an
+# What setup_rustfs.sh writes besides reading: new S3 keys (create, never update: an existing key is never overwritten) and the keys of an
 # app in its own secret (patch merges them into the secret, so the other keys stay; create only when the secret does not exist).
 # It cannot read dev/ or prod/. A new app with S3 keys: add its path here and "vaultCopy" in identities.json
 apiVersion: redhatcop.redhat.io/v1alpha1

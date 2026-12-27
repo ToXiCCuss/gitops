@@ -2,7 +2,7 @@
 # Sourced by the scripts of scripts/postgresql: the only place that knows how psql reaches the server as the
 # superuser postgres. The sourcing script defines die() (database-common.sh).
 #
-#   PGHOST not set  docker01: the local socket, as the system user postgres (peer login, no password)
+#   PGHOST not set  a server on this host: the local socket, as the system user postgres (peer login, no password)
 #   PGHOST set      the CronJob in the cluster: over the network, with the variables of libpq (PGUSER, PGPASSWORD,
 #                   PGDATABASE, PGSSLMODE, PGSSLROOTCERT)
 

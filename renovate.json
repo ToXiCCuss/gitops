@@ -44,6 +44,17 @@
       ],
       "depNameTemplate": "quay.io/keycloak/keycloak",
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "PostgreSQL image of the CloudNativePG Cluster: the kubernetes manager only knows the key image",
+      "managerFilePatterns": [
+        "/^kubernetes/databases/kubectl/.+\\.yaml$/"
+      ],
+      "matchStrings": [
+        "imageName: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -92,7 +103,7 @@
       "groupName": "netbird"
     },
     {
-      "description": "Merge digest updates of everything by themselves: a digest update only picks up a rebuild of the same tag. The gitops-deploy timer (Docker host) or Argo CD rolls them out; the images in kubernetes/argocd-values.yaml (argocd, ubi8 base of the AVP containers) only reach the cluster with the next manual helm upgrade. Patch, minor and major updates stay a manual review.",
+      "description": "Merge digest updates of everything by themselves: a digest update only picks up a rebuild of the same tag. Argo CD rolls them out; the images in kubernetes/argocd-values.yaml (argocd, ubi8 base of the AVP containers) only reach the cluster with the next manual helm upgrade. Patch, minor and major updates stay a manual review.",
       "matchUpdateTypes": [
         "digest"
       ],

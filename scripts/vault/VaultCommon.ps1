@@ -1,5 +1,5 @@
 <#
-Shared functions of the PowerShell tools in this folder (Sync-VaultToKeePassXC.ps1, Rotate-ResticPasswords.ps1). Not a script to run:
+Shared functions of the PowerShell tools in this folder (Sync-VaultToKeePassXC.ps1). Not a script to run:
 the tools load it with ". (Join-Path $PSScriptRoot 'VaultCommon.ps1')" into their own scope.
 
 The tool has to set before it calls them: $script:VaultPath (the Vault CLI) and $ProcessTimeoutSeconds (default for Invoke-Program).

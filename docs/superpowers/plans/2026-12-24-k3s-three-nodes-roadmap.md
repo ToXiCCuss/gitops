@@ -8,7 +8,7 @@ Concept: [k3s-three-nodes.md](../../concepts/k3s-three-nodes.md). Changed on 202
 | **6** (done early) | `docker01` and `k8sdev01` reinstalled, joined as `nodecw03` and `nodecw02` | three etcd members, pod network over the tunnel without loss. etcd is observed until 2027-01-10, unplanned leader changes lead to Plan B |
 | **2** | [Data services](2026-12-27-k3s-three-nodes-part-2.md): one branch, Vault, RustFS, PostgreSQL ([built before](2026-12-25-k3s-three-nodes-postgresql.md)), backups | a night of backups without a failed job, each node restarted once |
 | **3** | Certificates, public gateways and DNS records, new NetBird server `vpn.rjst.de`, operator, internal gateway, all devices join | Vault opens on a device by its name |
-| **4** | Keycloak, Forgejo with runners, monitoring with alerts | login through Keycloak and a build in Forgejo work, a test alert arrives |
+| **4** | Keycloak, Forgejo with runners, monitoring with alerts. RustFS gets its Keycloak login back (old settings: `git show 4d8b6c7:docker/rustfs/default.env`), `CronJobBackupFailed` must match the new job names | login through Keycloak and a build in Forgejo work, a test alert arrives |
 | **5** | Spring apps and Developer Portal through Forgejo Actions | `rt-games.de` answers from outside |
 | **7** | Spread the apps ([details](#part-7-availability)), etcd snapshots to the S3, DNS failover, failure test of each node, cleanup | every node was off once and the measured times match the concept |
 

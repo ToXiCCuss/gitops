@@ -1,6 +1,6 @@
 # Kubernetes
 
-Argo CD app-of-apps on k3s (`k8sdev01`). **A merge to `master` is a live deployment** (`automated`, `prune`, `selfHeal`, `targetRevision: master`). Never `kubectl apply/edit/patch/delete` against the cluster; fix drift in Git.
+Argo CD app-of-apps on k3s (three nodes, `nodecw01` to `nodecw03`). **A merge to `master` is a live deployment** (`automated`, `prune`, `selfHeal`, `targetRevision: master`). Never `kubectl apply/edit/patch/delete` against the cluster; fix drift in Git.
 
 ## Structure
 
@@ -57,8 +57,8 @@ The public `istio-ingressgateway` (installed by hand, see [Istio installation](#
 - **Public apps** set `istio.public: true` in their values (`kubernetes-values`, chart `spring-boot`) and are served at `<name>-<stage>.cloud.rjst.de` (stage = namespace, e.g. `shop-prod.cloud.rjst.de`; a public host in `urls` replaces this automatic host, it must be one of the hosts of the Gateway below). The chart creates only a VirtualService bound to `istio-system/public`; the Gateway `public` and its certificate (`rjst.de`, `www.rjst.de`, `*.cloud.rjst.de`, secret `public-tls`) live in `infra/kubectl/kube-istio-public.yaml`. A new public app needs no change in this repository, no DNS record and no `internalPort`. A wildcard covers one label: `shop-prod.cloud.rjst.de`, not `shop.prod.cloud.rjst.de`
 - `AuthorizationPolicy` `ingress-policy-public` (`infra/kubectl/kube-istio-security.yaml`) allows only `rjst.de`, `www.rjst.de` and `*.cloud.rjst.de` and denies every other host: a public host outside these needs an entry there (and, without `istio.public`, its own Gateway and Certificate from the chart, the previous behavior)
 - **`rjst.de` and `www.rjst.de`** are in the shared Gateway for the move of the app `rjst-frontend`. As long as its release has its own Gateway and Certificate (values without `istio.public`), these two hosts are defined twice: move the app in the same step (set `istio.public: true` in `prod/rjst-frontend.yaml`, deploy prod), then check `istioctl analyze` and `curl -I https://rjst.de`. When no app uses its own Certificate any more, drop the Role for `certificates` in `istio-system` from `cicd/kubectl/helm-deployer.yaml`
-- Ports 80/443 are open on `k8sdev01` (`host_config.k8sdev01.firewall_rules`). The gateway's `hostPort` is a DNAT by the CNI portmap, so whether UFW passes it depends on the FORWARD chain: check from outside with `curl -I https://<host>`
-- DNS records are set by hand at Hetzner (A, public IP of `k8sdev01`): once the wildcard `*.cloud.rjst.de`, plus `rjst.de` and `www.rjst.de`. After an IP change update them, see [ansible.md](ansible.md#change-the-public-ip)
+- Ports 80/443 are open on every node (`_k3s_node_firewall_rules`). The gateway's `hostPort` is a DNAT by the CNI portmap, so whether UFW passes it depends on the FORWARD chain: check from outside with `curl -I https://<host>`
+- DNS records are set by hand at Hetzner (A, public IPs of the nodes): once the wildcard `*.cloud.rjst.de`, plus `rjst.de` and `www.rjst.de`. After an IP change update them, see [ansible.md](ansible.md#network-between-the-nodes)
 
 ## Deployment guide
 
@@ -111,7 +111,6 @@ Sidecars and gateways send spans as OTLP/gRPC to Tempo (`monitoring/helm/tempo.y
 | Datasources | `Loki` and `Tempo` from ConfigMap `monitoring/kubectl/loki.yaml`; trace id in a log line opens the trace (expects `[app,traceId,spanId]` or ECS JSON `"traceId"`) and back |
 | Search | dashboard **Logs** (all pods, `detected_level` of Loki, free LogQL filter) and **Spring Logs** (level, trace id, MDC value) |
 | MDC values | an app with `spring-boot.logging.springJson: true` in `kubernetes-values` logs JSON, every MDC value is a field: `{namespace="dev"} \| json \| job="purgeAuthData"` |
-| Not collected | logs of `docker01` |
 
 #### Public traffic (where requests come from)
 

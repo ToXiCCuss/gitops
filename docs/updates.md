@@ -4,12 +4,12 @@ Two instances, because one run of Renovate only works with one platform: the Git
 
 ## This repository
 
-Renovate (GitHub app, `renovate.json`) opens a pull request for every new version as soon as it is released (no minimum release age). It covers Helm charts and manifests of `kubernetes/`, images written as `image: <name>:<tag>@<digest>` in the inline Helm values of `kubernetes/*/helm/`, images of `docker/` and `k3s_version` in `ansible/roles/k3s/defaults/main.yml`.
+Renovate (GitHub app, `renovate.json`) opens a pull request for every new version as soon as it is released (no minimum release age). It covers Helm charts and manifests of `kubernetes/`, images written as `image: <name>:<tag>@<digest>` in the inline Helm values of `kubernetes/*/helm/`, images of `docker/netbird`, the PostgreSQL image (`imageName`) and `k3s_version` in `ansible/roles/k3s/defaults/main.yml`.
 
 | What | How it is merged | Then |
 |---|---|---|
-| Digest updates of every pinned image (Docker host, CronJobs, Alloy, Keycloak, Argo CD) | **Renovate itself**, at any time; no CI check in front | Docker host deploys within the next timer run ([docker.md](docker.md#automatic-deploy)), Argo CD syncs Kubernetes images and charts (Keycloak restarts its single pod, the Argo CD images only reach the cluster with the next manual helm upgrade); failure via `DockerDeploy*` or backup alerts to Discord; rollback `git revert` |
-| Everything else | by hand | merge to `master` is live in Argo CD (Kubernetes) or on the Docker host within minutes |
+| Digest updates of every pinned image (CronJobs, PostgreSQL, Alloy, Keycloak, Argo CD) | **Renovate itself**, at any time; no CI check in front | Argo CD syncs them: Keycloak restarts its single pod, PostgreSQL one instance after the other with a change of the primary at the end. The Argo CD images only reach the cluster with the next manual helm upgrade. Rollback `git revert` |
+| Everything else | by hand | merge to `master` is live in Argo CD within minutes |
 | k3s | PR only raises `k3s_version` | upgrade stays manual, dry run first ([ansible.md](ansible.md#k3s)); release candidates ignored |
 | NetBird images | plain tags without digest (`netbird_rollback.sh` needs that); server, proxy, dashboard, Traefik and CrowdSec in one PR | merging changes nothing on the host, upgrade stays manual ([netbird.md](netbird.md#server)); check the validated Traefik/CrowdSec versions first |
 | Istio (`istioctl`), Traefik bouncer plugin in `docker/netbird/docker-compose.yml` (`--experimental.plugins.bouncer.version`) | not tracked | by hand |

@@ -20,7 +20,7 @@ is enough for dev and prod only (-Mount dev, -Mount prod).
 
 Idempotent: a second run reports "unchanged". Values come from the random number generator of the system, go to Vault through the
 standard input of the vault process (not through its command line) and are never printed. Values that are set from outside (Hetzner
-and NetBird token, Discord secret, webhooks) or by other scripts (database logins: db_create.sh, S3 keys: setup-rustfs.sh, NetBird
+and NetBird token, Discord secret, webhooks) or by other scripts (database logins: db_create.sh, S3 keys: setup_rustfs.sh, NetBird
 installer values) are not in the list.
 Windows PowerShell 5.1 or PowerShell 7 and the Vault CLI (vault) are needed.
 #>

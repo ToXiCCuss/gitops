@@ -52,7 +52,7 @@ spec:
   postgresql:
     # One replica confirms every write, so none is lost with a node. preferred: without any replica writes go on
     synchronous: {method: any, number: 1, dataDurability: preferred}
-    # The values of docker01 (ansible/roles/postgresql/defaults/main.yml) without io_method: containerd blocks io_uring
+    # From pgtune. No io_method: containerd blocks io_uring
     parameters:
       max_connections: "100"
       shared_buffers: 2GB

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The database scripts log in to Vault with the AppRole files of docker01 or, in the cluster, with the token of the
+# The database scripts log in to Vault with the AppRole files of a host or, in the cluster, with the token of the
 # ServiceAccount. Needs Docker. Usage: vault-login-test.sh
 set -euo pipefail
 

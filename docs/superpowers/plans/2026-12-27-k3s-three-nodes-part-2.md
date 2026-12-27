@@ -169,17 +169,17 @@ The branch `feature/rt-games-launcher-service` of the operator changes files tha
 - [x] **Step 3: Implement**
 - [x] **Step 4: Run tests, `shellcheck`, `kubeconform`, `yamllint`.** Expected: pass
 - [x] **Step 5:** Commit `feat(storage): back up the cluster to pCloud`
-- [ ] **Step 6 [operator]:** Start each CronJob once by hand, in the order of the table without `check-backup`, which comes last. Expected: all succeed, `pCloud:/Backups/nodecw` equals the S3
-- [ ] **Step 7 [operator]:** Restore test from `/Backups/nodecw`: load the newest dump into a throwaway PostgreSQL. Expected: row counts equal the live databases
+- [x] **Step 6 [operator]:** Start each CronJob once by hand, in the order of the table without `check-backup`, which comes last. Expected: all succeed, `pCloud:/Backups/nodecw` equals the S3
+- [x] **Step 7 [operator]:** Restore test from `/Backups/nodecw`: load the newest dump into a throwaway PostgreSQL. Expected: row counts equal the live databases
 
 ### Task 6: Clean up
 
 **Files:** Delete `docker/{offsite-sync,restic-backup,rustfs}`, `scripts/docker/`; `docker/netbird` stays until part 3. Modify `docs/{docker,backup-services,backups,vault,databases,kubernetes}.md`, `renovate.json` (`imageName:` of the CNPG Cluster), `ansible/` (entries `docker01` and `k8sdev01` and roles only they used)
 
-- [ ] **Step 1:** Delete and adapt, a rebuild from pCloud and the password manager alone is described in `docs/backups.md` in the order of this plan
-- [ ] **Step 2:** `grep -rn "docker01\|k8sdev01" --exclude-dir=concepts --exclude-dir=superpowers .` Expected: only `kubernetes/parked/` and `docker/netbird`
-- [ ] **Step 3:** `ansible-playbook --syntax-check`, `yamllint`, all tests. Expected: pass
-- [ ] **Step 4:** Commit `chore: remove what belonged to the old servers`
+- [x] **Step 1:** Delete and adapt, a rebuild from pCloud and the password manager alone is described in `docs/backups.md` in the order of this plan
+- [x] **Step 2:** `grep -rn "docker01\|k8sdev01" --exclude-dir=concepts --exclude-dir=superpowers .` Expected: only `kubernetes/parked/` and `docker/netbird`
+- [x] **Step 3:** `ansible-playbook --syntax-check`, `yamllint`, all tests. Expected: pass
+- [x] **Step 4:** Commit `chore: remove what belonged to the old servers`
 
 ## Gate to part 3
 

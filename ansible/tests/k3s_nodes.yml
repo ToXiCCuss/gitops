@@ -1,7 +1,7 @@
 ---
 # Checks which node address, join settings, k3s flags and firewall rules a host gets. Reads the variables only,
 # changes nothing. The addresses are examples, so the test does not depend on real values:
-#   for host in k8sdev01 docker01 nodecw01 nodecw02; do
+#   for host in nodecw01 nodecw02; do
 #     ansible-playbook -i inventory.ini tests/k3s_nodes.yml -e _scope_host=$host || break
 #   done
 - name: Check the variables of the k3s nodes
@@ -18,20 +18,6 @@
     public_ports: "{{ open_rules | map(attribute='port') | map('int') | sort | list }}"
     tunnel_rules: "{{ firewall_rules | selectattr('interface', 'defined') | list }}"
   tasks:
-    - name: The old k3s node keeps its settings and gets SSH
-      ansible.builtin.assert:
-        that:
-          - k3s_node_ip == '10.254.0.1'
-          - k3s_join_config == {}
-          - k3s_config['cluster-init']
-          - "'etcd-arg' not in k3s_config"
-          - "'tls-san' not in k3s_config"
-          - k3s_config['flannel-backend'] == 'wireguard-native'
-          - tunnel_rules == []
-          - _scope_host not in wireguard_hosts
-          - public_ports == [22, 80, 443]
-      when: _scope_host == 'k8sdev01'
-
     # One component with a shorter time is enough to end the whole k3s process during a disk stall
     - name: Every component of a k3s node gets the same leader election times
       ansible.builtin.assert:
@@ -41,26 +27,13 @@
           - k3s_config['kube-cloud-controller-manager-arg'] == election_args
           - k3s_leader_election == election
       vars:
-        old_election: { lease_duration: 120s, renew_deadline: 90s, retry_period: 10s }
-        new_election: { lease_duration: 60s, renew_deadline: 45s, retry_period: 5s }
-        election: "{{ old_election if _scope_host == 'k8sdev01' else new_election }}"
+        election: { lease_duration: 60s, renew_deadline: 45s, retry_period: 5s }
         election_args:
           - "leader-elect-lease-duration={{ election.lease_duration }}"
           - "leader-elect-renew-deadline={{ election.renew_deadline }}"
           - "leader-elect-retry-period={{ election.retry_period }}"
-      when: _scope_host != 'docker01'
 
-    - name: The Docker host gets SSH and nothing of the cluster
-      ansible.builtin.assert:
-        that:
-          - k3s_config == {}
-          - k3s_join_config == {}
-          - tunnel_rules == []
-          - _scope_host not in wireguard_hosts
-          - 22 in public_ports
-      when: _scope_host == 'docker01'
-
-    - name: Every new node gets the shared flags and its own address
+    - name: Every node gets the shared flags and its own address
       ansible.builtin.assert:
         that:
           - k3s_node_ip == k3s_nodes[_scope_host].cluster_address
@@ -71,7 +44,6 @@
           - k3s_config['disable'] == ['traefik', 'servicelb']
           - k3s_config['tls-san'] == ['10.254.0.11', '10.254.0.12', '10.254.0.13']
           - "'cluster-init' not in k3s_config"
-      when: _scope_host in k3s_nodes
 
     # A sender address can be forged from outside, the interface cannot
     - name: The nodes reach each other through the tunnel only
@@ -84,7 +56,6 @@
           - firewall_rules | selectattr('from_ip', 'defined') | map(attribute='from_ip') | sort | list == cluster_networks
       vars:
         cluster_networks: [10.42.0.0/16, 10.43.0.0/16]
-      when: _scope_host in k3s_nodes
 
     - name: The first server starts the cluster
       ansible.builtin.assert:

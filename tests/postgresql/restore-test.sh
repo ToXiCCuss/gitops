@@ -30,7 +30,7 @@ as_login() {
   kube exec "$CLIENT_POD" -- env PGPASSWORD="$OLD_PASSWORD" psql -qAt -v ON_ERROR_STOP=1 -U "$1" -d "$2" -c "$3" 2>&1
 }
 
-# A server like docker01, whose locale the image of the cluster does not have
+# A server like the one before the cluster, whose locale the image of the cluster does not have
 fill_source() {
   local database
   docker run -d --name "$SOURCE" -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_PASSWORD=source -e LANG=en_US.utf8 "$HOST_IMAGE" >/dev/null

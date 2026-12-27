@@ -1,5 +1,7 @@
 # NetBird
 
+> **Before the rebuild.** This page describes the servers `docker01` and `k8sdev01`, which are gone since 2026-12-27. It is rewritten when its services run in the cluster again ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
+
 NetBird is the VPN and reverse proxy: every internal app and both hosts are reached through it. Config of policies, zone and DNS stays **manual in the dashboard** (no Terraform).
 
 | Part | Where |
@@ -7,7 +9,7 @@ NetBird is the VPN and reverse proxy: every internal app and both hosts are reac
 | Server (self-hosted) | `docker/netbird/` on `docker01`, `/root/netbird` working folder |
 | Client | Ansible role `netbird` ([ansible.md](ansible.md#netbird-client)) |
 | Kubernetes operator | `kubernetes/infra/helm/kube-netbird-operator.yaml`, groups in `kube-netbird-access.yaml`, router in `kube-netbird-router.yaml`, API proxy in `kube-netbird-apiproxy.yaml` |
-| Backup / restore / upgrade | [backup-services.md](backup-services.md#netbird-backup), [backups.md](backups.md#netbird) |
+| Backup / restore / upgrade | [backup-services.md](backup-services.md#netbird-backup) |
 
 ## Server
 

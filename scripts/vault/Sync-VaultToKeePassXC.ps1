@@ -81,7 +81,7 @@ $MaximumFailuresInARow = 3
 
 if (-not $env:VAULT_ADDR) { $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de' }
 
-# Logging, processes (the standard input of a program carries the secrets) and Vault access are shared with Rotate-ResticPasswords.ps1
+# Logging, processes (the standard input of a program carries the secrets) and Vault access are in VaultCommon.ps1
 . (Join-Path $PSScriptRoot 'VaultCommon.ps1')
 
 # --- Vault -----------------------------------------------------------------------------------------------------------------------

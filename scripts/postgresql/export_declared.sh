@@ -184,7 +184,7 @@ print_person() {
 print_state() {
   local databases database person
   databases=$(query_lines "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY datname")
-  echo "# Declared state of the PostgreSQL on docker01, applied by scripts/postgresql/apply_declared.sh."
+  echo "# Declared state of the PostgreSQL in the cluster, applied by scripts/postgresql/apply_declared.sh."
   echo "databases:"
   while read -r database; do
     [[ -z $database ]] || print_database "$database"
