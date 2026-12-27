@@ -81,8 +81,7 @@ flowchart LR
 
 | Where | Secrets | Docs |
 |---|---|---|
-| Vault `argocd/` | Kubernetes app secrets (rendered by the AVP plugin) | [vault.md](docs/vault.md) |
-| Vault `docker/` | restic passwords, root key of RustFS, S3 keys | [vault.md](docs/vault.md) |
+| Vault `argocd/` | Kubernetes app secrets (rendered by the AVP plugin), restic passwords, root key of RustFS, S3 keys | [vault.md](docs/vault.md) |
 | Vault `databases/` | DB passwords (the job can write, not read) | [databases.md](docs/databases.md#passwords-in-vault) |
 | Ansible | none; the join token of k3s and the NetBird join are manual steps | [ansible.md](docs/ansible.md#join-token) |
 | Password manager | restic passwords, pCloud `rclone.conf`, Vault unseal keys + root token | [backups.md](docs/backups.md#restore) |

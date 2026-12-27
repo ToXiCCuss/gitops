@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Creates the random secrets of all apps in Vault (KV engines argocd, docker, dev and prod) that do not exist yet.
+Creates the random secrets of all apps in Vault (KV engines argocd, dev and prod) that do not exist yet.
 
 .DESCRIPTION
 Reads scripts\vault\generated-secrets.txt (<mount> <secret> <key> <length or =<mount>/<secret>#<key>>, one key per line) and creates
@@ -10,7 +10,7 @@ openssl rand -base64 96 | tr -dc 'A-Za-z0-9' | head -c 64. A line with =<mount>/
 its own key is missing (the OIDC client secrets that Keycloak and the app have to share).
 
 Log in first with your own Keycloak login, then run the script. The root token is refused. The login needs create, read and update
-in every mount that is processed: the role admin (keycloak_admin) for argocd and docker, the role developer (keycloak_developer)
+in every mount that is processed: the role admin (keycloak_admin) for argocd, the role developer (keycloak_developer)
 is enough for dev and prod only (-Mount dev, -Mount prod).
 
     $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
@@ -26,7 +26,7 @@ Windows PowerShell 5.1 or PowerShell 7 and the Vault CLI (vault) are needed.
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('argocd', 'docker', 'dev', 'prod', 'all')][string]$Mount = 'all',
+    [ValidateSet('argocd', 'dev', 'prod', 'all')][string]$Mount = 'all',
     [switch]$DryRun,
     [string]$ListFile
 )

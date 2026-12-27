@@ -22,7 +22,7 @@ side that no longer has it has changed. If both changed, it is a conflict: it is
 -OnConflict says which side wins. Entries without the line are new (or the same as in Vault: then they are adopted).
 
 Log in first with your own Keycloak login. The root token is refused. Reading needs read and list, pushing needs create and update
-in the mounts (role admin for argocd and docker, developer for dev and prod):
+in the mounts (role admin for argocd, developer for dev and prod):
 
     $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
     vault login -method=oidc role=default
@@ -70,7 +70,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$DefaultMounts = @('argocd', 'docker', 'dev', 'prod', 'databases')
+$DefaultMounts = @('argocd', 'dev', 'prod', 'databases')
 # Mount, secret path segments and keys: what can be a group or an entry title of keepassxc-cli without any quoting
 $NamePattern = '^[A-Za-z0-9][A-Za-z0-9._-]*$'
 # "vault-sync version=<n>" marks a synced entry; "... value=notes" an entry whose value (with line breaks) is in the notes

@@ -32,10 +32,6 @@ spec:
     path "argocd/data/*" {
       capabilities = ["read"]
     }
-    # S3 keys and restic passwords of the storage and the backups. The name comes from the former Docker host
-    path "docker/data/*" {
-      capabilities = ["read"]
-    }
 
 ---
 
@@ -110,33 +106,14 @@ spec:
 
 ---
 
-# Read-only on S3 keys, restic passwords and the root key of RustFS (setup_rustfs.sh)
-apiVersion: redhatcop.redhat.io/v1alpha1
-kind: Policy
-metadata:
-  name: docker
-  namespace: vault
-spec:
-  authentication:
-    path: kubernetes
-    role: vault-config
-    serviceAccount:
-      name: vault-config
-  type: acl
-  policy: |
-    path "docker/data/*" {
-      capabilities = ["read"]
-    }
-
----
-
-# What setup_rustfs.sh writes besides reading: new S3 keys (create, never update: an existing key is never overwritten) and the keys of an
-# app in its own secret (patch merges them into the secret, so the other keys stay; create only when the secret does not exist).
+# What setup_rustfs.sh may do: read the root key of RustFS, read and create S3 keys (never update: an existing key is never
+# overwritten) and write the keys of an app into its own secret (patch merges them into the secret, so the other keys stay; create
+# only when the secret does not exist).
 # It cannot read dev/ or prod/. A new app with S3 keys: add its path here and "vaultCopy" in identities.json
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: Policy
 metadata:
-  name: docker-s3-keys
+  name: rustfs-setup
   namespace: vault
 spec:
   authentication:
@@ -146,9 +123,10 @@ spec:
       name: vault-config
   type: acl
   policy: |
-    # Vault applies only the most specific matching path and does not merge capabilities from the shorter path docker/data/*
-    # of the policy docker: read has to be repeated here, otherwise setup_rustfs.sh could not read the S3 keys any more
-    path "docker/data/s3/*" {
+    path "argocd/data/rustfs" {
+      capabilities = ["read"]
+    }
+    path "argocd/data/s3/*" {
       capabilities = ["create", "read"]
     }
     path "dev/data/er-launcher-service" {
@@ -175,8 +153,7 @@ spec:
   name: rustfs_setup
   path: kubernetes
   policies:
-    - docker
-    - docker-s3-keys
+    - rustfs-setup
   targetNamespaces:
     targetNamespaces:
       - storage

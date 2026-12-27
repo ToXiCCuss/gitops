@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates the buckets, users and policies in RustFS from storage/identities.json. The S3 keys of the identities are read
-# from Vault (docker/s3/<name>); missing ones are generated and stored there first, an existing one is never overwritten.
+# from Vault (argocd/s3/<name>); missing ones are generated and stored there first, an existing one is never overwritten.
 # An identity with a "vaultCopy" entry also gets its keys written to the secret of its app (e.g. dev/er-launcher-service).
 # Runs as the CronJob rustfs-setup (kubernetes/storage/kubectl/kube-rustfs-setup.yaml). A second run changes nothing.
 #
@@ -14,7 +14,7 @@
 # declared is refused.
 #
 # Buckets are created with rclone, users and policies through the admin API of RustFS (/rustfs/admin/v3, signed with the
-# root key of the secret docker/rustfs). The policy of an identity is built from its entry:
+# root key of the secret argocd/rustfs). The policy of an identity is built from its entry:
 #   readwrite  read, write and delete objects in the buckets
 #   read       read and list the buckets and list all buckets (for the offsite sync)
 set -euo pipefail
@@ -42,7 +42,7 @@ WAIT_ATTEMPTS=30
 WAIT_SECONDS=2
 
 VAULT_ADDR="${VAULT_ADDR:-http://vault.vault:8200}"
-VAULT_KV_MOUNT="docker"
+VAULT_KV_MOUNT="argocd"
 VAULT_KUBERNETES_ROLE="${VAULT_KUBERNETES_ROLE:-rustfs_setup}"
 VAULT_KUBERNETES_TOKEN_FILE="${VAULT_KUBERNETES_TOKEN_FILE:-/var/run/secrets/kubernetes.io/serviceaccount/token}"
 VAULT_TIMEOUT_SECONDS=15
@@ -97,7 +97,7 @@ vault_login() {
     [[ -n "$VAULT_TOKEN" ]] || { error "Vault login refused: $(vault_errors "$response")"; return 1; }
 }
 
-# identity_keys <name>: "access_key secret_key" of docker/s3/<name> (the keys are letters and digits)
+# identity_keys <name>: "access_key secret_key" of argocd/s3/<name> (the keys are letters and digits)
 identity_keys() {
     local response
     response=$(vault_header | curl -sS -m "$VAULT_TIMEOUT_SECONDS" -H @- "$VAULT_ADDR/v1/$VAULT_KV_MOUNT/data/s3/$1") \
@@ -132,8 +132,8 @@ vault_read() {
     vault_header | curl -sS -m "$VAULT_TIMEOUT_SECONDS" -o "$WORK_DIR/vault-answer.json" -w '%{http_code}' -H @-         "$VAULT_ADDR/v1/$1" || echo "000"
 }
 
-# ensure_identity_keys <name>: generates the keys of an identity in docker/s3/<name> when it has none. Only a 404 counts as
-# "none": any other answer (e.g. 403 when the policy docker-s3-keys is missing) is reported and nothing is written. cas=0
+# ensure_identity_keys <name>: generates the keys of an identity in argocd/s3/<name> when it has none. Only a 404 counts as
+# "none": any other answer (e.g. 403 when the policy rustfs-setup is missing) is reported and nothing is written. cas=0
 # makes Vault refuse to overwrite an existing key, so a run never changes a key that is in use
 ensure_identity_keys() {
     local name="$1" access secret code
@@ -173,7 +173,7 @@ copy_keys_to_app() {
 }
 
 # ── Root key and tools ────────────────────────────────────────────────────────
-# read_root_key: the root key of RustFS from the secret docker/rustfs in Vault, split at the first blank (neither part has one)
+# read_root_key: the root key of RustFS from the secret argocd/rustfs in Vault, split at the first blank (neither part has one)
 read_root_key() {
     local response keys
     response=$(vault_header | curl -sS -m "$VAULT_TIMEOUT_SECONDS" -H @- "$VAULT_ADDR/v1/$VAULT_KV_MOUNT/data/rustfs") \

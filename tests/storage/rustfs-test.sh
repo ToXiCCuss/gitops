@@ -77,7 +77,7 @@ start_plain() {
 
 # The login of a pod without Kubernetes: the method jwt takes the same request as the method kubernetes
 prepare_vault() {
-  local policy attempt=0
+  local engine attempt=0
   until vault_command status >/dev/null 2>&1; do
     attempt=$((attempt + 1))
     ((attempt < START_ATTEMPTS)) || { log "Vault does not start"; exit 1; }
@@ -89,20 +89,20 @@ prepare_vault() {
     echo "$body.$(printf %s "$body" | openssl dgst -sha256 -sign /tmp/key.pem -binary | encode)" >/tmp/token'
   vault_command auth enable -path=kubernetes jwt >/dev/null
   in_client 'openssl rsa -in /tmp/key.pem -pubout 2>/dev/null' | vault_command write auth/kubernetes/config jwt_validation_pubkeys=- >/dev/null
-  vault_command write auth/kubernetes/role/rustfs_setup role_type=jwt user_claim=sub bound_audiences=test token_policies=docker,docker-s3-keys >/dev/null
-  for policy in docker docker-s3-keys; do policy_of "$policy" | vault_command policy write "$policy" - >/dev/null; done
-  for policy in docker dev prod; do vault_command secrets enable -path="$policy" -version=2 kv >/dev/null; done
-  vault_command kv put docker/rustfs RUSTFS_ACCESS_KEY="$ROOT_ACCESS_KEY" RUSTFS_SECRET_KEY="$ROOT_SECRET_KEY" >/dev/null
+  vault_command write auth/kubernetes/role/rustfs_setup role_type=jwt user_claim=sub bound_audiences=test token_policies=rustfs-setup >/dev/null
+  policy_of rustfs-setup | vault_command policy write rustfs-setup - >/dev/null
+  for engine in argocd dev prod; do vault_command secrets enable -path="$engine" -version=2 kv >/dev/null; done
+  vault_command kv put argocd/rustfs RUSTFS_ACCESS_KEY="$ROOT_ACCESS_KEY" RUSTFS_SECRET_KEY="$ROOT_SECRET_KEY" >/dev/null
   vault_command kv put dev/er-launcher-service other=stays >/dev/null
   # A key that exists already, like all of them after the restore of Vault
-  vault_command kv put docker/s3/vault access_key=OLDKEYOFVAULT0000000 secret_key=old-secret-of-this-test-0000000000000000 >/dev/null
+  vault_command kv put argocd/s3/vault access_key=OLDKEYOFVAULT0000000 secret_key=old-secret-of-this-test-0000000000000000 >/dev/null
 }
 
 all_keys() {
   local name
   for name in $(in_client "jq -r '.identities[].name' $WORK_DIR/storage/identities.json"); do
-    vault_command kv get -field=access_key "docker/s3/$name"
-    vault_command kv get -field=secret_key "docker/s3/$name"
+    vault_command kv get -field=access_key "argocd/s3/$name"
+    vault_command kv get -field=secret_key "argocd/s3/$name"
   done
 }
 
@@ -122,8 +122,8 @@ check_setup() {
   assert_equals "the setup succeeds" 0 "$status"
   ((status == 0)) || { log "$output"; finish_tests; }
   assert_equals "the declared buckets exist" "$(in_client "jq -r '.buckets[]' $WORK_DIR/storage/identities.json | sort")" "$(s3 lsf RUSTFS: | tr -d / | sort)"
-  assert_equals "an existing key stays" OLDKEYOFVAULT0000000 "$(vault_command kv get -field=access_key docker/s3/vault)"
-  assert_equals "the keys reach the app" "$(vault_command kv get -field=access_key docker/s3/er-launcher-dev)" \
+  assert_equals "an existing key stays" OLDKEYOFVAULT0000000 "$(vault_command kv get -field=access_key argocd/s3/vault)"
+  assert_equals "the keys reach the app" "$(vault_command kv get -field=access_key argocd/s3/er-launcher-dev)" \
     "$(vault_command kv get -field=launcher.storage.access-key dev/er-launcher-service)"
   assert_equals "and its other secrets stay" stays "$(vault_command kv get -field=other dev/er-launcher-service)"
   keys=$(all_keys)
@@ -136,11 +136,11 @@ check_setup() {
 # curl signs a "+" in the access key in another way than RustFS, which then answers "does not exist"
 check_unusable_root_key() {
   local output status=0
-  vault_command kv patch docker/rustfs RUSTFS_ACCESS_KEY="test+root" >/dev/null
+  vault_command kv patch argocd/rustfs RUSTFS_ACCESS_KEY="test+root" >/dev/null
   output=$(run_script setup_rustfs.sh) || status=$?
   assert_equals "a root access key with special characters is refused" 1 "$status"
   assert_contains "with the reason" "letters and digits" "$output"
-  vault_command kv patch docker/rustfs RUSTFS_ACCESS_KEY="$ROOT_ACCESS_KEY" >/dev/null
+  vault_command kv patch argocd/rustfs RUSTFS_ACCESS_KEY="$ROOT_ACCESS_KEY" >/dev/null
 }
 
 check_restore() {

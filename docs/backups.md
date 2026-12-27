@@ -52,7 +52,7 @@ export RESTIC_REPOSITORY=s3:http://$(kubectl -n storage get service rustfs -o js
 restic key add          # asks for the old password, then twice for the new one
 ```
 
-1. Write the new password to Vault, `docker/restic-backup#RESTIC_PASSWORD_DATABASES` (`_VAULT`, `_FORGEJO`; for Forgejo also `argocd/forgejo#backup.restic_password`), and into the password manager
+1. Write the new password to Vault, `argocd/restic-backup#RESTIC_PASSWORD_DATABASES` (`_VAULT`, `_FORGEJO`; for Forgejo also `argocd/forgejo#backup.restic_password`), and into the password manager
 2. Hard Refresh of the Application `secrets` in Argo CD, then run the backup job and `check-backup` once by hand. Both must succeed
 3. Only then remove the old one, with the **new** password: `restic key list`, `restic key remove <ID of the old key>`
 
@@ -62,7 +62,7 @@ The copy in pCloud gets the change with the next sync. The old key stays in `Bac
 
 **Keep in the password manager** (nothing is readable without them):
 
-- restic passwords of `databases`, `vault`, `forgejo`, `netbird` (Vault `docker/restic-backup`)
+- restic passwords of `databases`, `vault`, `forgejo`, `netbird` (Vault `argocd/restic-backup`)
 - encryption key of the NetBird server (Vault `argocd/netbird-server`)
 - the pCloud `rclone.conf`
 - Vault unseal keys and root token

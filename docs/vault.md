@@ -19,9 +19,8 @@ flowchart LR
 
 | Engine | Content | Reader |
 |---|---|---|
-| `argocd` | secrets of the Kubernetes apps (`argocd/data/<app>`) | Argo CD AVP plugin |
+| `argocd` | secrets of the Kubernetes apps (`argocd/data/<app>`), restic passwords (`restic-backup`), root key of RustFS (`rustfs`), S3 keys (`s3/<identity>`), access to pCloud (`offsite-sync`) | Argo CD AVP plugin, CronJob `rustfs-setup` (role `rustfs_setup`: only `rustfs` and `s3/`) |
 | `jenkins`, `dev`, `prod` | pipeline and Spring app secrets | Forgejo Actions, Spring apps |
-| `docker` | restic passwords, root key of RustFS and S3 keys (`docker/s3/<identity>`); the name comes from the former Docker host | Argo CD AVP plugin, CronJob `rustfs-setup` (role `rustfs_setup`) |
 | `databases` | DB passwords (`databases/<dbms>/<user>`) | write-only for the CronJob `postgresql-apply` (role `database_apply`) |
 
 The AVP plugin (`avp-helm`/`avp`) reads at sync time: a missing path makes that Application fail to render, so populate Vault **before** the `secrets` app is applied. No script is needed, only the `vault` CLI and `kubectl`. On a fresh setup reach Vault by port-forward (`kubectl port-forward -n vault svc/vault 8200:8200`, `export VAULT_ADDR=http://127.0.0.1:8200`); later `https://vault.pcloud.rjst.de` works over NetBird.
@@ -55,7 +54,7 @@ RESTIC_REPOSITORY=rclone:pCloud:/Backups/nodecw/vault/raft scripts/vault/vault_r
 ## KV engines and Kubernetes auth
 
 ```bash
-for engine in argocd jenkins dev prod docker databases; do vault secrets enable -path=$engine -version=2 kv; done
+for engine in argocd jenkins dev prod databases; do vault secrets enable -path=$engine -version=2 kv; done
 ```
 
 Kubernetes auth lets workloads log in with their ServiceAccount: `vault auth enable kubernetes`, the configuration comes from `vault_restore.sh --finish`.
@@ -70,9 +69,6 @@ vault policy write argocd - <<'EOF'
 path "argocd/data/*" {
   capabilities = ["read"]
 }
-path "docker/data/*" {
-  capabilities = ["read"]
-}
 EOF
 vault write auth/kubernetes/role/argocd bound_service_account_names=argocd-repo-server bound_service_account_namespaces=argocd policies=argocd ttl=24h audience=https://kubernetes.default.svc.cluster.local
 ```
@@ -82,9 +78,9 @@ vault write auth/kubernetes/role/argocd bound_service_account_names=argocd-repo-
 
 ## Secrets
 
-Random values are created by one script for **all** KV engines (`argocd`, `docker`, `dev`, `prod`): `scripts/vault/Generate-Secrets.ps1` (Windows PowerShell 5.1 or 7 and the Vault CLI on your PC) creates every key of `scripts/vault/generated-secrets.txt` that does not exist yet and never changes one that does. A random value has the given length and consists of A-Z, a-z and 0-9, each kind at least once (the same format as `openssl rand -base64 96 | tr -dc 'A-Za-z0-9' | head -c 64`). Some keys have to hold the same value in two places (the OIDC client secrets of Keycloak and of the app, the restic passwords): a line `=<mount>/<secret>#<key>` copies the value of the other key when its own key is missing.
+Random values are created by one script for **all** KV engines (`argocd`, `dev`, `prod`): `scripts/vault/Generate-Secrets.ps1` (Windows PowerShell 5.1 or 7 and the Vault CLI on your PC) creates every key of `scripts/vault/generated-secrets.txt` that does not exist yet and never changes one that does. A random value has the given length and consists of A-Z, a-z and 0-9, each kind at least once (the same format as `openssl rand -base64 96 | tr -dc 'A-Za-z0-9' | head -c 64`). Some keys have to hold the same value in two places (the OIDC client secrets of Keycloak and of the app, the restic passwords): a line `=<mount>/<secret>#<key>` copies the value of the other key when its own key is missing.
 
-Log in with your own Keycloak login first (the root token is refused), then run it; `-DryRun` shows what would be created, `-Mount argocd|docker|dev|prod` limits it to one engine. `argocd` and `docker` need the role `admin`, `dev` and `prod` only the role `developer`:
+Log in with your own Keycloak login first (the root token is refused), then run it; `-DryRun` shows what would be created, `-Mount argocd|dev|prod` limits it to one engine. `argocd` needs the role `admin`, `dev` and `prod` only the role `developer`:
 
 ```powershell
 $env:VAULT_ADDR = 'https://vault.pcloud.rjst.de'
@@ -111,7 +107,7 @@ vault login -method=oidc role=default
 
 **A new secret in KeePassXC (KeePassXC to Vault).**
 
-1. Below the group `Vault`, take the group of the mount (`dev`, `prod`, `argocd`, `docker`; it must be a KV v2 mount that exists in Vault) and create a group for the secret in it. Nested groups are a nested path: `Vault/dev/my-service` is the secret `dev/my-service`.
+1. Below the group `Vault`, take the group of the mount (`dev`, `prod`, `argocd`; it must be a KV v2 mount that exists in Vault) and create a group for the secret in it. Nested groups are a nested path: `Vault/dev/my-service` is the secret `dev/my-service`.
 2. In that group create one entry per key: **title = the key, password = the value**, notes empty. Names use `A-Z a-z 0-9 . _ -`. A value with several lines cannot be typed into the password field: create such a key in Vault, the sync copies it to KeePassXC (with `-MultilineInNotes`, see below).
 3. Run the sync with `-DryRun`: the plan lists `KeePassXC -> Vault: new key`. Without `-DryRun` it asks, writes the secret in one step and puts the line `vault-sync version=<n>` into the notes of the entries.
 
@@ -127,7 +123,7 @@ What surprises people:
 | Never deleted from Vault | a key that is gone in Vault is only reported; `-Prune` moves its entry to the recycle bin of the database. KeePassXC keeps old values in the history of the entry |
 | Writes to Vault | one write per secret with a check of its version (`-cas`), a changed secret is not overwritten. The script asks before it writes to Vault (`-Yes` skips it), `-DryRun` writes nothing, `-Direction ToKeePass` or `ToVault` limits it to one way |
 | New secrets | the group of the entry names the secret: `Vault/dev/my-service` + title `token` creates `dev/my-service`, key `token`. Mounts must exist; names are `A-Z a-z 0-9 . _ -` |
-| Login | your own token, the root token is refused. Reading needs read and list, pushing needs create and update in the mount (role `admin` for `argocd` and `docker`, `developer` for `dev` and `prod`). Without the right to list mounts it uses `argocd, docker, dev, prod, databases` (`-Mount` names them) |
+| Login | your own token, the root token is refused. Reading needs read and list, pushing needs create and update in the mount (role `admin` for `argocd`, `developer` for `dev` and `prod`). Without the right to list mounts it uses `argocd, dev, prod, databases` (`-Mount` names them) |
 | Master password, key file, YubiKey | master password asked for (or `-MasterPassword` as SecureString), `-KeyFile`, `-YubiKeySlot 2` (or `2:<serial>`) for challenge-response. Every change is one call of `keepassxc-cli`: with a slot that needs a touch you touch the key for each one. The first run (all entries new) therefore takes a while; reading is one call. Lock or close the database in the KeePassXC window while it runs. If three changes in a row fail (a YubiKey that was not touched in time, a database that is locked or read-only), the run stops with the message of `keepassxc-cli`; what is done stays and the next run picks up the rest |
 | Secrets stay off disk | values go to `keepassxc-cli` and `vault` through standard input, never the command line, and are never printed or written to a file. The database is read in memory (one XML export). Make a copy of the `.kdbx` before the first run |
 | Values with line breaks | a PEM key, for example. `keepassxc-cli` reads one line for a password and takes notes only as a command line argument, so without `-MultilineInNotes` such a key is reported and skipped. **With `-MultilineInNotes` the value goes to the Notes field of its entry** (password empty; first line `vault-sync version=<n> value=notes`, then the value) and is synced in both directions like any other key; line endings are kept as LF and a final line break is not compared. Price: during the one call of `keepassxc-cli` that writes such an entry, the value is part of that program's command line and readable by other programs of your user until the call ends (with a YubiKey: until you touched it). Use it on a PC you trust, and only for the few keys that need it |
@@ -149,8 +145,8 @@ S3 keys of the RustFS identities: `scripts/storage/setup_rustfs.sh` generates mi
 
 ```bash
 for name in $(jq -r '.identities[].name' storage/identities.json); do
-  vault kv get -mount=docker -field=access_key "s3/$name" >/dev/null 2>&1 && continue
-  vault kv put -mount=docker -cas=0 "s3/$name" "access_key=$(gen 20 A-Z0-9)" "secret_key=$(gen 40)"
+  vault kv get -mount=argocd -field=access_key "s3/$name" >/dev/null 2>&1 && continue
+  vault kv put -mount=argocd -cas=0 "s3/$name" "access_key=$(gen 20 A-Z0-9)" "secret_key=$(gen 40)"
 done
 ```
 
@@ -158,9 +154,9 @@ The backup of Forgejo needs its S3 keys in its own secret, and the CronJob `chec
 
 ```bash
 for app in forgejo; do
-  kv_set -mount=argocd "$app" "backup.s3_access_key=$(vault kv get -mount=docker -field=access_key s3/$app)" "backup.s3_secret_key=$(vault kv get -mount=docker -field=secret_key s3/$app)"
+  kv_set -mount=argocd "$app" "backup.s3_access_key=$(vault kv get -mount=argocd -field=access_key s3/$app)" "backup.s3_secret_key=$(vault kv get -mount=argocd -field=secret_key s3/$app)"
 done
-kv_set -mount=docker restic-backup "RESTIC_PASSWORD_FORGEJO=$(vault kv get -mount=argocd -field=backup.restic_password forgejo)"
+kv_set -mount=argocd restic-backup "RESTIC_PASSWORD_FORGEJO=$(vault kv get -mount=argocd -field=backup.restic_password forgejo)"
 ```
 
 Values that must match reality are typed, never generated (`read -s` keeps them out of history and process list):
