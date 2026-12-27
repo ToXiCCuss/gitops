@@ -1,28 +1,22 @@
-#!/bin/bash
-# =============================================================================
-# setup-rustfs.sh
-# Creates the buckets, users and policies in RustFS from docker/rustfs/identities.json. The S3 keys
-# of the identities are read from Vault (docker/s3/<name>); keys that do not exist yet are generated and stored there first
-# (never overwritten). An identity with a "vaultCopy" entry also gets its keys written to the secret of its app in the Vault of
-# the cluster (e.g. dev/er-launcher-service), so no hand copying is needed. The root key of RustFS comes from the secret docker/rustfs
-# (RUSTFS_ACCESS_KEY, RUSTFS_SECRET_KEY). Idempotent: run it again after a change of identities.json or after a new RustFS.
+#!/usr/bin/env bash
+# Creates the buckets, users and policies in RustFS from storage/identities.json. The S3 keys of the identities are read
+# from Vault (docker/s3/<name>); missing ones are generated and stored there first, an existing one is never overwritten.
+# An identity with a "vaultCopy" entry also gets its keys written to the secret of its app (e.g. dev/er-launcher-service).
+# Runs as the CronJob rustfs-setup (kubernetes/storage/kubectl/kube-rustfs-setup.yaml). A second run changes nothing.
 #
-#   sudo scripts/docker/setup-rustfs.sh [--endpoint http://127.0.0.1:9000] [--dry-run]
+# Usage: setup_rustfs.sh [--dry-run]
+#   --dry-run   only reports which buckets and identities it would delete, changes nothing
 #
-# Buckets listed under "removedBuckets" are deleted with all their objects (irreversible; a bucket that is gone
-# already is skipped, one that is also listed under "buckets" is refused). --dry-run only reports which buckets
-# it would delete and changes nothing else.
-# Identities listed under "removedIdentities" (names) lose their user and their policy in RustFS (one that is gone already
-# is skipped, one that is also listed under "identities" is refused). Their keys in Vault (docker/s3/<name>) stay.
+# Environment: S3_ENDPOINT, VAULT_ADDR, VAULT_KUBERNETES_ROLE (the pod logs in with the token of its ServiceAccount)
 #
-# Buckets are created with rclone, users and policies through the admin API of RustFS (/rustfs/admin/v3,
-# signed with the root key, curl needs --aws-sigv4: 7.75 or newer). The policy of an identity is built from its entry:
+# Buckets listed under "removedBuckets" are deleted with all their objects (irreversible), identities under
+# "removedIdentities" lose their user and policy, their keys in Vault stay. What is gone already is skipped, what is also
+# declared is refused.
+#
+# Buckets are created with rclone, users and policies through the admin API of RustFS (/rustfs/admin/v3, signed with the
+# root key of the secret docker/rustfs). The policy of an identity is built from its entry:
 #   readwrite  read, write and delete objects in the buckets
 #   read       read and list the buckets and list all buckets (for the offsite sync)
-# A user has the policy of the same name. The Docker host logs in to Vault with the AppRole of
-# /etc/gitops/role_id and /etc/gitops/secret_id (see docs/docker.md, Secrets from Vault).
-# =============================================================================
-
 set -euo pipefail
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'
@@ -35,23 +29,22 @@ error()   { echo -e "${RED}[ERROR]${RESET} $*" >&2; }
 step()    { echo -e "\n${BOLD}${CYAN}▶ $*${RESET}"; }
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-IDENTITIES_FILE="$REPO_DIR/docker/rustfs/identities.json"
+IDENTITIES_FILE="$REPO_DIR/storage/identities.json"
 
-RCLONE_IMAGE="rclone/rclone:1.75.1"
 CHECK_OBJECT=".setup-rustfs-check"
 ERROR_LENGTH=300
 HTTP_OK=200
-S3_ENDPOINT="http://127.0.0.1:9000"
+S3_ENDPOINT="${S3_ENDPOINT:-http://rustfs.storage.svc.cluster.local:9000}"
 ADMIN_API_PATH="rustfs/admin/v3"
 SIGNING_SCOPE="aws:amz:us-east-1:s3"
 ADMIN_TIMEOUT_SECONDS=30
 WAIT_ATTEMPTS=30
 WAIT_SECONDS=2
 
-VAULT_ADDR="${VAULT_ADDR:-https://vault.pcloud.rjst.de}"
+VAULT_ADDR="${VAULT_ADDR:-http://vault.vault:8200}"
 VAULT_KV_MOUNT="docker"
-VAULT_ROLE_ID_FILE="/etc/gitops/role_id"
-VAULT_SECRET_ID_FILE="/etc/gitops/secret_id"
+VAULT_KUBERNETES_ROLE="${VAULT_KUBERNETES_ROLE:-rustfs_setup}"
+VAULT_KUBERNETES_TOKEN_FILE="${VAULT_KUBERNETES_TOKEN_FILE:-/var/run/secrets/kubernetes.io/serviceaccount/token}"
 VAULT_TIMEOUT_SECONDS=15
 ACCESS_KEY_LENGTH=20
 SECRET_KEY_LENGTH=40
@@ -64,18 +57,13 @@ IS_DRY_RUN=false
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --endpoint) S3_ENDPOINT="${2:?--endpoint needs an address}"; shift 2 ;;
-        --dry-run)  IS_DRY_RUN=true; shift ;;
-        -h|--help)  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) error "Unknown argument: $1"; exit 1 ;;
+        --dry-run) IS_DRY_RUN=true; shift ;;
+        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) error "Unknown argument: $1"; exit 2 ;;
     esac
 done
 
-if [[ $EUID -ne 0 ]]; then
-    error "This script must be run as root (sudo scripts/docker/setup-rustfs.sh)"
-    exit 1
-fi
-for tool in docker jq curl; do
+for tool in rclone openssl jq curl; do
     command -v "$tool" >/dev/null 2>&1 || { error "$tool is required"; exit 1; }
 done
 
@@ -97,15 +85,13 @@ vault_errors() {
     jq -r '(.errors // []) | join("; ")' <<<"$1" 2>/dev/null || true
 }
 
-# vault_login: AppRole login (the same as in deploy.sh), sets VAULT_TOKEN
+# vault_login: login with the ServiceAccount of the pod, sets VAULT_TOKEN. jq reads the token file, so it is no argument
 vault_login() {
-    local file response
-    for file in "$VAULT_ROLE_ID_FILE" "$VAULT_SECRET_ID_FILE"; do
-        [[ -r "$file" ]] || { error "Vault login: $file is missing (docs/docker.md: Secrets from Vault)"; return 1; }
-    done
-    response=$(jq -n --rawfile role_id "$VAULT_ROLE_ID_FILE" --rawfile secret_id "$VAULT_SECRET_ID_FILE" \
-        '{role_id: ($role_id | rtrimstr("\n")), secret_id: ($secret_id | rtrimstr("\n"))}' \
-        | curl -sS -m "$VAULT_TIMEOUT_SECONDS" -H 'Content-Type: application/json' -d @- "$VAULT_ADDR/v1/auth/approle/login") \
+    local response
+    [[ -r "$VAULT_KUBERNETES_TOKEN_FILE" ]] || { error "Vault login: $VAULT_KUBERNETES_TOKEN_FILE is missing"; return 1; }
+    response=$(jq -n --arg role "$VAULT_KUBERNETES_ROLE" --rawfile jwt "$VAULT_KUBERNETES_TOKEN_FILE" \
+        '{role: $role, jwt: ($jwt | rtrimstr("\n"))}' \
+        | curl -sS -m "$VAULT_TIMEOUT_SECONDS" -H 'Content-Type: application/json' -d @- "$VAULT_ADDR/v1/auth/kubernetes/login") \
         || { error "Vault login: $VAULT_ADDR is not reachable"; return 1; }
     VAULT_TOKEN=$(jq -r '.auth.client_token // empty' <<<"$response" 2>/dev/null)
     [[ -n "$VAULT_TOKEN" ]] || { error "Vault login refused: $(vault_errors "$response")"; return 1; }
@@ -222,11 +208,13 @@ rustfs_admin_remove() {
         || { error "RustFS answered HTTP $code to DELETE $target: ${response%$'\n'*}"; return 1; }
 }
 
-# run_rclone_as <access key> <secret key> <rclone arguments>: rclone against RustFS, the keys are passed on by name
+# run_rclone_as <access key> <secret key> <rclone arguments>: rclone against RustFS, the keys are in its environment only
 run_rclone_as() {
     local access="$1" secret="$2"
     shift 2
-    RCLONE_CONFIG_RUSTFS_TYPE=s3 RCLONE_CONFIG_RUSTFS_PROVIDER=Other RCLONE_CONFIG_RUSTFS_ENDPOINT="$S3_ENDPOINT"     RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID="$access" RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY="$secret"         docker run --rm --network host -e RCLONE_CONFIG_RUSTFS_TYPE -e RCLONE_CONFIG_RUSTFS_PROVIDER -e RCLONE_CONFIG_RUSTFS_ENDPOINT             -e RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID -e RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY             "$RCLONE_IMAGE" "$@" --retries 1 --low-level-retries 1 --timeout 30s --contimeout 10s
+    RCLONE_CONFIG_RUSTFS_TYPE=s3 RCLONE_CONFIG_RUSTFS_PROVIDER=Other RCLONE_CONFIG_RUSTFS_ENDPOINT="$S3_ENDPOINT" \
+        RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID="$access" RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY="$secret" \
+        rclone "$@" --retries 1 --low-level-retries 1 --timeout 30s --contimeout 10s
 }
 
 run_rclone() {
@@ -234,8 +222,8 @@ run_rclone() {
 }
 
 wait_for_s3() {
-    local attempt code
-    for attempt in $(seq 1 "$WAIT_ATTEMPTS"); do
+    local code
+    for _ in $(seq 1 "$WAIT_ATTEMPTS"); do
         code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "$S3_ENDPOINT" || true)
         if [[ -n "$code" && "$code" != "000" ]]; then
             success "RustFS answers at $S3_ENDPOINT (HTTP $code)"
@@ -243,7 +231,7 @@ wait_for_s3() {
         fi
         sleep "$WAIT_SECONDS"
     done
-    error "RustFS does not answer at $S3_ENDPOINT. Deploy it: sudo scripts/docker/deploy.sh rustfs (docker logs rustfs)"
+    error "RustFS does not answer at $S3_ENDPOINT. Look at the pod: kubectl -n storage logs rustfs-0"
     return 1
 }
 

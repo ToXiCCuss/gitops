@@ -1,0 +1,53 @@
+# Fills the empty buckets from the copy in pCloud, after a new cluster or a lost volume. Never runs by itself.
+# Run it: kubectl -n storage create job --from=cronjob/rustfs-restore rustfs-restore-now
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rustfs-restore
+  namespace: storage
+spec:
+  suspend: true
+  # Needed by the API, without effect while suspended
+  schedule: "0 0 1 1 *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 14400
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: restore
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  apk add --no-cache --quiet bash git jq rclone
+                  git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops
+                  exec /work/gitops/scripts/storage/restore_buckets.sh
+              env:
+                - {name: RCLONE_CONFIG, value: /rclone/rclone.conf}
+                # The last state of the old servers (2026-12-27). Afterwards the copy of the offsite sync
+                - {name: RESTORE_SOURCE, value: "pCloud:/Backups/before-wipe"}
+                # The new NetBird server starts without the data of the old one
+                - {name: RESTORE_SKIPPED_BUCKETS, value: netbird}
+              envFrom:
+                - configMapRef: {name: storage-jobs}
+                - secretRef: {name: rustfs}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "2", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - {name: work, mountPath: /work}
+                - {name: rclone, mountPath: /rclone, readOnly: true}
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: rclone
+              secret: {secretName: rclone}

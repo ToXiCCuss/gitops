@@ -1,0 +1,71 @@
+# Makes RustFS match storage/identities.json: buckets, users, policies and the S3 keys in Vault. A CronJob and no hook of
+# Argo CD: a change of the file is outside the path of the Application and would not start a sync.
+# Run it now: kubectl -n storage create job --from=cronjob/rustfs-setup rustfs-setup-now
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  # Its login in Vault is the role rustfs_setup (kubernetes/infra/kubectl/kube-vault-config.yaml)
+  name: rustfs-setup
+  namespace: storage
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: storage-jobs
+  namespace: storage
+data:
+  GIT_REPOSITORY: https://github.com/ToXiCCuss/gitops.git
+  GIT_BRANCH: master
+  S3_ENDPOINT: http://rustfs.storage.svc.cluster.local:9000
+  VAULT_ADDR: http://vault.vault:8200
+
+---
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rustfs-setup
+  namespace: storage
+spec:
+  schedule: "17 * * * *"
+  timeZone: Etc/UTC
+  startingDeadlineSeconds: 600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No second try in a loop, the next run is an hour away
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          serviceAccountName: rustfs-setup
+          restartPolicy: Never
+          containers:
+            - name: setup
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  apk add --no-cache --quiet bash coreutils curl git jq openssl rclone sed
+                  git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops
+                  echo "revision $(git -C /work/gitops rev-parse --short HEAD)"
+                  exec /work/gitops/scripts/storage/setup_rustfs.sh
+              env:
+                - {name: VAULT_KUBERNETES_ROLE, value: rustfs_setup}
+              envFrom:
+                - configMapRef: {name: storage-jobs}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {cpu: "1", memory: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - {name: work, mountPath: /work}
+          volumes:
+            - name: work
+              emptyDir: {}

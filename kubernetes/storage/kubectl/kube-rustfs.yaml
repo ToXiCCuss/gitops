@@ -1,0 +1,101 @@
+# RustFS, the S3 of the cluster: all backups and the files of er-launcher (docs/backup-services.md, "RustFS").
+# One replica on a local disk: while its node is down there is no S3. The copy in pCloud is the only other one.
+# Buckets, users and policies: storage/identities.json. Address: http://rustfs.storage.svc.cluster.local:9000
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rustfs-data
+  namespace: storage
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      # local-path does not enforce the size
+      storage: 60Gi
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: rustfs
+  namespace: storage
+spec:
+  selector:
+    app: rustfs
+  ports:
+    - {name: http-s3, port: 9000}
+    - {name: http-console, port: 9001}
+
+---
+
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rustfs
+  namespace: storage
+spec:
+  serviceName: rustfs
+  replicas: 1
+  selector:
+    matchLabels: {app: rustfs}
+  template:
+    metadata:
+      labels: {app: rustfs}
+    spec:
+      automountServiceAccountToken: false
+      # Another node than the NetBird server. The volume binds the pod to it anyway
+      nodeSelector:
+        kubernetes.io/hostname: nodecw03
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+          env:
+            - {name: RUSTFS_VOLUMES, value: /data}
+            - {name: RUSTFS_ADDRESS, value: "0.0.0.0:9000"}
+            - {name: RUSTFS_CONSOLE_ADDRESS, value: "0.0.0.0:9001"}
+            # The login with Keycloak follows with Keycloak itself (part 4), until then only the root key works
+            - {name: RUSTFS_CONSOLE_ENABLE, value: "true"}
+            # Browsers may call the S3 API from these origins only: the admin app uploads game builds with presigned links
+            - name: RUSTFS_CORS_ALLOWED_ORIGINS
+              value: https://rt-games-admin-frontend-dev.pcloud.rjst.de,https://rt-games-admin-frontend-prod.pcloud.rjst.de
+            - {name: RUSTFS_OBS_LOGGER_LEVEL, value: info}
+            # Empty: logs go to stdout instead of a folder
+            - {name: RUSTFS_OBS_LOG_DIRECTORY, value: ""}
+            - {name: TZ, value: Europe/Berlin}
+          # The root key RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY (kubernetes/secrets/storage.yaml)
+          envFrom:
+            - secretRef: {name: rustfs}
+          ports:
+            - {name: s3, containerPort: 9000}
+            - {name: console, containerPort: 9001}
+          readinessProbe:
+            httpGet: {path: /health, port: s3}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: s3}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            # 7-day peak 312 MiB on the old server (2026-12)
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: rustfs-data

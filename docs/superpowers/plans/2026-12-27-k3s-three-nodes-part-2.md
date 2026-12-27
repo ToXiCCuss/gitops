@@ -73,7 +73,7 @@
 - [x] **Step 2:** Replace `project/nodecw` by `master` in all manifests. Run `grep -rn "project/nodecw" --include=*.yaml .` Expected: no hit
 - [x] **Step 3:** Remove the branch rules from `AGENTS.md` and `docs/kubernetes.md`, keep the rule for `kubernetes/parked/`
 - [x] **Step 4:** Commit `feat(kubernetes): let the new cluster follow master`
-- [ ] **Step 5 [operator]:** Merge into `master`, then apply `kubernetes/kube-app-infra.yaml` once: Argo CD cannot move its own root Application. Expected: `infra` and `infra-kubectl` are `Synced` and `Healthy` with `targetRevision: master`
+- [x] **Step 5 [operator]:** Merge into `master`, then apply `kubernetes/kube-app-infra.yaml` once: Argo CD cannot move its own root Application. Expected: `infra` and `infra-kubectl` are `Synced` and `Healthy` with `targetRevision: master`
 
 The branch `feature/rt-games-launcher-service` of the operator changes files that move here (`identities.json`, `kube-vault-config.yaml`, `renovate.yaml`, `kube-istio-security.yaml`). It is rebased after Task 3 and checked by hand.
 
@@ -104,7 +104,7 @@ The branch `feature/rt-games-launcher-service` of the operator changes files tha
 - [x] **Step 4: Run the test and `shellcheck`.** Expected: all assertions pass
 - [x] **Step 5:** `kube-vault-config.yaml`: new roles and the extended policy as above. Remove the AppRoles `docker01` and `dbadmin`: their hosts are gone, their `secret_id`s would stay valid
 - [x] **Step 6:** Commit `feat(vault): restore Vault into the cluster`
-- [ ] **Step 7 [operator]:** In this order, each one checked before the next:
+- [x] **Step 7 [operator]:** In this order, each one checked before the next:
 
 | Step | Expected |
 |---|---|
@@ -117,7 +117,7 @@ The branch `feature/rt-games-launcher-service` of the operator changes files tha
 
 ### Task 3: Object storage
 
-**Files:** Create `kubernetes/kube-app-storage.yaml`, `kubernetes/storage/{apps.yaml,kubectl/kube-rustfs.yaml,kubectl/kube-rustfs-setup.yaml,kubectl/kube-rustfs-restore.yaml}`, `kubernetes/secrets/storage.yaml`, `scripts/storage/{setup_rustfs,restore_buckets}.sh`, `storage/identities.json`, `tests/storage/rustfs-test.sh`. Move the needed part of `parked/secrets/namespaces.yaml` (add `storage` and `postgresql`, remove the Namespace from `kube-postgresql.yaml`)
+**Files:** Create `kubernetes/kube-app-storage.yaml`, `kubernetes/storage/{apps.yaml,kubectl/kube-rustfs.yaml,kubectl/kube-rustfs-setup.yaml,kubectl/kube-rustfs-restore.yaml}`, `kubernetes/secrets/storage.yaml`, `scripts/storage/{setup_rustfs,restore_buckets}.sh`, `storage/identities.json`, `tests/storage/rustfs-test.sh`. Move the needed part of `parked/secrets/namespaces.yaml` (only `storage`, the others follow with their parts)
 
 **Interfaces:** Produces the Service `rustfs.storage:9000` (S3) and `:9001` (console), Secret `storage/rclone` with the key `rclone.conf`, and the CronJobs `rustfs-setup` (hourly) and `rustfs-restore` (suspended, started by hand).
 
@@ -126,11 +126,11 @@ The branch `feature/rt-games-launcher-service` of the operator changes files tha
 - `restore_buckets.sh`: copies each declared bucket from `RESTORE_SOURCE` (`pCloud:/Backups/before-wipe`), refuses a bucket that is not empty, and ends with `rclone check`. `netbird` is skipped: the new server starts empty
 - `rclone.conf` is a new key `rclone_conf` in `docker/offsite-sync`
 
-- [ ] **Step 1: Write `rustfs-test.sh`** (Docker: RustFS, Vault in dev mode, a folder as "pCloud"). Assertions: buckets and users exist and the rights check passes; a second setup run changes no key; the restore copies all files; a second restore ends with an exit code other than 0 and changes no object; a missing source folder fails before anything is written
-- [ ] **Step 2: Run it.** Expected: FAIL, scripts do not exist
-- [ ] **Step 3: Write scripts and manifests**, check with `kubeconform -strict -ignore-missing-schemas` and `yamllint`
-- [ ] **Step 4: Run the test and `shellcheck`.** Expected: pass
-- [ ] **Step 5:** Commit `feat(storage): run RustFS in the cluster`
+- [x] **Step 1: Write `rustfs-test.sh`** (Docker: RustFS, Vault in dev mode, a folder as "pCloud"). Assertions: buckets and users exist and the rights check passes; a second setup run changes no key; the restore copies all files; a second restore ends with an exit code other than 0 and changes no object; a missing source folder fails before anything is written
+- [x] **Step 2: Run it.** Expected: FAIL, scripts do not exist
+- [x] **Step 3: Write scripts and manifests**, check with `kubeconform -strict -ignore-missing-schemas` and `yamllint`
+- [x] **Step 4: Run the test and `shellcheck`.** Expected: pass
+- [x] **Step 5:** Commit `feat(storage): run RustFS in the cluster`
 - [ ] **Step 6 [operator]:** Store `rclone_conf` in Vault, apply `kube-app-secrets.yaml` and `kube-app-storage.yaml`, run `rustfs-setup`, then `rustfs-restore`. Expected: `rclone check` reports 0 differences, `restic check` of `databases`, `vault` and `forgejo` finds no errors
 
 ### Task 4: PostgreSQL

@@ -22,7 +22,7 @@ flowchart LR
 
 | Service | Task | Notes |
 |---|---|---|
-| RustFS | local S3 staging | one identity per service (`docker/rustfs/identities.json`, keys in Vault); offsite sync is read-only |
+| RustFS | local S3 staging | one identity per service (`storage/identities.json`, keys in Vault); offsite sync is read-only |
 | restic-backup | one nightly run: key files + SQL dumps of all PostgreSQL databases, forget, prune, check; also checks the Vault and NetBird repositories | repositories `backups/docker`, `databases/restic`; reports every step to Prometheus |
 | vault-backup | daily Raft snapshot of Vault | periodic read-only token, repository `vault/raft`, own retention |
 | NetBird backup | config + database of the NetBird server (`scripts/netbird/`) | repository `netbird/restic`, own retention, runs before each upgrade and by hand |
@@ -101,7 +101,7 @@ docker exec offsite-sync sh -c 'wget -q -O /dev/null --header "Content-Type: app
 1. pCloud remote: on a machine with browser + rclone run `rclone authorize "pcloud"`, keep the token JSON (setup script asks for it and creates remote `pCloud` in `/root/.config/rclone/rclone.conf`; an existing remote is reused)
 2. Discord webhook ([above](#discord-alerts))
 3. Prepare the host (data directories, `rclone.conf`, pCloud check): `sudo scripts/docker/setup-backup-host.sh`
-4. RustFS ([backup-services.md](backup-services.md#rustfs)): keys in Vault, deploy `rustfs`, `sudo scripts/docker/setup-rustfs.sh` (buckets `backups`, `databases`, `vault`, `netbird`, users, policies)
+4. RustFS ([backup-services.md](backup-services.md#rustfs)): keys in Vault, deploy `rustfs`, `scripts/storage/setup_rustfs.sh` (buckets `backups`, `databases`, `vault`, `netbird`, users, policies)
 5. Secrets into Vault (`vault kv put docker/<project> ...`, admin token); `deploy.sh` lists what is missing:
 
 | Secret | Keys |
