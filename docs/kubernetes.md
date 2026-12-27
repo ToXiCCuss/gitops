@@ -46,7 +46,7 @@ Rules:
 
 ### Parked manifests
 
-The cluster is being rebuilt from the backups ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). What is not deployed yet is in `kubernetes/parked/<domain>/` with the same path below it, no Application reads this folder. A file moves back to `kubernetes/<domain>/` when its part is built. `infra-helm` in `infra/apps.yaml` comes back with the first chart.
+The cluster is being rebuilt from the backups ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). What is not deployed yet is in `kubernetes/parked/<domain>/` with the same path below it, no Application reads this folder. A file moves back to `kubernetes/<domain>/` when its part is built.
 
 Until NetBird runs, `kubectl` reaches the cluster through an SSH tunnel: `ssh -N -L 16443:127.0.0.1:6443 root@<public IP of a node>`, then `kubectl --kubeconfig ~/.kube/nodecw.yaml`.
 
