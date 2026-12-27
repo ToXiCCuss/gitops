@@ -30,7 +30,12 @@ spec:
                 - |
                   set -eu
                   apk add --no-cache --quiet bash coreutils git jq rclone
-                  git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops
+                  # git itself waits forever for a connection that stands still
+                  for attempt in 1 2 3; do
+                    timeout 60 git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops && break
+                    echo "clone $attempt of 3 failed" >&2
+                    rm -rf /work/gitops
+                  done
                   echo "revision $(git -C /work/gitops rev-parse --short HEAD)"
                   exec /work/gitops/scripts/storage/offsite_sync.sh
               env:
