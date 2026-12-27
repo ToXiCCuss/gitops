@@ -24,15 +24,15 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 |---|---|---|
 | `base` | all | timezone, inotify limits, journal limit (500M, 14 days), unattended-upgrades (no auto reboot), SSH key-only for root |
 | `netbird` | `docker01`, `k8sdev01` | install client; join is manual |
-| `firewall` | `docker01`, `k8sdev01` | UFW from `host_config.<host>.firewall_rules` |
-| `node_exporter` | `docker01`, `k8sdev01` | exporter + textfile collector + update status |
+| `firewall` | `docker01`, `k8sdev01`, `nodecw01` | UFW from `host_config.<host>.firewall_rules` |
+| `node_exporter` | `docker01`, `k8sdev01`, `nodecw01` | exporter + textfile collector + update status |
 | `docker` | `docker01` | Docker CE, `daemon.json`, restart of socket containers |
 | `gitops_deploy` | `docker01` | timer that runs `deploy.sh` |
 | `postgresql`, `postgres_exporter` | `docker01` | PostgreSQL 18 (`pg_cron`, `pg_partman`), exporter on 9187 |
 | `postgresql_apply` | `docker01` | timer that runs `apply_declared.sh` |
 | `database_tuning` | via `postgresql` | sysctls, limits, THP |
-| `wireguard` | hosts in `k3s_nodes` (none yet) | tunnel between the k3s nodes, see [below](#network-between-the-nodes) |
-| `k3s` | `k8sdev01` | k3s server configuration |
+| `wireguard` | hosts in `k3s_nodes` (`nodecw01`) | tunnel between the k3s nodes, see [below](#network-between-the-nodes) |
+| `k3s` | `k8sdev01`, `nodecw01` | k3s server configuration |
 
 ## Firewall
 
@@ -99,7 +99,7 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 |---|---|
 | Install | pinned `k3s_version`, official install script, `/etc/rancher/k3s/config.yaml` |
 | Flags | `k3s_common_config` for all nodes. `k8sdev01` adds its own in `host_config.k8sdev01.k3s_config`, hosts in `k3s_nodes` get `k3s_server_config` (VXLAN in the tunnel, longer etcd timers, `tls-san`) |
-| Nodes of the new cluster | `k3s_nodes` (empty until the server exists): decides `node-ip`, the tunnel, the join (`k3s_first_server` starts the cluster) and the firewall rules, see the [concept](concepts/k3s-three-nodes.md) |
+| Nodes of the new cluster | `k3s_nodes`: decides `node-ip`, the tunnel, the join (`k3s_first_server` starts the cluster) and the firewall rules, see the [concept](concepts/k3s-three-nodes.md) |
 | Image pulls | k3s pulls from the registry named in each image reference |
 | Node address | `k8sdev01`: fixed `k3s_node_ip` (`10.254.0.1`) on the dummy interface `dummy0`, created by the unit `k3s-node-address.service` before every start of k3s. It is the `node-ip`, so a new **public** IP does not touch the cluster. The role refuses to change an existing `node-ip` (see [below](#change-the-node-address)) |
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |

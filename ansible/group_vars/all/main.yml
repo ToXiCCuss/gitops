@@ -19,10 +19,12 @@ postgres_exporter_hosts:
 node_exporter_hosts:
    - docker01
    - k8sdev01
+   - nodecw01
 
 # The k3s node: the kubelet cannot report the usage of local-path volumes, the exporter writes it from the directories
 node_exporter_pvc_usage_hosts:
    - k8sdev01
+   - nodecw01
 
 # Runs deploy.sh regularly (systemd timer). Needs the Docker projects and Vault, so only Docker hosts
 gitops_deploy_hosts:
@@ -33,6 +35,7 @@ gitops_deploy_hosts:
 firewall_hosts:
    - docker01
    - k8sdev01
+   - nodecw01
 
 # The client is installed here, the join is manual (netbird up --setup-key ...). Hosts in
 # this list only get an active firewall once they are connected to NetBird.
@@ -53,6 +56,7 @@ ssh_authorized_keys:
 # k3s nodes installed by the k3s role (flags in host_config).
 k3s_hosts:
    - k8sdev01
+   - nodecw01
 
 # ── Per-host configuration (plain, NOT secret) ───────────────────────────────
 # Non-confidential settings that differ per host: an entry under the hostname wins
@@ -92,7 +96,8 @@ host_config:
 #   cluster_address:      fixed address in the tunnel, never change it (etcd knows the node by it)
 #   wireguard_public_key: no secret. The role wireguard creates the key pair on the host and prints this part
 # Example: nodecw01: { public_address: 192.0.2.11, cluster_address: 10.254.0.11, wireguard_public_key: "..." }
-k3s_nodes: {}
+k3s_nodes:
+  nodecw01: { public_address: 89.106.75.197, cluster_address: 10.254.0.11 }
 
 # Tunnel between the nodes. It carries everything between them: etcd, the k3s API and the pod network
 wireguard_hosts: "{{ k3s_nodes.keys() | list }}"
