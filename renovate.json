@@ -110,6 +110,17 @@
       "automerge": true,
       "automergeType": "pr",
       "ignoreTests": true
+    },
+    {
+      "description": "PostgreSQL and RustFS restart with a new image and interrupt the apps or a backup: merged by hand",
+      "matchPackageNames": [
+        "ghcr.io/cloudnative-pg/postgresql",
+        "rustfs/rustfs"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "automerge": false
     }
   ]
 }

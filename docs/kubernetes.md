@@ -62,7 +62,7 @@ The public `istio-ingressgateway` (installed by hand, see [Istio installation](#
 
 ## Deployment guide
 
-Order for a fresh cluster:
+Order for a fresh cluster. After a total loss follow [backups.md](backups.md#restore) for the data; NetBird comes after them, `kubectl` works through the SSH tunnel until then:
 
 ```mermaid
 flowchart LR
@@ -73,8 +73,7 @@ flowchart LR
 
 1. Cluster reachable, `kubectl`/`helm` configured (k3s: [ansible.md](ansible.md#k3s))
 2. Istio via `istioctl` ([below](#istio-installation)); still needed for the public apps
-3. NetBird self-hosted server running ([quickstart](https://docs.netbird.io/selfhosted/selfhosted-quickstart)) at `proxy.rjst.de` with its own Traefik ([netbird.md](netbird.md))
-4. NetBird personal access token (Management API scope) for the operator
+3. Only for the step with the NetBird operator: a running NetBird server and an access token (Management API scope). The new server `vpn.rjst.de` is part 3 of the [roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)
 
 ### Istio installation
 

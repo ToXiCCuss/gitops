@@ -31,10 +31,8 @@ spec:
                   exec /work/gitops/scripts/storage/restore_buckets.sh
               env:
                 - {name: RCLONE_CONFIG, value: /rclone/rclone.conf}
-                # The last state of the old servers (2026-12-27). Afterwards the copy of the offsite sync
-                - {name: RESTORE_SOURCE, value: "pCloud:/Backups/before-wipe"}
-                # The new NetBird server starts without the data of the old one
-                - {name: RESTORE_SKIPPED_BUCKETS, value: netbird}
+                # The copy of the offsite sync (kube-offsite-sync.yaml)
+                - {name: RESTORE_SOURCE, value: "pCloud:/Backups/nodecw"}
               envFrom:
                 - configMapRef: {name: storage-jobs}
                 - secretRef: {name: rustfs}

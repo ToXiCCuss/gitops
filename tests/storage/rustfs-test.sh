@@ -15,7 +15,7 @@ readonly VAULT_IMAGE="hashicorp/vault:2.2.2"
 readonly ROOT_ACCESS_KEY="testroot"
 # Base64 like the real one
 readonly ROOT_SECRET_KEY="only+for/this+test/0000000000000="
-readonly SOURCE="/pcloud/before-wipe"
+readonly SOURCE="/pcloud/nodecw"
 
 native_path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
@@ -46,7 +46,7 @@ start_services() {
   CONTAINERS+=("$CLIENT")
   docker run -d --name "$CLIENT" --network "$TEST_NETWORK" \
     -e S3_ENDPOINT="http://$RUSTFS:9000" -e VAULT_ADDR="http://$VAULT:8200" -e VAULT_KUBERNETES_ROLE=rustfs_setup \
-    -e VAULT_KUBERNETES_TOKEN_FILE=/tmp/token -e RESTORE_SOURCE="$SOURCE" -e RESTORE_SKIPPED_BUCKETS=netbird \
+    -e VAULT_KUBERNETES_TOKEN_FILE=/tmp/token -e RESTORE_SOURCE="$SOURCE" \
     -e RUSTFS_ACCESS_KEY="$ROOT_ACCESS_KEY" -e RUSTFS_SECRET_KEY="$ROOT_SECRET_KEY" \
     -e RCLONE_CONFIG_RUSTFS_TYPE=s3 -e RCLONE_CONFIG_RUSTFS_PROVIDER=Other -e RCLONE_CONFIG_RUSTFS_ENDPOINT="http://$RUSTFS:9000" \
     -e RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID="$ROOT_ACCESS_KEY" -e RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY="$ROOT_SECRET_KEY" \
@@ -96,10 +96,10 @@ all_keys() {
 
 # What the last night of the old server left in pCloud: a bucket is a folder
 fill_source() {
-  in_client "mkdir -p $SOURCE/databases/restic/data $SOURCE/vault/raft $SOURCE/netbird/restic $SOURCE/forgejo $SOURCE/er-launcher $SOURCE/er-launcher-dev $SOURCE/backups
+  in_client "mkdir -p $SOURCE/databases/restic/data $SOURCE/databases/restic/locks $SOURCE/vault/raft $SOURCE/netbird $SOURCE/forgejo/restic $SOURCE/er-launcher $SOURCE/er-launcher-dev $SOURCE/backups
     for n in \$(seq 1 40); do echo \"pack \$n\" >$SOURCE/databases/restic/data/\$n; done
-    echo config >$SOURCE/databases/restic/config; echo snapshot >$SOURCE/vault/raft/config; echo old >$SOURCE/netbird/restic/config
-    echo repository >$SOURCE/forgejo/config; echo 'Käse' >'$SOURCE/er-launcher/Käse mit Löchern.zip'; echo dev >$SOURCE/er-launcher-dev/a; echo gone >$SOURCE/backups/a"
+    echo config >$SOURCE/databases/restic/config; echo snapshot >$SOURCE/vault/raft/config; echo lock >$SOURCE/databases/restic/locks/a
+    echo repository >$SOURCE/forgejo/restic/config; echo 'Käse' >'$SOURCE/er-launcher/Käse mit Löchern.zip'; echo dev >$SOURCE/er-launcher-dev/a; echo gone >$SOURCE/backups/a"
 }
 
 run_script() { in_client "$WORK_DIR/scripts/storage/$1" 2>&1; }
@@ -137,16 +137,25 @@ check_restore() {
   assert_equals "a missing source fails" 1 "$status"
   assert_equals "and nothing is written" "" "$(s3 lsf -R --files-only RUSTFS:)"
 
-  # An aborted run left its mark and a part of the files
-  in_client "rclone copy $SOURCE/databases/restic/config RUSTFS:databases/restic && echo x | rclone rcat RUSTFS:databases/.restore-in-progress"
+  status=0
+  output=$(in_client "mv $SOURCE/vault/raft /tmp/raft; status=0; $WORK_DIR/scripts/storage/restore_buckets.sh || status=\$?; mv /tmp/raft $SOURCE/vault/raft; exit \$status" 2>&1) || status=$?
+  assert_equals "a source without a repository fails" 1 "$status"
+  assert_contains "it is named" "vault/raft" "$output"
+  assert_equals "and nothing is written then" "" "$(s3 lsf -R --files-only RUSTFS:)"
+
+  # A run is aborted in the third bucket: the two before it are complete
+  status=0
+  in_client "mkdir -p /tmp/bin; printf '#!/bin/bash\n[[ \"\$*\" != copy*/forgejo* ]] || exit 1\nexec /usr/bin/rclone \"\$@\"\n' >/tmp/bin/rclone; chmod +x /tmp/bin/rclone; PATH=/tmp/bin:\$PATH $WORK_DIR/scripts/storage/restore_buckets.sh" >/dev/null 2>&1 || status=$?
+  assert_equals "a run that breaks off fails" 1 "$status"
+  assert_equals "every bucket to restore carries the mark until all are complete" 5 "$(s3 lsf -R --files-only RUSTFS: | grep -c '/.restore-in-progress$')"
   status=0
   output=$(run_script restore_buckets.sh) || status=$?
   assert_equals "the restore succeeds, also after an aborted one" 0 "$status"
   ((status == 0)) || log "$output"
-  assert_equals "all files are there, without netbird and the undeclared bucket" \
-    "$(in_client "cd $SOURCE && find databases vault forgejo er-launcher er-launcher-dev -type f | sort")" "$(s3 lsf -R --files-only RUSTFS: | sort)"
+  assert_equals "all files are there, without the locks and the undeclared bucket" \
+    "$(in_client "cd $SOURCE && find databases vault forgejo er-launcher er-launcher-dev -type f | grep -v /locks/ | sort")" "$(s3 lsf -R --files-only RUSTFS: | sort)"
   assert_equals "with their content" "Käse" "$(s3 cat 'RUSTFS:er-launcher/Käse mit Löchern.zip')"
-  assert_contains "the skipped bucket is named" netbird "$output"
+  assert_contains "the bucket without files is named" netbird "$output"
 }
 
 check_second_restore() {

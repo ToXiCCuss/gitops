@@ -218,6 +218,12 @@ print(yaml.safe_dump_all(objects))' "$(native_path "$REPOSITORY_ROOT/kubernetes/
 check_snapshot_job() {
   local output snapshot_file
   deploy_snapshot_job
+  kubectl -n vault create job snapshot-without-repository --from=cronjob/vault-backup >/dev/null
+  kubectl -n vault wait job/snapshot-without-repository --for=condition=Failed --timeout=60s >/dev/null 2>&1 || true
+  assert_equals "without its repository the job fails" 1 "$(kubectl -n vault get job snapshot-without-repository -o jsonpath='{.status.failed}')"
+  assert_equals "and creates no new one" "" "$(docker exec "${CLUSTER_NODES[0]}" ls /tmp/vault-repository)"
+
+  docker exec "$OPERATOR" sh -c 'restic init -q -r /tmp/new/vault-repository && tar -C /tmp/new -cf - vault-repository' | docker exec -i "${CLUSTER_NODES[0]}" tar -C /tmp -xf -
   kubectl -n vault create job snapshot-now --from=cronjob/vault-backup >/dev/null
   kubectl -n vault wait job/snapshot-now --for=condition=Complete --timeout=90s >/dev/null 2>&1 || true
   output=$(kubectl -n vault logs job/snapshot-now 2>&1)

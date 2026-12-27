@@ -71,6 +71,8 @@ The copy in pCloud gets the change with the next sync. The old key stays in `Bac
 3. RustFS, from pCloud: [backup-services.md](backup-services.md#restore-from-pcloud)
 4. PostgreSQL, from RustFS: [databases.md](databases.md#restore-into-the-cluster)
 
+Offsite sync, backups and `postgresql-apply` need no pause: they refuse to run (and fail) until RustFS and PostgreSQL are complete.
+
 ### PostgreSQL
 
 - All databases or one: [databases.md](databases.md#restore-into-the-cluster)
@@ -83,7 +85,7 @@ The copy in pCloud gets the change with the next sync. The old key stays in `Bac
 
 ### Files deleted or overwritten in the S3
 
-What a sync removed or replaced in pCloud is in `pCloud:/Backups-deleted/nodecw/<date of that sync>/<bucket>/<path>`, for 30 days.
+What a sync removed or replaced in pCloud is in `pCloud:/Backups-deleted/nodecw/<time of that sync>/<bucket>/<path>`, for 30 days.
 
 1. Stop the sync before anything else, or the next run moves the files away again: `suspend: true` in `kubernetes/storage/kubectl/kube-offsite-sync.yaml` with a commit
 2. Look what is there: `rclone lsf -R pCloud:/Backups-deleted/nodecw/<date>`

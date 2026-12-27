@@ -12,8 +12,9 @@ CronJob `postgresql-backup` in the namespace `postgresql` (`kubernetes/databases
 | `postgresql` | `/dump/postgresql/<database>.sql`, one file per database. It asks the server which exist, so a new database is in the next run |
 
 - Retention per tag: the last 8, 14 daily, 8 weekly, 6 monthly. `prune` rewrites a pack when more than 10 % of it is unused
-- A database that cannot be dumped fails the job. The others are backed up anyway, and no old snapshot is removed
+- A database that cannot be dumped fails the job. The others are backed up anyway under the tag `postgresql-incomplete`, which a restore does not load by itself, and no old snapshot is removed
 - It refuses a server without databases or with an unfinished restore (`<name>_restoring`): the restore loads the newest snapshot, which would be an empty or half one
+- Every job removes the locks that a killed job left in the repository (`restic unlock`, only locks older than 30 minutes). Until then a backup can fail once
 - Password of the repository: Vault `docker/restic-backup#RESTIC_PASSWORD_DATABASES`, S3 keys of the identity `restic-backup`
 - Restore: [databases.md](databases.md#restore-into-the-cluster)
 
@@ -30,8 +31,8 @@ CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storag
 
 CronJob `offsite-sync-backup` in the namespace `storage`, 30 minutes after each dump, runs `scripts/storage/offsite_sync.sh`: `rclone sync` of all buckets to `pCloud:/Backups/nodecw`, then `rclone check` by size (S3 and pCloud have no hash in common). Tested by `tests/storage/offsite-test.sh`.
 
-- Deleted and overwritten files move to `pCloud:/Backups-deleted/nodecw/<date>` and stay 30 days. The date of the folder counts, not the age of the files. To get them back: [backups.md](backups.md#files-deleted-or-overwritten-in-the-s3)
-- It refuses to run when a bucket of `storage/identities.json` or the repository of the databases is missing: an empty S3 would empty the copy it is restored from
+- Deleted and overwritten files move to `pCloud:/Backups-deleted/nodecw/<time of the run>` and stay 30 days. The date of the folder counts, not the age of the files. To get them back: [backups.md](backups.md#files-deleted-or-overwritten-in-the-s3)
+- It refuses to run when a bucket or a restic repository of `storage/identities.json` is missing, when a bucket is empty but its copy is not, and during a restore: otherwise a damaged S3 would empty the copy it is restored from. A bucket that is empty on purpose: delete its folder in pCloud by hand
 - S3 keys of the identity `offsite-sync`, which can only read. Access to pCloud: Vault `docker/offsite-sync#rclone_conf`
 - `pCloud:/Backups/before-wipe` is the last state of the old servers (2026-12-27). Nothing writes there
 
@@ -42,7 +43,7 @@ kubectl -n storage logs -f job/offsite-sync-now                # ends with "sync
 
 ## RustFS
 
-The S3 of the cluster: all backups and the files of `er-launcher`. One replica with a local volume on `nodecw03` (`kubernetes/storage/`), address `http://rustfs.storage.svc.cluster.local:9000`, console on port 9001. **The only other copy is the one in pCloud.** Tested by `tests/storage/rustfs-test.sh`.
+The S3 of the cluster: all backups and the files of `er-launcher`. One replica with a local volume on `nodecw03` (`kubernetes/storage/`), address `http://rustfs.storage.svc.cluster.local:9000`, the console is off until it has the login of Keycloak. **The only other copy is the one in pCloud.** Tested by `tests/storage/rustfs-test.sh`.
 
 | CronJob (namespace `storage`) | Runs | Purpose |
 |---|---|---|
@@ -54,9 +55,10 @@ kubectl -n storage create job --from=cronjob/rustfs-setup rustfs-setup-now
 kubectl -n storage logs -f job/rustfs-setup-now
 ```
 
+- **New restic repository:** also under `repositories`, so that the sync and the restore insist on it. Create it once by hand with `restic init`, no job does that: a new repository would hide that the old one is lost
 - **New bucket or identity:** `storage/identities.json`. With `vaultCopy` (`path`, `accessKey`, `secretKey`) the keys are merged into the secret of the app; the policy `docker-s3-keys` (`kube-vault-config.yaml`) needs the same path
 - **Delete:** a bucket under `removedBuckets` is deleted with all objects (irreversible), a name under `removedIdentities` loses its user and policy
-- **Root key:** Vault `docker/rustfs` (`RUSTFS_ACCESS_KEY` only letters and digits, `RUSTFS_SECRET_KEY`), restart `rustfs-0` after a change. The console has no login with Keycloak until Keycloak runs in the cluster
+- **Root key:** Vault `docker/rustfs` (`RUSTFS_ACCESS_KEY` only letters and digits, `RUSTFS_SECRET_KEY`), restart `rustfs-0` after a change.
 - **CORS:** `RUSTFS_CORS_ALLOWED_ORIGINS` lists the origins whose pages may call the S3 from a browser. It grants no access, every request still needs a signature
 
 ### Restore from pCloud
@@ -75,8 +77,8 @@ kubectl -n storage create job --from=cronjob/rustfs-restore rustfs-restore-now
 kubectl -n storage logs -f job/rustfs-restore-now
 ```
 
-- `RESTORE_SOURCE` in `kube-rustfs-restore.yaml` names the folder in pCloud, one folder per bucket
-- It refuses when a bucket holds anything, before the first file is copied. An aborted run can be started again
+- `RESTORE_SOURCE` in `kube-rustfs-restore.yaml` names the folder in pCloud, one folder per bucket: the copy of the offsite sync
+- It refuses when a bucket holds anything or the source lacks a restic repository, before the first file is copied. An aborted run can be started again. The offsite sync waits until all buckets are complete
 - pCloud access expired: `rclone config reconnect pCloud:` on a node, through `ssh -L 53682:127.0.0.1:53682 root@<node>` so that the browser of the PC can answer. Then store the file again, in the password manager too
 
 ## Vault backup

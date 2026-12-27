@@ -65,12 +65,13 @@ make_backup() {
   docker exec "$BACKUP" tar -C / -cf - repository | docker exec -i "${CLUSTER_NODES[0]}" sh -c 'rm -rf /tmp/repository && tar -C /tmp -xf -'
 }
 
-# The manifest as it is, with the repository on the disk of the node
-deploy_restore_job() {
+# deploy_job_with_repository <manifest>: as it is, with the repository on the disk of the node
+deploy_job_with_repository() {
   kube create secret generic postgresql-backup --from-literal=RESTIC_PASSWORD="$RESTIC_TEST_PASSWORD" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   python -I -c 'import sys, yaml
 sys.stdout.reconfigure(newline="\n")
-job = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+job = next(o for o in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if o["kind"] == "CronJob")
+job["spec"]["suspend"] = True
 pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
 pod["nodeName"] = sys.argv[2]
 pod["volumes"].append({"name": "repository", "hostPath": {"path": "/tmp/repository"}})
@@ -78,7 +79,7 @@ container = pod["containers"][0]
 container["volumeMounts"].append({"name": "repository", "mountPath": "/repository"})
 for variable in container["env"]:
     if variable["name"] == "RESTIC_REPOSITORY": variable["value"] = "/repository"
-print(yaml.safe_dump(job))' "$(native_path "$MANIFESTS/kubectl/kube-postgresql-restore.yaml")" "${CLUSTER_NODES[0]}" | kubectl apply -f - >/dev/null
+print(yaml.safe_dump(job))' "$(native_path "$MANIFESTS/kubectl/$1")" "${CLUSTER_NODES[0]}" | kubectl apply -f - >/dev/null
 }
 
 check_guard() {
@@ -138,6 +139,36 @@ check_apply_run() {
   assert_equals "the CronJob creates nothing and sets no password" "" "$(grep -E '^(created|stored)' <<<"$output" || true)"
 }
 
+all_data() {
+  local database
+  for database in "${DATABASES[@]}"; do
+    echo "$database $(cluster_sql "$database" "SELECT count(*), md5(string_agg(id || name, ',' ORDER BY id)) FROM thing")"
+  done
+}
+
+# What happens after a total loss: the backup comes from a server of the operator and goes into a new one
+check_backup_of_this_cluster() {
+  local before
+  before=$(all_data)
+  assert_equals "a run of postgresql-apply is refused while a restore is not finished" Failed "$(
+    cluster_sql postgres "CREATE DATABASE news_restoring" >/dev/null
+    run_apply_job during-a-restore)"
+  assert_contains "with the reason" "restore is not finished" "$(kube logs job/during-a-restore 2>&1)"
+  cluster_sql postgres "DROP DATABASE news_restoring" >/dev/null
+
+  assert_equals "the backup of this cluster succeeds" Complete "$(run_job backup-now postgresql-backup)"
+  delete_databases_of_earlier_test
+  apply_manifest "$MANIFESTS/kubectl/kube-postgresql.yaml"
+  wait_until_ready
+  start_client_pod
+  assert_equals "a new cluster is empty" 0 "$(cluster_sql postgres "SELECT count(*) FROM pg_database WHERE datname = 'forgejo'")"
+  assert_equals "its backup can be restored into a new cluster" Complete "$(run_job restore-new-cluster postgresql-restore)"
+  assert_equals "with all data" "$before" "$(all_data)"
+  assert_equals "postgresql-apply runs afterwards" Complete "$(run_apply_job after-the-new-cluster)"
+  assert_equals "and creates nothing and sets no password" "" "$(kube logs job/after-the-new-cluster 2>&1 | grep -E '^(created|stored)' || true)"
+  assert_equals "a login works with its password, as the role" keycloak_role_owner "$(as_login keycloak_owner keycloak "SELECT current_user")"
+}
+
 main() {
   CONTAINERS+=("$SOURCE" "$BACKUP")
   build_test_images
@@ -149,7 +180,8 @@ main() {
   REQUIRE_EXISTING_LOGINS=true deploy_apply_job
   wait "$filling" || { log "the source does not start"; exit 1; }
   make_backup
-  deploy_restore_job
+  deploy_job_with_repository kube-postgresql-restore.yaml
+  deploy_job_with_repository kube-postgresql-backup.yaml
 
   check_guard
   check_restore
@@ -158,6 +190,7 @@ main() {
   check_data_and_logins
   check_audit_log
   check_second_restore
+  check_backup_of_this_cluster
   finish_tests
 }
 

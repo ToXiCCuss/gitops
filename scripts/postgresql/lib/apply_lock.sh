@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# One run of apply_declared.sh per server. Two runs at the same time would both find a login missing and store their own
+# One run of apply_declared.sh or restore_databases.sh per server. Two runs at the same time would both find a login missing and store their own
 # password in Vault, and the login could end up with the one that is not in Vault. No later run would notice.
 #
-# Library of apply_declared.sh, uses die() of database-common.sh and postgres_psql() of postgresql-connection.sh.
+# During a restore an apply would create the databases that are not restored yet, empty.
+#
+# Library of both scripts, uses die() of database-common.sh and postgres_psql() of postgresql-connection.sh.
 
 readonly APPLY_LOCK_KEY=20261225
 readonly APPLY_LOCK_TIMEOUT=5min
@@ -20,5 +22,5 @@ SET lock_timeout = '$APPLY_LOCK_TIMEOUT';
 SELECT 'locked' FROM pg_advisory_lock($APPLY_LOCK_KEY);
 SQL
   read -r answer <&"${APPLY_LOCK_SESSION[0]}" || true
-  [[ ${answer:-} == locked ]] || die "another run holds the lock of apply_declared.sh: ${answer:-no answer}"
+  [[ ${answer:-} == locked ]] || die "another run of apply_declared.sh or restore_databases.sh holds the lock: ${answer:-no answer}"
 }

@@ -3,7 +3,8 @@
 # then one plain SQL file per database (tag postgresql). restore_databases.sh loads both. Runs as the CronJob
 # postgresql-backup (docs/backup-services.md, "Database dumps").
 #
-# A database that cannot be dumped fails the run, the others are backed up anyway and no old snapshot is removed. A server
+# A database that cannot be dumped fails the run, the others are backed up anyway (tag postgresql-incomplete, which a
+# restore does not load by itself) and no old snapshot is removed. A server
 # without databases, or in the middle of a restore, is refused: its dumps would be the newest ones, which a restore loads.
 #
 # Usage: backup_databases.sh
@@ -20,6 +21,7 @@ readonly SCRIPT_DIRECTORY
 readonly ROLES_TAG="postgresql-roles"
 readonly ROLES_FILE="roles/roles.sql"
 readonly DATABASES_TAG="postgresql"
+readonly INCOMPLETE_TAG="postgresql-incomplete"
 readonly DATABASES_FOLDER="dump/postgresql"
 # A fixed name instead of the one of the pod
 readonly SNAPSHOT_HOST="postgresql-backup"
@@ -76,14 +78,17 @@ back_up_databases() {
     dump_database "$name"
   done
   ((${#FAILED_DATABASES[@]} < $#)) || die "no database could be dumped"
+  if ((${#FAILED_DATABASES[@]} > 0)); then
+    store_snapshot "$INCOMPLETE_TAG" "$DATABASES_FOLDER"
+    die "not in the backup: ${FAILED_DATABASES[*]}"
+  fi
   store_snapshot "$DATABASES_TAG" "$DATABASES_FOLDER"
-  ((${#FAILED_DATABASES[@]} == 0)) || die "not in the backup: ${FAILED_DATABASES[*]}"
 }
 
 # One group per tag, so the roles and the dumps each keep their own number of snapshots
 remove_old_snapshots() {
   log "== remove old snapshots"
-  restic forget --quiet --tag "$ROLES_TAG" --tag "$DATABASES_TAG" --group-by tags "${RETENTION[@]}" \
+  restic forget --quiet --tag "$ROLES_TAG" --tag "$DATABASES_TAG" --tag "$INCOMPLETE_TAG" --group-by tags "${RETENTION[@]}" \
     --prune --max-unused "$MAX_UNUSED" --retry-lock "$RETRY_LOCK" >&2
 }
 
@@ -98,6 +103,8 @@ main() {
   [[ -n $names ]] || die "the server has no database, restore it first (docs/databases.md)"
   [[ $names != *_restoring* ]] || die "a restore is not finished, run it again (docs/databases.md)"
   mapfile -t databases <<<"$names"
+  # Only removes the locks of jobs that were killed
+  restic unlock --quiet >&2
   WORK_DIRECTORY=$(mktemp -d)
   trap clean_up EXIT
   back_up_roles

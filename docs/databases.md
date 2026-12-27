@@ -181,7 +181,8 @@ kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-appl
 ```
 
 - The run of `postgresql-apply` afterwards must report nothing as `created` or `stored`
-- What exists is left alone and reported as `unchanged`. An aborted run can be started again: an unfinished database is called `<name>_restoring` and is dropped by the next run
+- What exists is left alone and reported as `unchanged`. An aborted run can be started again: an unfinished database is called `<name>_restoring` and is dropped by the next run. As long as one exists, `postgresql-apply` and `postgresql-backup` refuse to run
+- It ends with an error when `databases/postgresql.yaml` declares a database that the backup does not have. Everything else is restored then. A database newer than the backup: fine, `postgresql-apply` creates it. Otherwise look for an older snapshot first (`restic --no-lock snapshots`)
 - One database only: drop it (`DROP DATABASE`) and run the job. The roles stay
 - The server uses `C.UTF-8`: umlauts work in `lower()` and `ILIKE`, but texts are sorted by code point, so upper case comes before lower case and umlauts come after `z`
 

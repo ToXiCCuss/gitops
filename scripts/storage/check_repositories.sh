@@ -28,8 +28,11 @@ usage() {
 
 # check_repository <bucket and path> <password>
 check_repository() {
+  local repository="s3:$S3_ENDPOINT/$1"
   log "== $1"
-  if RESTIC_PASSWORD="$2" restic --repo "s3:$S3_ENDPOINT/$1" check --read-data-subset "$READ_SUBSET" --retry-lock "$RETRY_LOCK" >&2; then
+  # Only removes the locks of jobs that were killed
+  RESTIC_PASSWORD="$2" restic --repo "$repository" unlock --quiet >&2 || log "cannot remove old locks of $1"
+  if RESTIC_PASSWORD="$2" restic --repo "$repository" check --read-data-subset "$READ_SUBSET" --retry-lock "$RETRY_LOCK" >&2; then
     log "ok: $1"
   else
     log "failed: $1"

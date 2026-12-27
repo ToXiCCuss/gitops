@@ -8,6 +8,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/containers.sh"
 
 readonly SOURCE="gitops-test-roles-source"
 readonly TARGET="gitops-test-roles-target"
+# What CloudNativePG creates in every new cluster, so the target has them already
+readonly OPERATOR_ROLES="CREATE ROLE unused LOGIN; CREATE ROLE streaming_replica LOGIN REPLICATION; CREATE ROLE cnpg_metrics_exporter LOGIN; GRANT pg_monitor TO cnpg_metrics_exporter"
 
 sql() { docker exec "$1" psql -h 127.0.0.1 -U postgres -qAt -v ON_ERROR_STOP=1 -c "$2" 2>&1; }
 
@@ -15,7 +17,7 @@ sql() { docker exec "$1" psql -h 127.0.0.1 -U postgres -qAt -v ON_ERROR_STOP=1 -
 roles() {
   sql "$1" "SELECT a.rolname, a.rolpassword, a.rolcanlogin, a.rolinherit, shobj_description(a.oid, 'pg_authid'),
       (SELECT string_agg(b.rolname, ',' ORDER BY b.rolname) FROM pg_auth_members m JOIN pg_roles b ON b.oid = m.roleid WHERE m.member = a.oid)
-    FROM pg_authid a WHERE a.rolname !~ '^pg_' AND a.rolname NOT IN ('postgres', 'prometheus') ORDER BY 1"
+    FROM pg_authid a WHERE a.rolname !~ '^pg_' AND a.rolname !~ '^(postgres|prometheus|unused|streaming_replica|cnpg_.*)$' ORDER BY 1"
 }
 
 main() {
@@ -28,7 +30,8 @@ main() {
   wait_for_postgres "$SOURCE"
   wait_for_postgres "$TARGET"
   docker exec "$SOURCE" sh -c "sed -i 's/^people: {}/people: {anna: {forgejo: rw}}/' $WORK_DIR/databases/postgresql.yaml && $WORK_DIR/scripts/postgresql/apply_declared.sh" >/dev/null 2>&1
-  sql "$SOURCE" "CREATE ROLE prometheus LOGIN; GRANT pg_monitor TO prometheus" >/dev/null
+  sql "$SOURCE" "CREATE ROLE prometheus LOGIN; GRANT pg_monitor TO prometheus; $OPERATOR_ROLES" >/dev/null
+  sql "$TARGET" "$OPERATOR_ROLES" >/dev/null
   postgres_hash=$(sql "$TARGET" "SELECT rolpassword FROM pg_authid WHERE rolname = 'postgres'")
 
   output=$(docker exec "$SOURCE" "$WORK_DIR/scripts/postgresql/export_roles.sh" 2>/dev/null) || status=$?

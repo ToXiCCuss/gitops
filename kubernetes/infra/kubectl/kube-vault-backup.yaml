@@ -65,7 +65,9 @@ data:
         log "== download the snapshot"
         token=$(login)
         downloadSnapshot "$token"
-        restic cat config >/dev/null 2>&1 || restic init
+        # Only removes the locks of jobs that were killed. A missing repository ends the job: a new one would hide that the
+        # old one is lost, and block its restore (docs/backup-services.md, "Vault backup")
+        restic unlock
         log "== back up the snapshot"
         restic backup --host "$SNAPSHOT_HOST" --tag vault --retry-lock "$RETRY_LOCK" "$SNAPSHOT_FILE"
         rm -f "$SNAPSHOT_FILE"

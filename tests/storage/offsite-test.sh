@@ -29,7 +29,8 @@ start_services() {
   CONTAINERS+=("$RUSTFS" "$CLIENT")
   docker run -d --name "$RUSTFS" --network "$TEST_NETWORK" -e RUSTFS_VOLUMES=/data -e RUSTFS_ADDRESS=0.0.0.0:9000 \
     -e RUSTFS_ACCESS_KEY="$ACCESS_KEY" -e RUSTFS_SECRET_KEY="$SECRET_KEY" --tmpfs /data:uid=10001,gid=10001 "$(rustfs_image)" >/dev/null
-  docker run -d --name "$CLIENT" --network "$TEST_NETWORK" -e S3_ENDPOINT="http://$RUSTFS:9000" \
+  # --init: a killed restic must not stay as a zombie, its lock would look alive
+  docker run -d --init --name "$CLIENT" --network "$TEST_NETWORK" -e S3_ENDPOINT="http://$RUSTFS:9000" \
     -e AWS_ACCESS_KEY_ID="$ACCESS_KEY" -e AWS_SECRET_ACCESS_KEY="$SECRET_KEY" \
     -e OFFSITE_TARGET="$TARGET" -e OFFSITE_DELETED="$DELETED" \
     -e RESTIC_PASSWORD_DATABASES=databases-test -e RESTIC_PASSWORD_VAULT=vault-test -e RESTIC_PASSWORD_FORGEJO=forgejo-test \
@@ -61,17 +62,36 @@ check_sync() {
   output=$(run_script offsite_sync.sh) || status=$?
   assert_equals "the first sync succeeds" 0 "$status"
   ((status == 0)) || { log "$output"; finish_tests; }
-  assert_equals "every object arrives" "$(in_client "rclone lsf -R --files-only S3: | sort")" "$(in_client "cd $TARGET && find . -type f | sed 's#^\./##' | sort")"
+  assert_equals "every object arrives" "$(in_client "rclone lsf -R --files-only S3: | grep -v /locks/ | sort")" "$(in_client "cd $TARGET && find . -type f | sed 's#^\./##' | sort")"
   assert_equals "folders older than 30 days are gone, younger ones and other names stay" \
-    "$(in_client "printf '%s\n' \$(date -d '29 days ago' +%Y-%m-%d) keep-me | sort")" "$(in_client "ls $DELETED | sort")"
+    "$(in_client "printf '%s\n' \$(date -d '29 days ago' +%Y-%m-%d) keep-me | sort")" "$(in_client "ls $DELETED | grep -v T | sort")"
 
   in_client "echo second-version | rclone rcat 'S3:er-launcher/Käse mit Löchern.zip'; rclone deletefile S3:er-launcher/deleted.zip"
   status=0
   run_script offsite_sync.sh >/dev/null || status=$?
   assert_equals "the second sync succeeds" 0 "$status"
   assert_equals "the copy has the new version" second-version "$(in_client "cat '$TARGET/er-launcher/Käse mit Löchern.zip'")"
-  assert_equals "the old version is kept" first "$(in_client "cat '$DELETED/$today/er-launcher/Käse mit Löchern.zip'")"
-  assert_equals "the deleted file too" gone "$(in_client "cat $DELETED/$today/er-launcher/deleted.zip")"
+  assert_equals "the old version is kept" first "$(in_client "cat $DELETED/${today}T*/er-launcher/Käse\ mit\ Löchern.zip")"
+  assert_equals "the deleted file too" gone "$(in_client "cat $DELETED/${today}T*/er-launcher/deleted.zip")"
+
+  in_client "sleep 1; echo third-version | rclone rcat 'S3:er-launcher/Käse mit Löchern.zip'"
+  run_script offsite_sync.sh >/dev/null || true
+  assert_equals "both old versions of one day are kept" "first second-version" "$(in_client "cat $DELETED/${today}T*/er-launcher/Käse\ mit\ Löchern.zip | paste -sd ' '")"
+}
+
+# A killed job leaves its lock in the repository
+leave_lock() {
+  in_client "export RESTIC_PASSWORD=databases-test; (sleep 7 | restic -q -r s3:http://$RUSTFS:9000/databases/restic backup --stdin) & sleep 4; kill -9 \$(pidof restic)" >/dev/null 2>&1 || true
+}
+
+check_leftover_lock() {
+  local status=0
+  leave_lock
+  assert_contains "there is a leftover lock" "databases/restic/locks/" "$(in_client "rclone lsf -R --files-only S3: ")"
+  run_script offsite_sync.sh >/dev/null || true
+  assert_equals "the sync leaves it out" "" "$(in_client "find $TARGET -path '*/locks/*' -type f")"
+  in_client "timeout 60 $WORK_DIR/scripts/storage/check_repositories.sh" >/dev/null 2>&1 || status=$?
+  assert_equals "the check is not blocked by it" 0 "$status"
 }
 
 check_repositories() {
@@ -99,7 +119,13 @@ expect_refusal() {
 check_lost_s3() {
   in_client "rclone purge S3:er-launcher"
   expect_refusal "a missing bucket"
-  in_client "rclone mkdir S3:er-launcher; rclone delete S3:databases"
+  in_client "rclone mkdir S3:er-launcher"
+  expect_refusal "a bucket that was created again, empty"
+  in_client "echo new | rclone rcat S3:er-launcher/new.zip; rclone delete S3:vault"
+  expect_refusal "one lost repository"
+  in_client "rclone copy $TARGET/vault S3:vault; echo restore | rclone rcat S3:forgejo/.restore-in-progress"
+  expect_refusal "a restore that is not finished"
+  in_client "rclone deletefile S3:forgejo/.restore-in-progress; rclone delete S3:databases"
   expect_refusal "an empty S3"
   docker stop "$RUSTFS" >/dev/null
   expect_refusal "an S3 that does not answer"
@@ -109,6 +135,7 @@ main() {
   start_services
   fill_s3
   check_sync
+  check_leftover_lock
   check_repositories
   check_lost_s3
   finish_tests

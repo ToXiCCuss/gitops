@@ -8,13 +8,14 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 
 | What | How it is merged | Then |
 |---|---|---|
-| Digest updates of every pinned image (CronJobs, PostgreSQL, Alloy, Keycloak, Argo CD) | **Renovate itself**, at any time; no CI check in front | Argo CD syncs them: Keycloak restarts its single pod, PostgreSQL one instance after the other with a change of the primary at the end. The Argo CD images only reach the cluster with the next manual helm upgrade. Rollback `git revert` |
+| Digest updates of every pinned image (CronJobs, Alloy, Keycloak, Argo CD), except PostgreSQL and RustFS | **Renovate itself**, at any time; no CI check in front | Argo CD syncs them: Keycloak restarts its single pod. The Argo CD images only reach the cluster with the next manual helm upgrade. Rollback `git revert` |
 | Everything else | by hand | merge to `master` is live in Argo CD within minutes |
 | k3s | PR only raises `k3s_version` | upgrade stays manual, dry run first ([ansible.md](ansible.md#k3s)); release candidates ignored |
 | NetBird images | plain tags without digest (`netbird_rollback.sh` needs that); server, proxy, dashboard, Traefik and CrowdSec in one PR | merging changes nothing on the host, upgrade stays manual ([netbird.md](netbird.md#server)); check the validated Traefik/CrowdSec versions first |
 | Istio (`istioctl`), Traefik bouncer plugin in `docker/netbird/docker-compose.yml` (`--experimental.plugins.bouncer.version`) | not tracked | by hand |
 
-- Digest updates are merged for everything, patch updates are reviewed by hand, minor and major updates come as single PRs; the exceptions are the groups for monitoring and netbird
+- **PostgreSQL and RustFS, also digests:** merged by hand, not at the time of a backup. PostgreSQL restarts one instance after the other and changes the primary at the end, RustFS is gone for a moment
+- Digest updates are merged for everything else, patch updates are reviewed by hand, minor and major updates come as single PRs; the exceptions are the groups for monitoring and netbird
 - kube-prometheus-stack and prometheus-operator-crds come in one PR "monitoring", major updates included; compare the prometheus-operator appVersion of both before merging
 
 ## Repositories in Forgejo

@@ -3,8 +3,7 @@
 # (docs/databases.md, section "Restore into the cluster"). Every login keeps its password, no app needs a new one. Read only.
 #
 # The hashes are secrets: pipe the output straight into the other server, never into a file. A terminal is refused.
-# Left out: postgres (the other server has its own superuser) and prometheus (the login of postgres_exporter, which the
-# other server does not have).
+# Left out are the roles that every server has itself (lib/server_roles.sh).
 #
 # Usage: export_roles.sh | <psql of the other server>
 set -euo pipefail
@@ -13,8 +12,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/database-common.sh"
 # shellcheck source=../lib/postgresql-connection.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/postgresql-connection.sh"
-
-readonly LEFT_OUT="(postgres|prometheus)"
+# shellcheck source=lib/server_roles.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/server_roles.sh"
 
 usage() {
   log "Usage: $0 | <psql of the other server>"
@@ -29,11 +28,7 @@ main() {
   require_postgres_client
   # GRANTED BY names the superuser of this server, the other one fills in its own
   roles=$(postgres_command pg_dumpall --roles-only)
-  sed -E \
-    -e "/^(CREATE|ALTER) ROLE $LEFT_OUT( |;)/d" \
-    -e "/^COMMENT ON ROLE $LEFT_OUT /d" \
-    -e "/^GRANT .* TO $LEFT_OUT( |;)/d" \
-    -e 's/ GRANTED BY [^ ;]+;$/;/' <<<"$roles"
+  without_server_roles <<<"$roles" | sed -E 's/ GRANTED BY [^ ;]+;$/;/'
 }
 
 main "$@"

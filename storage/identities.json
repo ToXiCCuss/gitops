@@ -1,5 +1,6 @@
 {
   "buckets": ["databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher"],
+  "repositories": ["databases/restic", "vault/raft", "forgejo/restic"],
   "identities": [
     { "name": "restic-backup", "access": "readwrite", "buckets": ["databases", "vault", "netbird", "forgejo"] },
     { "name": "vault", "access": "readwrite", "buckets": ["vault"] },

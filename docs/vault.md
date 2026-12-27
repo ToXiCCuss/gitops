@@ -43,7 +43,7 @@ Fills an empty Vault from the newest snapshot. Tested by `tests/vault/restore-te
 
 ```bash
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-RESTIC_REPOSITORY=rclone:pCloud:<folder>/vault/raft scripts/vault/vault_restore.sh
+RESTIC_REPOSITORY=rclone:pCloud:/Backups/nodecw/vault/raft scripts/vault/vault_restore.sh
 ```
 
 - `kube-vault.yaml` is applied with **one** member (`replicas: 1`, by a commit before the restore) and never initialised. A second run refuses
@@ -68,6 +68,9 @@ Kubernetes auth lets workloads log in with their ServiceAccount: `vault auth ena
 ```bash
 vault policy write argocd - <<'EOF'
 path "argocd/data/*" {
+  capabilities = ["read"]
+}
+path "docker/data/*" {
   capabilities = ["read"]
 }
 EOF
