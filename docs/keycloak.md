@@ -1,15 +1,13 @@
 # Keycloak
 
-> **Before the rebuild.** This page describes the servers `docker01` and `k8sdev01`, which are gone since 2026-12-27. It is rewritten when its services run in the cluster again ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
-
-Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **only through NetBird**. The database stays on the Docker host on purpose: users and group membership live only there, so a rebuilt cluster or a pruned namespace loses no data, and `restic-backup` keeps dumping it.
+Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **only through NetBird**. Users and group membership live only in its database: a lost pod or namespace loses nothing, and `postgresql-backup` dumps it every 6 hours.
 
 | Item | Detail |
 |---|---|
 | Deployment | Helm chart `codecentric/keycloakx` (`kubernetes/infra/helm/keycloak.yaml`): StatefulSet `keycloak`, one pod, `KC_CACHE=local`: never two instances against one database. Gateway, realm and Job are plain manifests in `infra/kubectl` |
 | Access | `kube-gw-keycloak.yaml`: `https://auth.pcloud.rjst.de`, internal gateway listener 8454, Service `gw-auth` (the CoreDNS rewrite maps `<label>.pcloud.rjst.de` to `gw-<label>`, so the Service follows the host label, not the app name), `NetworkResource` in group `kubernetes-services`. The name exists only in the CoreDNS rewrite (NetBird peers reach it through the nameserver group for `pcloud.rjst.de`), not in public DNS. Policy `k8s-users` -> `kubernetes-services` decides who may open it ([netbird.md](netbird.md#internal-apps)) |
 | Issuer | `https://auth.pcloud.rjst.de/realms/rjst`: in every token and in the config of every client, choose once, Keycloak serves one URL only |
-| Database | PostgreSQL on `docker01` (`docker01.server.lan:5432`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
+| Database | PostgreSQL in the cluster (`postgresql-rw.postgresql.svc.cluster.local`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
 | Realm | `rjst` as code in `kube-keycloak-config.yaml`, applied by a PostSync Job |
 | Secrets | `kubernetes/secrets/keycloak.yaml` from Vault `argocd/data/keycloak` ([vault.md](vault.md#secrets)) |
 | Emergency logins | every app keeps a local one (Argo CD `admin`, Forgejo `localadmin`, Vault root token, Grafana admin) |
@@ -22,13 +20,15 @@ Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart
 - Services are `keycloak-http` (port 80, used by the gateway and the Job) and `keycloak-headless`. The image has no default command: `command` and `args: [start]` are set
 - On a fresh cluster the Job `keycloak-config` (PostSync of `infra-kubectl`) may start before the chart's Application exists; it waits 180 s for Keycloak and is retried twice, so run `kubectl -n keycloak get job` and a second sync if it failed
 
-**Dependency to keep in mind:** Keycloak now needs the cluster, Argo CD, Vault (AVP renders its Secret), Istio and the NetBird router. If one of them is down there is no SSO login anywhere, only the emergency logins above. Keycloak itself does not need Vault at runtime: once the Secret exists the pod starts without it.
+**A lost node:** Keycloak is one pod of a StatefulSet. Kubernetes does not replace such a pod by itself while its node is unreachable, so there is no login until the node is back or you remove the pod (only when the node is switched off): `kubectl -n keycloak delete pod keycloak-0 --force`. Part 7 of the [roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md#part-7-availability) solves this.
+
+**Dependency to keep in mind:** Keycloak needs the cluster, Argo CD, Vault (AVP renders its Secret), Istio and the NetBird router. If one of them is down there is no SSO login anywhere, only the emergency logins above. Keycloak itself does not need Vault at runtime: once the Secret exists the pod starts without it.
 
 ## Alerts
 
-Group `keycloak` in `kubernetes/monitoring/kubectl/alert-rules.yaml` (to Discord, [kubernetes.md](kubernetes.md)):
+Not active before the monitoring runs again. Group `keycloak` in `kubernetes/parked/monitoring/kubectl/alert-rules.yaml` (to Discord, [kubernetes.md](kubernetes.md)):
 
-- `KeycloakNotReady` (critical, 5 min): no ready pod, so no SSO login. Look at `kubectl -n keycloak get pods` and the logs of `keycloak-0`; a database on `docker01` that is not reachable ([databases.md](databases.md), alert `PostgresDown`) is the usual cause
+- `KeycloakNotReady` (critical, 5 min): no ready pod, so no SSO login. Look at `kubectl -n keycloak get pods` and the logs of `keycloak-0`; a database that is not reachable ([databases.md](databases.md)) is the usual cause
 - `KeycloakRealmImportFailed` (warning, 10 min): the Job `keycloak-config` did not finish; `kubectl -n keycloak logs job/keycloak-config`. It stays until the next sync of `infra-kubectl` replaces the Job
 - `KeycloakNearMemoryLimit` (warning, 15 min above 90 %): raise the limit in `infra/helm/keycloak.yaml`. An OOM kill has its own rule (`ContainerOOMKilled`)
 - The generic `PodNotReady` skips the namespace `keycloak` (it would repeat `KeycloakNotReady` after 15 minutes), `ArgoAppUnhealthy` and `WorkloadIncomplete` still apply
@@ -39,26 +39,11 @@ No dashboard of its own. The ServiceMonitor of the chart scrapes the management 
 
 ## Setup (fresh install)
 
-1. Database `keycloak` in `databases/postgresql.yaml` (declared already); the timer `postgresql-apply` creates it after the merge, the password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`
+1. Database `keycloak` in `databases/postgresql.yaml` (declared already); the CronJob `postgresql-apply` creates it after the merge, the password of `keycloak_owner` goes to Vault `databases/postgresql/keycloak_owner`
 2. Vault secret `argocd/data/keycloak`: `scripts/vault/Generate-Secrets.ps1 -Mount argocd` creates `bootstrap_admin_password` and `rustfs.client_secret`; type the rest: `database.username=keycloak_owner`, `database.password` (copy from `databases/postgresql/keycloak_owner`, like for Forgejo in [vault.md](vault.md#secrets)) and `config.username`, `config.password` (a user of realm `master` with role `admin` for the Job, created in step 5, so the first import runs with the bootstrap admin: put `admin` and the bootstrap password there first)
 3. NetBird: nothing by hand for the name, the nameserver group for `pcloud.rjst.de` is enough ([netbird.md](netbird.md#configuration-for-kubernetes))
 4. Merge. After the sync: pod `keycloak` ready, Job `keycloak-config` succeeded (`kubectl -n keycloak logs job/keycloak-config`)
 5. Log in as `admin` at `https://auth.pcloud.rjst.de/admin/`, create a personal admin and a user for the Job in realm `master` (role `admin`), put the Job user into `argocd/data/keycloak#config.*`, delete `admin` (bootstrap variables are only read while `master` has no user)
-
-## History: move from Docker to Kubernetes
-
-Keycloak ran on `docker01` as `https://auth.proxy.rjst.de` and moved to the cluster in December 2026. The database (on `docker01`) and the realm stayed, the issuer changed to `https://auth.k8sdev.rjst.de/realms/rjst`, so every client switched at once and all sessions ended. The old containers on `docker01` were removed.
-
-In December 2026 the internal domain changed from `k8sdev.rjst.de` to `pcloud.rjst.de` (no CNAME per app any more, [netbird.md](netbird.md#configuration-for-kubernetes)). The issuer changed again to `https://auth.pcloud.rjst.de/realms/rjst`, every client switched at once and all sessions ended.
-
-## Containers on docker01
-
-RustFS (console login) calls Keycloak's token, userinfo and JWKS endpoints from a container. Before the move that went over the shared Docker network (`http://keycloak:8080`); now it uses `https://auth.pcloud.rjst.de`. No special network setup is needed, as long as the container uses the Docker default DNS:
-
-- The Docker DNS forwards to the NetBird resolver of the host (`100.67.0.1`), which knows the domain `pcloud.rjst.de` (nameserver group); the connection is routed through the host's NetBird interface (docker01 is in `k8s-users`). Tested 2026-12-09 (with the old domain `vault.k8sdev.rjst.de`) from a container in the network `shared`: resolved, valid certificate, HTTP 200
-- Public resolvers do not know the zone: a `dns:` override with `1.1.1.1` (RustFS had one for `auth.proxy.rjst.de`, removed) breaks it. Do not set `dns:` on a container that talks to Keycloak
-- `network_mode: host` is not needed
-- Not tested yet: the name `auth.pcloud.rjst.de` itself (it exists after the merge and the NetBird nameserver group). Test from the `shared` network: `docker run --rm --network shared curlimages/curl -s https://auth.pcloud.rjst.de/realms/rjst/.well-known/openid-configuration`
 
 ## Realm as code
 
@@ -70,7 +55,7 @@ RustFS (console login) calls Keycloak's token, userinfo and JWKS endpoints from 
 - Permissions per app via client roles (Grafana: `admin`, `editor`, `viewer`); assign under **Users > Role mapping > Client roles**, or via a group (roles inherited). A user without an app's role is refused by that app only
 - **Session lifetime:** a new login every morning. SSO and offline sessions (`offline_access`, Argo CD) end 16 h after the login at the latest, also when used; "Remember me" keeps the login across a browser restart within that time. Apps with their own session can stay signed in until that session ends
 - A role change is effective at the next login. A mapper puts the roles into the token as claim `roles`; the app maps them (Grafana: `role_attribute_path` in `kubernetes/monitoring/helm/prometheus.yaml`). Apps create their user at first login
-- Client secrets: the Secret `keycloak-config` (`kubernetes/secrets/keycloak.yaml`) takes each one **from the app's own Vault secret** (explicit AVP path), so there is nothing to copy. The file refers to `$(env:GRAFANA_CLIENT_SECRET)`; the variable is required: without it the import stops. Only `rustfs` (outside the cluster) and `rt-games-admin-frontend` (one client for its dev and prod instance) keep theirs in `argocd/data/keycloak`
+- Client secrets: the Secret `keycloak-config` (`kubernetes/secrets/keycloak.yaml`) takes each one **from the app's own Vault secret** (explicit AVP path), so there is nothing to copy. The file refers to `$(env:GRAFANA_CLIENT_SECRET)`; the variable is required: without it the import stops. Only `rustfs` and `rt-games-admin-frontend` (one client for its dev and prod instance) keep theirs in `argocd/data/keycloak`
 
 | App | Secret source in Vault | Variable in the Secret `keycloak-config` |
 |---|---|---|

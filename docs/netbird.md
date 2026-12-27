@@ -138,7 +138,7 @@ NetBird separates access per destination, not per hostname, so every app has its
 | Prometheus (not deployed yet) | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
 | Forgejo (not deployed yet) | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
 | Forgejo SSH (not deployed yet) | `forgejo.pcloud.rjst.de:22` | `forgejo-ssh.forgejo:22` | 8455 (TCP, same Service `gw-forgejo`) |
-| Keycloak (not deployed yet) | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
+| Keycloak | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
 
 Ports 8443-8455 serve platform apps here; 8447 and 8456 are free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`).
 

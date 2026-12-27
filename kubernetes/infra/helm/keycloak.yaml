@@ -53,12 +53,12 @@ spec:
             # inside the cluster only (the gateway routes port 8080), nothing scrapes them yet.
             metrics:
               enabled: true
-            # PostgreSQL on docker01 through NetBird (the node is a peer, like for Forgejo), database and role keycloak_owner
-            # (databases/postgresql.yaml). The chart reads the password from the Secret keycloak (kubernetes/secrets/keycloak.yaml);
+            # Always the primary of the PostgreSQL cluster, also after a failover. Database and role keycloak_owner are declared in
+            # databases/postgresql.yaml. The chart reads the password from the Secret keycloak (kubernetes/secrets/keycloak.yaml);
             # the user name and the bootstrap admin password come from the same Secret with extraEnvFrom below.
             database:
               vendor: postgres
-              hostname: docker01.server.lan
+              hostname: postgresql-rw.postgresql.svc.cluster.local
               port: 5432
               database: keycloak
               existingSecret: keycloak

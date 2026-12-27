@@ -97,7 +97,8 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | Vault | three Raft members, unsealed by `vault-unsealer` | keeps working |
 | PostgreSQL | three instances | no writes for 70 to 80 s (measured in a local cluster), about 2.5 minutes if the lost server also watched the nodes, then the failover is done |
 | RustFS | one replica, local disk | no backups, and `er-launcher` has no file storage until the node is back |
-| Keycloak, Grafana | one replica, state in PostgreSQL or Git | restart on another node, about 2 to 3 minutes with the shorter toleration below |
+| Grafana | one replica, state in PostgreSQL or Git | restarts on another node, about 2 to 3 minutes with the shorter toleration below |
+| Keycloak | one replica (StatefulSet of the chart), state in PostgreSQL | no login until the node is back or the pod is removed by hand: Kubernetes does not replace a pod of a StatefulSet on an unreachable node. Open for part 7 |
 | Argo CD | one replica, state in Git | the same. Apps keep running, only syncs wait |
 | Valkey | one replica, no volume | the same. The cache is empty afterwards |
 | NetBird server | one replica, SQLite on the local disk | direct connections stay up, no new ones until the node is back or the backup is restored on another node |
@@ -106,7 +107,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | Loki, Tempo | one replica, local disk | down until the node is back |
 
 - **CoreDNS:** k3s starts only one pod. If its node is lost, no app finds a Service by name for about six minutes, seen in the failover test on 2026-12-26. `kubernetes/infra/kubectl/kube-coredns-replicas.yaml` sets two
-- **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. Keycloak, Grafana, Valkey and Argo CD get 60 s for `not-ready` and `unreachable`. Not for pods with a `local-path` volume: they cannot start elsewhere
+- **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. Grafana, Valkey and Argo CD get 60 s for `not-ready` and `unreachable`. Not for pods with a `local-path` volume: they cannot start elsewhere
 - **Spring apps:** `topologySpread` and `podDisruptionBudget` of `spring-boot-chart` are off by default because of the single node. Both are switched on in part 7, otherwise both replicas may be on the same node
 - While Forgejo is down, a pod only starts on a node that already has its image
 - All apps must fit on two nodes. Many requests are set to 0 today, so this is checked against measured usage, not requests

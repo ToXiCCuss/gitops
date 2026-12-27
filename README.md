@@ -4,7 +4,7 @@ Infrastructure as code for a k3s cluster of three nodes (`nodecw01` to `nodecw03
 
 > **A merge to `master` is a live deployment.** Prepare changes on a branch. Agent rules: [AGENTS.md](AGENTS.md).
 
-> **The cluster is being rebuilt** since 2026-12-27. Running: Argo CD, Vault, RustFS, PostgreSQL, backups, certificates, public gateways, NetBird. What follows is in `kubernetes/parked/`, in the order of the [roadmap](docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md).
+> **The cluster is being rebuilt** since 2026-12-27. Running: Argo CD, Vault, RustFS, PostgreSQL, backups, certificates, public gateways, NetBird, Keycloak. What follows is in `kubernetes/parked/`, in the order of the [roadmap](docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md).
 
 ## Contents
 
@@ -108,7 +108,7 @@ Schedule, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Ansible roles, firewall, network between the nodes, k3s | [docs/ansible.md](docs/ansible.md) |
 | Databases: scripts, audit log, declared access | [docs/databases.md](docs/databases.md) |
 | NetBird: server, access, internal apps, `kubectl` | [docs/netbird.md](docs/netbird.md) |
-| Keycloak and OIDC logins (before the rebuild) | [docs/keycloak.md](docs/keycloak.md) |
+| Keycloak and OIDC logins | [docs/keycloak.md](docs/keycloak.md) |
 | Forgejo, Developer Portal (before the rebuild) | [docs/apps.md](docs/apps.md) |
 | Renovate | [docs/updates.md](docs/updates.md) |
 

@@ -3,8 +3,8 @@
 # infra-kubectl and is deleted at the next one. The import is idempotent: only what the job created itself is removed when
 # it disappears from the file. Check the result with: kubectl -n keycloak logs job/keycloak-config
 #
-# NOT in the file: users, passwords and group membership. They are created in the UI and live in the database on docker01
-# (dumped by restic-backup).
+# NOT in the file: users, passwords and group membership. They are created in the UI and live in the database
+# (backed up by postgresql-backup).
 #
 # $(env:NAME) is replaced by keycloak-config-cli from the Secret keycloak-config (kubernetes/secrets/keycloak.yaml); an
 # undefined variable stops the import. docs/keycloak.md: Realm as code.
@@ -18,7 +18,7 @@ metadata:
 data:
   rjst.yaml: |
     # The realm of the apps. Users and their passwords are not in here: they are created in the Keycloak UI
-    # and live in the database (backed up by restic-backup). Everything else about the login of the apps is defined here.
+    # and live in the database (backed up by postgresql-backup). Everything else about the login of the apps is defined here.
     realm: rjst
     enabled: true
     displayName: RJST
