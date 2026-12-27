@@ -1,0 +1,23 @@
+# Moves to kubernetes/monitoring/kubectl/ together with Forgejo. forgejo-backup then also belongs into the rules of
+# alert-rules-backups.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: forgejo
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  groups:
+    - name: forgejo
+      rules:
+        # The backup scales Forgejo to 0 for 1-2 minutes and Argo CD ignores /spec/replicas (helm/forgejo.yaml), so
+        # WorkloadIncomplete stays silent when the start after the backup fails (0 available of 0 desired).
+        # The backup job is limited to 1 h, so 15 minutes at 0 can only be a stop that was not undone.
+        - alert: ForgejoStopped
+          expr: kube_deployment_spec_replicas{namespace="forgejo", deployment="forgejo"} == 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Forgejo is scaled to 0 replicas for 15 minutes: the start after the backup failed (kubectl -n forgejo scale deployment forgejo --replicas=1)"

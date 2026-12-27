@@ -15,6 +15,7 @@
 - The operator runs every command that changes something. Every push to `master` needs their yes
 - Prometheus: two instances on different nodes, 7 days, `local-path`. Alertmanager: two instances. No Thanos
 - Loki and Tempo: one replica each on `nodecw01` (RustFS is on `nodecw03`, the NetBird server on `nodecw02`), 7 days and 48 hours, no backup
+- No sign of life to a service outside: the hoster reports when all servers are gone (operator, 2026-12-28)
 - `argocd/prometheus` in Vault has `password`, `oidc.client_secret` and `discord_webhook_url` before the push, a missing one stops the rendering of the chart
 - Prometheus and Grafana only through NetBird, listeners 8452 and 8445. No gateway for Alertmanager, Loki and Tempo
 - What belongs to apps that do not run yet stays in `parked/`: `dashboard-{forgejo,valkey,spring-logs}.yaml` and the alert `ForgejoStopped`
@@ -48,11 +49,11 @@ Removed from `alert-rules.yaml`: the groups `backups`, `gitops-deploy`, `databas
 | `EtcdMemberMissing` | fewer than three members of the job `kube-etcd` have a leader | 3m | critical |
 | `EtcdLeaderChanged` | the leader changed within 15 minutes | 0m | warning |
 
-- [ ] **Step 1:** Write the cases. Each new alert once firing and once quiet, and by name: `failed then succeeded is quiet`, `hanging job fires after 45 minutes and not after 30`, `manual run from the CronJob counts as success`, `restore CronJobs (suspended) are quiet`, `one Prometheus target of etcd missing fires`
-- [ ] **Step 2:** Run `bash tests/monitoring/alerts-test.sh`. Expected: FAIL, the new alerts do not exist
-- [ ] **Step 3:** Write the rules. The CronJob of a Job comes from `kube_job_owner{owner_kind="CronJob"}`, so that runs started by hand count too
-- [ ] **Step 4:** Run the test again. Expected: PASS, also the existing PostgreSQL cases
-- [ ] **Step 5:** Commit `feat(monitoring): alert on the backups and nodes of the new cluster`
+- [x] **Step 1:** Write the cases. Each new alert once firing and once quiet, and by name: `failed then succeeded is quiet`, `hanging job fires after 45 minutes and not after 30`, `manual run from the CronJob counts as success`, `restore CronJobs (suspended) are quiet`, `one Prometheus target of etcd missing fires`
+- [x] **Step 2:** Run `bash tests/monitoring/alerts-test.sh`. Expected: FAIL, the new alerts do not exist
+- [x] **Step 3:** Write the rules. The CronJob of a Job comes from `kube_job_owner{owner_kind="CronJob"}`, so that runs started by hand count too
+- [x] **Step 4:** Run the test again. Expected: PASS, also the existing PostgreSQL cases
+- [x] **Step 5:** Commit `feat(monitoring): alert on the backups and nodes of the new cluster`
 
 ### Task 2: Prometheus, Alertmanager and Grafana
 

@@ -179,7 +179,7 @@ The manifests are in `kubernetes/parked/monitoring/kubectl/`. They move to `kube
 
 - **Metrics:** exporter of CloudNativePG in every instance (`PodMonitor` `postgresql`), two queries of our own for locks and `pg_stat_statements` (`kube-postgresql-metrics.yaml`)
 - **Dashboard:** same name and uid as the one for `docker01`, which it replaces. New are the rows "Primary and replicas" and "Jobs". The backup panels show every CronJob in the namespace `postgresql` with `backup` in its name, so the dump has to be named and placed like that
-- **Alerts:** `PostgresNoPrimary`, `PostgresInstanceMissing`, `PostgresInstanceFenced`, `PostgresReplicaNotStreaming`, `PostgresReplicaLagging`, `DatabasesApplyStale`, `DatabasesApplyNeverSucceeded`. Test: `tests/monitoring/postgresql-alerts-test.sh`
+- **Alerts:** `PostgresNoPrimary`, `PostgresInstanceMissing`, `PostgresInstanceFenced`, `PostgresReplicaNotStreaming`, `PostgresReplicaLagging`, `DatabasesApplyStale`, `DatabasesApplyNeverSucceeded`. Test: `tests/monitoring/alerts-test.sh`
 
 At the same time remove what reads `docker01`: `dashboard-postgresql.yaml`, the rules `postgresql` and `databases-apply` in `alert-rules.yaml`, the scrape job `postgres-exporter` in `helm/prometheus.yaml`. In `dashboard-status.yaml` `pg_up` becomes `cnpg_collector_up`.
 

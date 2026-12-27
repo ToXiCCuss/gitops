@@ -1,0 +1,86 @@
+# The backups are CronJobs (docs/backup-services.md), their results come from kube-state-metrics. A run started by hand from
+# the CronJob counts like a scheduled one. rustfs-setup is no backup, but without it a new backup has no bucket and no key.
+# A new backup needs its name in every rule of the group backups. Tests: tests/monitoring/alerts-test.sh
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backups
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  groups:
+    - name: backups
+      rules:
+        # When the failed runs of each backup were created
+        - record: backup:failed_job_created:timestamp_seconds
+          expr: |
+            max by (namespace, cronjob, job_name) (
+              kube_job_created
+              * on (namespace, job_name) group_left (cronjob)
+                label_replace(kube_job_owner{owner_kind="CronJob", owner_name=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|check-backup|rustfs-setup"}, "cronjob", "$1", "owner_name", "(.+)")
+              and on (namespace, job_name) kube_job_failed{condition="true"} == 1
+            )
+        # A failed job stays in the history, so only one without a later success counts
+        - alert: BackupFailed
+          expr: |
+            backup:failed_job_created:timestamp_seconds
+            unless on (namespace, cronjob, job_name) (
+              backup:failed_job_created:timestamp_seconds
+              < on (namespace, cronjob) group_left () max by (namespace, cronjob) (kube_cronjob_status_last_successful_time)
+            )
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.cronjob }} failed: kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}"
+        # The interval of the CronJob plus two hours
+        - alert: BackupTooOld
+          expr: |
+            time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"postgresql-backup|offsite-sync-backup"}) > 8 * 3600
+            or time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"vault-backup|netbird-backup|check-backup"}) > 26 * 3600
+            or time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="rustfs-setup"}) > 3 * 3600
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.cronjob }} has had no successful run for {{ $value | humanizeDuration }}"
+        - alert: BackupNeverSucceeded
+          expr: |
+            (
+              time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"postgresql-backup|offsite-sync-backup"}) > 8 * 3600
+              or time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"vault-backup|netbird-backup|check-backup"}) > 26 * 3600
+              or time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob="rustfs-setup"}) > 3 * 3600
+            ) unless on (namespace, cronjob) kube_cronjob_status_last_successful_time
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.cronjob }} exists longer than its interval and never had a successful run"
+        # absent() returns the labels of its selector, only without a comparison around it
+        - alert: BackupCronJobMissing
+          expr: |
+            absent(kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"})
+            or absent(kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"})
+            or absent(kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"})
+            or absent(kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"})
+            or absent(kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"})
+            or absent(kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"})
+            or max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|check-backup|rustfs-setup"}) == 1
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: "The CronJob {{ $labels.cronjob }} does not exist or is suspended"
+    - name: jobs
+      rules:
+        # A job that hangs neither fails nor succeeds. The longest one, the offsite sync, takes about 20 minutes
+        - alert: JobRunsTooLong
+          expr: |
+            time() - max by (namespace, job_name) (kube_job_status_start_time) > 45 * 60
+            and on (namespace, job_name) kube_job_status_active > 0
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The job {{ $labels.namespace }}/{{ $labels.job_name }} has been running for {{ $value | humanizeDuration }}"

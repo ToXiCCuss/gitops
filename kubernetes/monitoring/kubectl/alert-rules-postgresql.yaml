@@ -1,5 +1,4 @@
-# PostgreSQL in the cluster (docs/databases.md, "Loss of a node"). Replaces the rules postgresql and databases-apply of
-# alert-rules.yaml, which read the exporter and the timer of docker01.
+# PostgreSQL (docs/databases.md, "Loss of a node")
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

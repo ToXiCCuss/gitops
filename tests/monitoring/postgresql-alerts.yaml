@@ -1,4 +1,4 @@
-# Unit tests of the alerts for PostgreSQL in the cluster, run by postgresql-alerts-test.sh.
+# Unit tests of the alerts for PostgreSQL in the cluster, run by alerts-test.sh.
 # The time starts at 1970-01-01 00:00 UTC, so 10h is 10:00 UTC.
 rule_files: [rules.yaml]
 evaluation_interval: 1m

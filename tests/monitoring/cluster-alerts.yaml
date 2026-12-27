@@ -1,0 +1,63 @@
+# Unit tests of the groups nodes and k3s of alert-rules.yaml, run by alerts-test.sh.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: three healthy nodes
+    interval: 1m
+    input_series:
+      - {series: 'kube_node_status_condition{node="nodecw01", condition="Ready", status="true"}', values: '1x60'}
+      - {series: 'etcd_server_has_leader{job="kube-etcd", instance="10.254.0.11:2381"}', values: '1x60'}
+      - {series: 'etcd_server_leader_changes_seen_total{job="kube-etcd", instance="10.254.0.11:2381"}', values: '1x60'}
+      - {series: 'kube_node_status_condition{node="nodecw02", condition="Ready", status="true"}', values: '1x60'}
+      - {series: 'etcd_server_has_leader{job="kube-etcd", instance="10.254.0.12:2381"}', values: '1x60'}
+      - {series: 'etcd_server_leader_changes_seen_total{job="kube-etcd", instance="10.254.0.12:2381"}', values: '1x60'}
+      - {series: 'kube_node_status_condition{node="nodecw03", condition="Ready", status="true"}', values: '1x60'}
+      - {series: 'etcd_server_has_leader{job="kube-etcd", instance="10.254.0.13:2381"}', values: '1x60'}
+      - {series: 'etcd_server_leader_changes_seen_total{job="kube-etcd", instance="10.254.0.13:2381"}', values: '1x60'}
+    alert_rule_test:
+      - {eval_time: 60m, alertname: NodeNotReady, exp_alerts: []}
+      - {eval_time: 60m, alertname: EtcdMemberMissing, exp_alerts: []}
+      - {eval_time: 60m, alertname: EtcdLeaderChanged, exp_alerts: []}
+
+  - name: one node is lost and its etcd target with it, the leader moves
+    interval: 1m
+    input_series:
+      - {series: 'kube_node_status_condition{node="nodecw01", condition="Ready", status="true"}', values: '1x60'}
+      - {series: 'kube_node_status_condition{node="nodecw02", condition="Ready", status="true"}', values: '1x60'}
+      - {series: 'kube_node_status_condition{node="nodecw03", condition="Ready", status="true"}', values: '1x10 0x60'}
+      - {series: 'etcd_server_has_leader{job="kube-etcd", instance="10.254.0.11:2381"}', values: '1x60'}
+      - {series: 'etcd_server_has_leader{job="kube-etcd", instance="10.254.0.12:2381"}', values: '1x60'}
+      - {series: 'etcd_server_has_leader{job="kube-etcd", instance="10.254.0.13:2381"}', values: '1x10 stale'}
+      - {series: 'etcd_server_leader_changes_seen_total{job="kube-etcd", instance="10.254.0.11:2381"}', values: '1x10 2x60'}
+      - {series: 'etcd_server_leader_changes_seen_total{job="kube-etcd", instance="10.254.0.12:2381"}', values: '1x10 2x60'}
+      - {series: 'etcd_server_leader_changes_seen_total{job="kube-etcd", instance="10.254.0.13:2381"}', values: '1x10 stale'}
+    alert_rule_test:
+      - {eval_time: 12m, alertname: NodeNotReady, exp_alerts: []}
+      - {eval_time: 12m, alertname: EtcdMemberMissing, exp_alerts: []}
+      - eval_time: 15m
+        alertname: NodeNotReady
+        exp_alerts:
+          - exp_labels: {node: nodecw03, severity: critical}
+            exp_annotations: {summary: "The node nodecw03 is not ready"}
+      - eval_time: 15m
+        alertname: EtcdMemberMissing
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Only 2 of 3 etcd members work. If another one is lost, the cluster can no longer be changed"}
+      - eval_time: 15m
+        alertname: EtcdLeaderChanged
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "etcd has chosen a new leader, unplanned if nobody restarted a node"}
+      - {eval_time: 40m, alertname: EtcdLeaderChanged, exp_alerts: []}
+
+  - name: no etcd target answers
+    interval: 1m
+    input_series:
+      - {series: 'kube_node_status_condition{node="nodecw01", condition="Ready", status="true"}', values: '1x60'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EtcdMemberMissing
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Only 0 of 3 etcd members work. If another one is lost, the cluster can no longer be changed"}

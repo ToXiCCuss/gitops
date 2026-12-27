@@ -1,0 +1,280 @@
+# Unit tests of alert-rules-backups.yaml, run by alerts-test.sh.
+# The time starts at 1970-01-01 00:00 UTC, so a series with the value 3600 is a time stamp of 01:00.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: every backup works, the restore CronJobs are suspended and never ran
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="offsite-sync-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="rustfs-setup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-restore"}', values: '1x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-restore"}', values: '0x2000'}
+    alert_rule_test:
+      - {eval_time: 30h, alertname: BackupFailed, exp_alerts: []}
+      - {eval_time: 30h, alertname: BackupTooOld, exp_alerts: []}
+      - {eval_time: 30h, alertname: BackupNeverSucceeded, exp_alerts: []}
+      - {eval_time: 30h, alertname: BackupCronJobMissing, exp_alerts: []}
+      - {eval_time: 30h, alertname: JobRunsTooLong, exp_alerts: []}
+
+  - name: a backup fails
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x120'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x120'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0x120'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x120'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0x120'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="rustfs-setup"}', values: '0x120'}
+      - {series: 'kube_job_owner{namespace="postgresql", job_name="postgresql-backup-1", owner_kind="CronJob", owner_name="postgresql-backup"}', values: '1x2000'}
+      - {series: 'kube_job_created{namespace="postgresql", job_name="postgresql-backup-1"}', values: '600x2000'}
+      - {series: 'kube_job_failed{namespace="postgresql", job_name="postgresql-backup-1", condition="true"}', values: '0x19 1x2000'}
+    alert_rule_test:
+      - {eval_time: 22m, alertname: BackupFailed, exp_alerts: []}
+      - eval_time: 26m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {namespace: postgresql, cronjob: postgresql-backup, job_name: postgresql-backup-1, severity: critical}
+            exp_annotations: {summary: "postgresql-backup failed: kubectl -n postgresql logs job/postgresql-backup-1"}
+
+  - name: failed then succeeded is quiet
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x59 3600x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x59 3600x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0x59 3600x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x59 3600x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0x59 3600x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="rustfs-setup"}', values: '0x59 3600x2000'}
+      - {series: 'kube_job_owner{namespace="vault", job_name="vault-backup-1", owner_kind="CronJob", owner_name="vault-backup"}', values: '1x2000'}
+      - {series: 'kube_job_created{namespace="vault", job_name="vault-backup-1"}', values: '600x2000'}
+      - {series: 'kube_job_failed{namespace="vault", job_name="vault-backup-1", condition="true"}', values: '0x19 1x2000'}
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {namespace: vault, cronjob: vault-backup, job_name: vault-backup-1, severity: critical}
+            exp_annotations: {summary: "vault-backup failed: kubectl -n vault logs job/vault-backup-1"}
+      - {eval_time: 61m, alertname: BackupFailed, exp_alerts: []}
+
+  - name: the first run of a new backup fails
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_job_owner{namespace="netbird-server", job_name="netbird-backup-1", owner_kind="CronJob", owner_name="netbird-backup"}', values: '1x2000'}
+      - {series: 'kube_job_created{namespace="netbird-server", job_name="netbird-backup-1"}', values: '600x2000'}
+      - {series: 'kube_job_failed{namespace="netbird-server", job_name="netbird-backup-1", condition="true"}', values: '0x19 1x2000'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {namespace: netbird-server, cronjob: netbird-backup, job_name: netbird-backup-1, severity: critical}
+            exp_annotations: {summary: "netbird-backup failed: kubectl -n netbird-server logs job/netbird-backup-1"}
+
+  - name: no backup runs any more
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+    alert_rule_test:
+      - {eval_time: 3h, alertname: BackupTooOld, exp_alerts: []}
+      - eval_time: 3h20m
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: {namespace: storage, cronjob: rustfs-setup, severity: critical}
+            exp_annotations: {summary: "rustfs-setup has had no successful run for 3h 20m 0s"}
+      - eval_time: 8h20m
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: {namespace: storage, cronjob: rustfs-setup, severity: critical}
+            exp_annotations: {summary: "rustfs-setup has had no successful run for 8h 20m 0s"}
+          - exp_labels: {namespace: postgresql, cronjob: postgresql-backup, severity: critical}
+            exp_annotations: {summary: "postgresql-backup has had no successful run for 8h 20m 0s"}
+          - exp_labels: {namespace: storage, cronjob: offsite-sync-backup, severity: critical}
+            exp_annotations: {summary: "offsite-sync-backup has had no successful run for 8h 20m 0s"}
+      - eval_time: 26h20m
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: {namespace: storage, cronjob: rustfs-setup, severity: critical}
+            exp_annotations: {summary: "rustfs-setup has had no successful run for 1d 2h 20m 0s"}
+          - exp_labels: {namespace: postgresql, cronjob: postgresql-backup, severity: critical}
+            exp_annotations: {summary: "postgresql-backup has had no successful run for 1d 2h 20m 0s"}
+          - exp_labels: {namespace: storage, cronjob: offsite-sync-backup, severity: critical}
+            exp_annotations: {summary: "offsite-sync-backup has had no successful run for 1d 2h 20m 0s"}
+          - exp_labels: {namespace: vault, cronjob: vault-backup, severity: critical}
+            exp_annotations: {summary: "vault-backup has had no successful run for 1d 2h 20m 0s"}
+          - exp_labels: {namespace: netbird-server, cronjob: netbird-backup, severity: critical}
+            exp_annotations: {summary: "netbird-backup has had no successful run for 1d 2h 20m 0s"}
+          - exp_labels: {namespace: storage, cronjob: check-backup, severity: critical}
+            exp_annotations: {summary: "check-backup has had no successful run for 1d 2h 20m 0s"}
+
+  - name: no backup ever succeeded
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+    alert_rule_test:
+      - {eval_time: 3h, alertname: BackupNeverSucceeded, exp_alerts: []}
+      - eval_time: 3h20m
+        alertname: BackupNeverSucceeded
+        exp_alerts:
+          - exp_labels: {namespace: storage, cronjob: rustfs-setup, severity: critical}
+            exp_annotations: {summary: "rustfs-setup exists longer than its interval and never had a successful run"}
+      - eval_time: 26h20m
+        alertname: BackupNeverSucceeded
+        exp_alerts:
+          - exp_labels: {namespace: storage, cronjob: rustfs-setup, severity: critical}
+            exp_annotations: {summary: "rustfs-setup exists longer than its interval and never had a successful run"}
+          - exp_labels: {namespace: postgresql, cronjob: postgresql-backup, severity: critical}
+            exp_annotations: {summary: "postgresql-backup exists longer than its interval and never had a successful run"}
+          - exp_labels: {namespace: storage, cronjob: offsite-sync-backup, severity: critical}
+            exp_annotations: {summary: "offsite-sync-backup exists longer than its interval and never had a successful run"}
+          - exp_labels: {namespace: vault, cronjob: vault-backup, severity: critical}
+            exp_annotations: {summary: "vault-backup exists longer than its interval and never had a successful run"}
+          - exp_labels: {namespace: netbird-server, cronjob: netbird-backup, severity: critical}
+            exp_annotations: {summary: "netbird-backup exists longer than its interval and never had a successful run"}
+          - exp_labels: {namespace: storage, cronjob: check-backup, severity: critical}
+            exp_annotations: {summary: "check-backup exists longer than its interval and never had a successful run"}
+      - {eval_time: 26h20m, alertname: BackupTooOld, exp_alerts: []}
+
+  - name: one CronJob is gone and one is suspended
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="offsite-sync-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '1x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="rustfs-setup"}', values: '0+60x2000'}
+    alert_rule_test:
+      - {eval_time: 29m, alertname: BackupCronJobMissing, exp_alerts: []}
+      - eval_time: 31m
+        alertname: BackupCronJobMissing
+        exp_alerts:
+          - exp_labels: {namespace: vault, cronjob: vault-backup, severity: critical}
+            exp_annotations: {summary: "The CronJob vault-backup does not exist or is suspended"}
+          - exp_labels: {namespace: storage, cronjob: check-backup, severity: critical}
+            exp_annotations: {summary: "The CronJob check-backup does not exist or is suspended"}
+
+  - name: hanging job fires after 45 minutes and not after 30, a finished one never
+    interval: 1m
+    input_series:
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="offsite-sync-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="rustfs-setup"}', values: '0+60x2000'}
+      - {series: 'kube_job_owner{namespace="postgresql", job_name="postgresql-apply-1", owner_kind="CronJob", owner_name="postgresql-apply"}', values: '1x2000'}
+      - {series: 'kube_job_created{namespace="postgresql", job_name="postgresql-apply-1"}', values: '0x2000'}
+      - {series: 'kube_job_status_active{namespace="postgresql", job_name="postgresql-apply-1"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="postgresql", job_name="postgresql-apply-1"}', values: '0x2000'}
+      - {series: 'kube_job_owner{namespace="storage", job_name="offsite-sync-backup-1", owner_kind="CronJob", owner_name="offsite-sync-backup"}', values: '1x2000'}
+      - {series: 'kube_job_created{namespace="storage", job_name="offsite-sync-backup-1"}', values: '0x2000'}
+      - {series: 'kube_job_status_active{namespace="storage", job_name="offsite-sync-backup-1"}', values: '1x20 0x2000'}
+      - {series: 'kube_job_status_start_time{namespace="storage", job_name="offsite-sync-backup-1"}', values: '0x2000'}
+    alert_rule_test:
+      - {eval_time: 30m, alertname: JobRunsTooLong, exp_alerts: []}
+      - eval_time: 46m
+        alertname: JobRunsTooLong
+        exp_alerts:
+          - exp_labels: {namespace: postgresql, job_name: postgresql-apply-1, severity: warning}
+            exp_annotations: {summary: "The job postgresql/postgresql-apply-1 has been running for 46m 0s"}
