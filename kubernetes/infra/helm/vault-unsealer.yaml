@@ -20,6 +20,8 @@ spec:
         env:
           - name: HELM_VALUES
             value: |
+              # Without a login to Vault: it must also roll out while Vault is sealed. The chart needs no secret from there
+              skipVaultPlugin: true
               leaderElection:
                 enabled: false
               resources:
