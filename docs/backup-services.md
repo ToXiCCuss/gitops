@@ -99,4 +99,5 @@ CronJob `netbird-backup` in the namespace `netbird-server` (`kubernetes/infra/ku
 - **A copy is only readable with the encryption key of the server** (Vault `argocd/netbird-server#store_encryption_key`), so that key is in the password manager too
 - Run now: `kubectl -n netbird-server create job --from=cronjob/netbird-backup netbird-backup-now`
 - Restore: the init container `restore` of the server fills an **empty** volume from the newest snapshot. If RustFS does not answer, or the repository or its snapshots are missing, the pod waits instead of starting empty. Only `RESTORE_SNAPSHOT: none` allows an empty start
+- Back to an older snapshot, or to another node: [netbird.md](netbird.md#back-to-a-snapshot)
 - The repository is created once by hand (`restic init`), the backup never does it

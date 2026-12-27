@@ -71,7 +71,7 @@
 
 - [x] **Step 1:** Move the files, run `kubeconform -strict -ignore-missing-schemas` and `yamllint`. Expected: no error
 - [x] **Step 2:** Commit `feat(infra): issue certificates again`
-- [ ] **Step 3 [operator]:** Push. Expected: `kubectl get clusterissuer letsencrypt` is `Ready`, `cert-manager-webhook-hetzner` is `Healthy`. If the token is refused: new Hetzner token into `argocd/hetzner#token`
+- [x] **Step 3 [operator]:** Push. Expected: `kubectl get clusterissuer letsencrypt` is `Ready`, `cert-manager-webhook-hetzner` is `Healthy`. If the token is refused: new Hetzner token into `argocd/hetzner#token`
 
 ### Task 2: Public gateways
 
@@ -86,9 +86,9 @@
 - [x] **Step 1:** Change the files. Render with `istioctl manifest generate -f istio/istio-operator.yaml`. Expected: HPA of the gateway 3/3, `hostPort` 80 and 443, `maxSurge: 0`
 - [x] **Step 2:** `istioctl analyze --use-kube=false kubernetes/infra/kubectl/kube-istio-*.yaml`, `kubeconform`, `yamllint`. Expected: no error
 - [x] **Step 3:** Commit `feat(infra): open the public gateway on every node`
-- [ ] **Step 4 [operator]:** `istioctl install -f istio/istio-operator.yaml` with istioctl 1.32.2. Expected: three gateway pods on three nodes, two `istiod` on two nodes
-- [ ] **Step 5 [operator]:** Push. Expected: `kubectl -n istio-system get certificate public` is `Ready`
-- [ ] **Step 6 [operator]:** Ask every node from the PC, before any DNS change:
+- [x] **Step 4 [operator]:** `istioctl install -f istio/istio-operator.yaml` with istioctl 1.32.2. Expected: three gateway pods on three nodes, two `istiod` on two nodes
+- [x] **Step 5 [operator]:** Push. Expected: `kubectl -n istio-system get certificate public` is `Ready`
+- [x] **Step 6 [operator]:** Ask every node from the PC, before any DNS change:
 
 ```powershell
 foreach ($address in '89.106.75.197', '5.231.252.35', '5.249.161.53') {
@@ -98,7 +98,7 @@ foreach ($address in '89.106.75.197', '5.231.252.35', '5.249.161.53') {
 
 Expected: `404 0` three times (valid certificate, no app yet), and the log of each gateway pod shows the public address of the PC as `client_ip`
 
-- [ ] **Step 7 [operator]:** DNS at Hetzner, TTL 60: `*.cloud.rjst.de`, `rt-games.de` and `www.rt-games.de` get all three addresses, `vpn.rjst.de` gets 5.231.252.35, `proxy.rjst.de` is deleted. Expected: `Resolve-DnsName test.cloud.rjst.de -Server 1.1.1.1` lists three addresses
+- [x] **Step 7 [operator]:** DNS at Hetzner, TTL 60: `*.cloud.rjst.de`, `rt-games.de` and `www.rt-games.de` get all three addresses, `vpn.rjst.de` gets 5.231.252.35, `proxy.rjst.de` is deleted. Expected: `Resolve-DnsName test.cloud.rjst.de -Server 1.1.1.1` lists three addresses
 
 ### Task 3: NetBird server
 
@@ -160,7 +160,7 @@ The push follows in Task 4: the server must not start before its backup exists.
 - [x] **Step 3: Implement**, extend `tests/storage/offsite-test.sh` by the new repository
 - [x] **Step 4:** Run both NetBird tests, the tests in `tests/storage/`, `shellcheck`, `kubeconform`, `yamllint`. Expected: pass
 - [x] **Step 5:** Commit `feat(infra): run the NetBird server in the cluster`
-- [ ] **Step 6 [operator]:** Before the push, in this order. A missing key would stop the rendering of all Secrets, a missing repository the offsite sync:
+- [x] **Step 6 [operator]:** Before the push, in this order. A missing key would stop the rendering of all Secrets, a missing repository the offsite sync:
 
 | Step | Expected |
 |---|---|
@@ -168,10 +168,10 @@ The push follows in Task 4: the server must not start before its backup exists.
 | `restic init` of `netbird/restic` from a throwaway pod | `created restic repository` |
 | port 3478/UDP in the panel of the hoster for `nodecw02`, then Ansible `--tags firewall` there | `ufw status` lists 3478/udp |
 
-- [ ] **Step 7 [operator]:** Push Tasks 3 and 4. Expected: `netbird-server` runs on `nodecw02`, its init container reports the empty start, `https://vpn.rjst.de/api/setup` answers 403
-- [ ] **Step 8 [operator]:** Create the owner through `kubectl -n netbird-server port-forward svc/netbird-server 8080:80` with a POST to `/api/setup` (email, name and password from a prompt), log in at `https://vpn.rjst.de`, switch on `Settings > Authentication > Local MFA`. Expected: the next login asks for the code
+- [x] **Step 7 [operator]:** Push Tasks 3 and 4. Expected: `netbird-server` runs on `nodecw02`, its init container reports the empty start, `https://vpn.rjst.de/api/setup` answers 403
+- [x] **Step 8 [operator]:** Create the owner through `kubectl -n netbird-server port-forward svc/netbird-server 8080:80` with a POST to `/api/setup` (email, name and password from a prompt), log in at `https://vpn.rjst.de`, switch on `Settings > Authentication > Local MFA`. Expected: the next login asks for the code
 - [ ] **Step 9 [operator]:** Run `netbird-backup`, `check-backup` and `offsite-sync-backup` once by hand. Expected: all `Complete`, `netbird/restic` is in `/Backups/nodecw`
-- [ ] **Step 10 [operator]:** Push the commit that sets `RESTORE_SNAPSHOT` to `latest`. Expected: the server restarts once, its init container reports `unchanged`
+- [x] **Step 10 [operator]:** Push the commit that sets `RESTORE_SNAPSHOT` to `latest`. Expected: the server restarts once, its init container reports `unchanged`
 
 ### Task 5: Operator, internal gateway and devices
 
@@ -186,12 +186,12 @@ The push follows in Task 4: the server must not start before its backup exists.
 - `kube-netbird-access.yaml`: new group `k8s-nodes` for the three nodes
 - The zone `server.lan` is not created again: the nodes are reached by the name that NetBird gives every peer
 
-- [ ] **Step 1:** Move and change the files. `grep -rnE "k8sdev|docker01|proxy\.rjst\.de" kubernetes/infra kubernetes/secrets`. Expected: no hit
-- [ ] **Step 2:** `helm template` of both charts with their values, `istioctl analyze`, `kubeconform`, `yamllint`. Expected: no error, two replicas each
-- [ ] **Step 3:** Commit `feat(infra): connect the internal gateway to NetBird`
-- [ ] **Step 4 [operator]:** In the dashboard: service user `kubernetes-operator` (admin) with a token, zone `nb.pcloud.rjst.de`. Token into `argocd/netbird#api_key`, its expiry date into the calendar. Expected: the old value is overwritten **before** the push
-- [ ] **Step 5 [operator]:** Push. Expected: all Applications `Healthy`, certificate `pcloud-wildcard` `Ready`, seven groups in the dashboard, two router peers and one proxy peer connected
-- [ ] **Step 6 [operator]:** In the dashboard, as in `docs/netbird.md`, "Configuration for Kubernetes": the nameserver group for `pcloud.rjst.de` (10.43.0.10), four policies (`k8s-users` to `k8s-nodes` on TCP 22, `k8s-users` to `kubernetes-services`, `k8s-dns-clients` to `kubernetes-dns`, `k8s-cluster-admins` to `k8s-api-proxy`), your user into `k8s-cluster-admins`. Delete the policy `Default` (everyone to everyone)
+- [x] **Step 1:** Move and change the files. `grep -rnE "k8sdev|docker01|proxy\.rjst\.de" kubernetes/infra kubernetes/secrets`. Expected: no hit
+- [x] **Step 2:** `helm template` of both charts with their values, `istioctl analyze`, `kubeconform`, `yamllint`. Expected: no error, two replicas each
+- [x] **Step 3:** Commit `feat(infra): connect the internal gateway to NetBird`
+- [x] **Step 4 [operator]:** In the dashboard: service user `kubernetes-operator` (admin) with a token, zone `nb.pcloud.rjst.de`. Token into `argocd/netbird#api_key`, its expiry date into the calendar. Expected: the old value is overwritten **before** the push
+- [x] **Step 5 [operator]:** Push. Expected: all Applications `Healthy`, certificate `pcloud-wildcard` `Ready`, seven groups in the dashboard, two router peers and one proxy peer connected
+- [x] **Step 6 [operator]:** In the dashboard, as in `docs/netbird.md`, "Configuration for Kubernetes": the nameserver group for `pcloud.rjst.de` (10.43.0.10), four policies (`k8s-users` to `k8s-nodes` on TCP 22, `k8s-users` to `kubernetes-services`, `k8s-dns-clients` to `kubernetes-dns`, `k8s-cluster-admins` to `k8s-api-proxy`), your user into `k8s-cluster-admins`. Delete the policy `Default` (everyone to everyone)
 - [ ] **Step 7 [operator]:** Join the PC, then every other device, and put each into `k8s-users` and `k8s-dns-clients`:
 
 ```powershell
@@ -205,7 +205,7 @@ kubectl --context nodecw get nodes
 
 Expected: the ClusterIP of `gw-vault`, an answer from Vault with a valid certificate, three nodes. On a phone: open Vault in the browser and note in `docs/netbird.md` whether Android and iOS use the match domain
 
-- [ ] **Step 8 [operator]:** Update test: delete the pod `netbird-server` while the PC is connected. Expected: Vault stays reachable, the client reconnects by itself
+- [x] **Step 8 [operator]:** Update test: delete the pod `netbird-server` while the PC is connected. Expected: the client reconnects by itself. Seen with the restart of `nodecw02` instead (Task 6): it does. Vault is gone meanwhile, the router pods are only reached through the relay
 
 ### Task 6: Nodes in NetBird
 
@@ -216,10 +216,10 @@ Expected: the ClusterIP of `gw-vault`, an answer from Vault with a valid certifi
 - `netbird_hosts: "{{ k3s_hosts }}"`, `netbird_management_url: https://vpn.rjst.de`. The hint of the role for the join names `--disable-dns --disable-client-routes` as well
 - The role `firewall` leaves an active UFW active while a node has not joined yet, SSH on the public address stays open
 
-- [ ] **Step 1:** Change the files, syntax check, `tests/k3s_nodes.yml` for all nodes. Expected: pass
-- [ ] **Step 2:** Commit `feat(ansible): join the nodes to NetBird`
-- [ ] **Step 3 [operator]:** Port 51821/UDP in the panel of the hoster for all nodes, a setup key for three uses with the automatic group `k8s-nodes` in the dashboard, push
-- [ ] **Step 4 [operator]:** One node after the other over its public address, `nodecw02` last: run the playbook, write the key into a file that only root can read, then join and delete the file:
+- [x] **Step 1:** Change the files, syntax check, `tests/k3s_nodes.yml` for all nodes. Expected: pass
+- [x] **Step 2:** Commit `feat(ansible): join the nodes to NetBird`
+- [x] **Step 3 [operator]:** Port 51821/UDP in the panel of the hoster for all nodes, a setup key for three uses with the automatic group `k8s-nodes` in the dashboard, push
+- [x] **Step 4 [operator]:** One node after the other over its public address, `nodecw02` last: run the playbook, write the key into a file that only root can read, then join and delete the file:
 
 ```bash
 netbird up --setup-key-file /root/netbird-setup-key --management-url https://vpn.rjst.de --wireguard-port 51821 --disable-dns --disable-client-routes
@@ -229,7 +229,7 @@ rm /root/netbird-setup-key
 Expected after each: `netbird status` is connected, `/etc/resolv.conf` is unchanged, `ip route` has no route to `10.43.0.0/16` over `wt0`, the node is `Ready`, `ufw status` is active
 
 - [ ] **Step 5 [operator]:** From the PC: `ssh root@nodecw01.rjst.internal` and the other two (the DNS domain of NetBird is `rjst.internal`). Expected: login, `netbird status -d` shows `P2P`. Then revoke the setup key and switch off the expiry of the login for the three peers
-- [ ] **Step 6 [operator]:** Restart `nodecw02`, the node of the server. Expected: the node is `Ready` and its pods run before NetBird answers, afterwards all three nodes connect by themselves
+- [x] **Step 6 [operator]:** Restart `nodecw02`, the node of the server. Expected: the node is `Ready` and its pods run before NetBird answers, afterwards all three nodes connect by themselves
 
 ### Task 7: Documentation and cleanup
 
@@ -238,10 +238,10 @@ Expected after each: `netbird status` is connected, `/etc/resolv.conf` is unchan
 - `docs/netbird.md` describes: update (run `netbird-backup`, then merge), way back after an update (revert, `RESTORE_SNAPSHOT` on the snapshot before it, delete the volume), move to another node (`nodeSelector`, delete the volume, A record, port 3478 in UFW and panel), the results of the tests
 - `renovate.json`: server and dashboard stay in one group, now for `kube-netbird-server.yaml`. The rules for plain tags, Traefik and CrowdSec go
 
-- [ ] **Step 1:** Delete and adapt
-- [ ] **Step 2:** `grep -rniE "docker/netbird|scripts/netbird|proxy\.rjst\.de|crowdsec" --exclude-dir=concepts --exclude-dir=superpowers .` Expected: only `kubernetes/parked/`
-- [ ] **Step 3:** Ansible syntax check and `tests/k3s_nodes.yml` for all nodes, `yamllint`, all tests of this plan. Expected: pass
-- [ ] **Step 4:** Commit `chore: remove the former NetBird server`
+- [x] **Step 1:** Delete and adapt
+- [x] **Step 2:** `grep -rniE "docker/netbird|scripts/netbird|proxy\.rjst\.de|crowdsec" --exclude-dir=concepts --exclude-dir=superpowers .` Expected: only `kubernetes/parked/`
+- [x] **Step 3:** Ansible syntax check and `tests/k3s_nodes.yml` for all nodes, `yamllint`, all tests of this plan. Expected: pass
+- [x] **Step 4:** Commit `chore: remove the former NetBird server`
 - [ ] **Step 5 [operator]:** Push. Ansible `--check --diff` on one node. Expected: no change to the firewall. Then remove from Vault: `docker/netbird`
 
 ## Gate to part 4

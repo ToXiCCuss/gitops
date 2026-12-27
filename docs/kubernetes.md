@@ -48,7 +48,7 @@ Rules:
 
 The cluster is being rebuilt from the backups ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). What is not deployed yet is in `kubernetes/parked/<domain>/` with the same path below it, no Application reads this folder. A file moves back to `kubernetes/<domain>/` when its part is built.
 
-Until NetBird runs, `kubectl` reaches the cluster through an SSH tunnel: `ssh -N -L 16443:127.0.0.1:6443 root@<public IP of a node>`, then `kubectl --kubeconfig ~/.kube/nodecw.yaml`.
+`kubectl` reaches the cluster through NetBird ([netbird.md](netbird.md#kubectl-through-netbird)). Without NetBird: SSH to the public address of a node and `k3s kubectl` there, or an SSH tunnel: `ssh -N -L 16443:127.0.0.1:6443 root@<public IP of a node>`, then `kubectl --kubeconfig ~/.kube/nodecw.yaml`.
 
 ## Public ingress gateway
 
@@ -62,7 +62,7 @@ The public `istio-ingressgateway` (installed by hand, see [Istio installation](#
 
 ## Deployment guide
 
-Order for a fresh cluster. After a total loss follow [backups.md](backups.md#restore) for the data; NetBird comes after them, `kubectl` works through the SSH tunnel until then:
+Order for a fresh cluster. After a total loss follow [backups.md](backups.md#restore) for the data; NetBird comes after them, `kubectl` works through the SSH tunnel until then ([above](#parked-manifests)):
 
 ```mermaid
 flowchart LR
@@ -73,7 +73,7 @@ flowchart LR
 
 1. Cluster reachable, `kubectl`/`helm` configured (k3s: [ansible.md](ansible.md#k3s))
 2. Istio via `istioctl` ([below](#istio-installation)); still needed for the public apps
-3. Only for the step with the NetBird operator: a running NetBird server and an access token (Management API scope). The new server `vpn.rjst.de` is part 3 of the [roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)
+3. DNS records at Hetzner ([public ingress gateway](#public-ingress-gateway)) and the open ports of the nodes ([ansible.md](ansible.md#firewall)): the NetBird server runs in the cluster behind the public gateway
 
 ### Istio installation
 
@@ -167,7 +167,7 @@ kubectl apply -f kubernetes/kube-app-spring.yaml
 
 ### 5. NetBird configuration
 
-Groups in Git; zone, nameserver group and policies by hand: [netbird.md](netbird.md#configuration-for-kubernetes). Per-app URLs and ports: [netbird.md](netbird.md#internal-apps).
+The server is part of `infra` and fills an empty volume from its backup. On a completely new server ([netbird.md](netbird.md#server)) the operator needs a new token in Vault. Groups in Git; zone, nameserver group and policies by hand: [netbird.md](netbird.md#configuration-for-kubernetes). Per-app URLs and ports: [netbird.md](netbird.md#internal-apps).
 
 ### 6. Verify
 

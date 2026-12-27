@@ -84,21 +84,12 @@
       ]
     },
     {
-      "description": "NetBird stays on plain tags: netbird_rollback.sh cannot tag an old image back onto a digest reference.",
+      "description": "Server and dashboard of NetBird go up together",
       "matchFileNames": [
-        "docker/netbird/docker-compose.yml"
-      ],
-      "pinDigests": false
-    },
-    {
-      "description": "Server, proxy and dashboard of NetBird go up together: a proxy newer than the server loses functions. Traefik and CrowdSec are part of the same stack and are validated together with it.",
-      "matchFileNames": [
-        "docker/netbird/docker-compose.yml"
+        "kubernetes/infra/kubectl/kube-netbird-server.yaml"
       ],
       "matchPackageNames": [
-        "netbirdio/*",
-        "traefik",
-        "crowdsecurity/crowdsec"
+        "netbirdio/*"
       ],
       "groupName": "netbird"
     },

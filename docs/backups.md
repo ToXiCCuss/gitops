@@ -27,7 +27,7 @@ flowchart LR
 - Only the offsite sync writes to pCloud
 - At most six hours of the databases are lost, plus the time of the sync when RustFS is lost too
 - **Nobody is told about a failed job until the monitoring runs in the cluster.** Look once a day: `kubectl get jobs -A | grep backup`
-- **Not covered:** etcd (the cluster is built from Git), metrics, logs and traces. Forgejo and NetBird follow with their services
+- **Not covered:** etcd (the cluster is built from Git), metrics, logs and traces. Forgejo follows with its service
 - Restorable: by hand once per quarter, from **pCloud**
 
 ## Test the restore

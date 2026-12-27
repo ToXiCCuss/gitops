@@ -4,15 +4,15 @@ Two instances, because one run of Renovate only works with one platform: the Git
 
 ## This repository
 
-Renovate (GitHub app, `renovate.json`) opens a pull request for every new version as soon as it is released (no minimum release age). It covers Helm charts and manifests of `kubernetes/`, images written as `image: <name>:<tag>@<digest>` in the inline Helm values of `kubernetes/*/helm/`, images of `docker/netbird`, the PostgreSQL image (`imageName`) and `k3s_version` in `ansible/roles/k3s/defaults/main.yml`.
+Renovate (GitHub app, `renovate.json`) opens a pull request for every new version as soon as it is released (no minimum release age). It covers Helm charts and manifests of `kubernetes/`, images written as `image: <name>:<tag>@<digest>` in the inline Helm values of `kubernetes/*/helm/`, the PostgreSQL image (`imageName`) and `k3s_version` in `ansible/roles/k3s/defaults/main.yml`.
 
 | What | How it is merged | Then |
 |---|---|---|
 | Digest updates of every pinned image (CronJobs, Alloy, Keycloak, Argo CD), except PostgreSQL and RustFS | **Renovate itself**, at any time; no CI check in front | Argo CD syncs them: Keycloak restarts its single pod. The Argo CD images only reach the cluster with the next manual helm upgrade. Rollback `git revert` |
 | Everything else | by hand | merge to `master` is live in Argo CD within minutes |
 | k3s | PR only raises `k3s_version` | upgrade stays manual, dry run first ([ansible.md](ansible.md#k3s)); release candidates ignored |
-| NetBird images | plain tags without digest (`netbird_rollback.sh` needs that); server, proxy, dashboard, Traefik and CrowdSec in one PR | merging changes nothing on the host, upgrade stays manual ([netbird.md](netbird.md#server)); check the validated Traefik/CrowdSec versions first |
-| Istio (`istioctl`), Traefik bouncer plugin in `docker/netbird/docker-compose.yml` (`--experimental.plugins.bouncer.version`) | not tracked | by hand |
+| NetBird server and dashboard | one PR for both, by hand, soon after the release: the server is public | back up **before** the merge ([netbird.md](netbird.md#update)); the VPN is gone for about a minute |
+| Istio (`istioctl`) | not tracked | by hand |
 
 - **PostgreSQL and RustFS, also digests:** merged by hand, not at the time of a backup. PostgreSQL restarts one instance after the other and changes the primary at the end, RustFS is gone for a moment
 - Digest updates are merged for everything else, patch updates are reviewed by hand, minor and major updates come as single PRs; the exceptions are the groups for monitoring and netbird

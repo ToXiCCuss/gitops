@@ -1,75 +1,131 @@
 # NetBird
 
-> **Before the rebuild.** This page describes the servers `docker01` and `k8sdev01`, which are gone since 2026-12-27. It is rewritten when its services run in the cluster again ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
-
-NetBird is the VPN and reverse proxy: every internal app and both hosts are reached through it. Config of policies, zone and DNS stays **manual in the dashboard** (no Terraform).
+NetBird is the VPN: internal apps, `kubectl` and SSH to the nodes are reached through it. The server runs in the cluster as `https://vpn.rjst.de`. Policies, zone, DNS and users are set **by hand in the dashboard** (no Terraform).
 
 | Part | Where |
 |---|---|
-| Server (self-hosted) | `docker/netbird/` on `docker01`, `/root/netbird` working folder |
-| Client | Ansible role `netbird` ([ansible.md](ansible.md#netbird-client)) |
-| Kubernetes operator | `kubernetes/infra/helm/kube-netbird-operator.yaml`, groups in `kube-netbird-access.yaml`, router in `kube-netbird-router.yaml`, API proxy in `kube-netbird-apiproxy.yaml` |
-| Backup / restore / upgrade | [backup-services.md](backup-services.md#netbird-backup) |
+| Server and dashboard | `kubernetes/infra/kubectl/kube-netbird-server.yaml`, namespace `netbird-server` |
+| Backup and restore | `kubernetes/infra/kubectl/kube-netbird-backup.yaml`, [backup-services.md](backup-services.md#netbird-backup) |
+| Operator | `kubernetes/infra/helm/kube-netbird-operator.yaml`, groups in `kube-netbird-access.yaml`, router in `kube-netbird-router.yaml`, API proxy in `kube-netbird-apiproxy.yaml`, namespace `netbird` |
+| Client on the nodes | Ansible role `netbird` ([ansible.md](ansible.md#netbird-client)) |
+| Keys | Vault `argocd/netbird-server` (server), `argocd/netbird` (token of the operator) |
+
+## Connections
+
+| From your device to | Used for | Connection |
+|---|---|---|
+| `nodecw01.rjst.internal` to `nodecw03.rjst.internal` | SSH | direct (P2P, UDP 51821) |
+| router and API proxy (pods) | internal apps, `kubectl` | through the relay of the server |
+
+- The nodes talk to each other over their own tunnel `wg0`, never through NetBird ([ansible.md](ansible.md#network-between-the-nodes))
+- **Why the pods are relayed:** flannel gives the traffic of a pod a random port for every destination (`MASQUERADE --random-fully`), so no device can guess the port to reach it. Accepted (operator, 2026-12-27): it is a little slower, the content stays encrypted end to end. If it ever hurts: a NAT rule on the nodes that gives these pods a fixed port (not tested)
+- NetBird opens a connection only when it is used (`Idle` in `netbird status -d` is normal)
 
 ## Server
 
-- Not in `ALL_PROJECTS`: **the deploy timer never touches it** (SSH and Vault run through NetBird; a broken merge must not lock you out)
-- `pre-deploy.sh` installs the project files to `/root/netbird` and renders `config.yaml`, `proxy.env`, `crowdsec.env`, `traefik-dynamic.yaml` (mode 600) with the keys of Vault `docker/netbird`. They **stay on the host** (the server cannot read secrets from the environment; `/run` is empty after a reboot; NetBird must start without Vault)
-- Traefik has no Docker socket: its Docker provider reads through `socket-proxy` (`wollomatic/socket-proxy`, network `socket-proxy` with only these two, `internal`). Allowed is only `GET` of the container list, a container's details, `version` and `events`, plus `HEAD /_ping`: no logs, no file copies out of containers, nothing that writes. Traefik answering `404` for every route after an update means the proxy blocks a call it needs: `docker logs netbird-socket-proxy` shows the blocked path, extend `-allowGET`
-- Named volumes and `crowdsec/` are not in Git, only `crowdsec/acquis.d/appsec.yaml` is installed
-- Keys: `docker/netbird/vault.env.example`. A new server is restored with `netbird_restore.sh` (no Vault needed)
+- One pod with management, signal, relay and STUN, SQLite on the local disk of `nodecw02`. Community has no second instance
+- 443 goes through the public Istio gateway, STUN (3478/udp) directly to the pod. So `vpn.rjst.de` has **one** A record, the address of that node, and only that node has 3478/udp open (UFW in `host_config`, panel of the hoster)
+- The dashboard and `/api` are public on purpose: behind NetBird a broken NetBird would lock you out. The login asks for a second factor (`Settings > Authentication > Local MFA`)
+- `/api/setup` answers 403 from outside for good (`kube-istio-security.yaml`): it needs no login, whoever calls an empty server first owns it. The first owner is created through `kubectl -n netbird-server port-forward svc/netbird-server 8080:80`
+- The DNS domain of the devices is `rjst.internal`, set in the settings of the dashboard. It is part of the address of the API proxy
 
-| Change | What to do |
+What happens while the server is down (tested with 0.85.2 by `tests/netbird/server-test.sh` and with a restart of `nodecw02`):
+
+| Connection | Effect |
 |---|---|
-| Config, labels, a secret | merge, `git pull` in `/root/gitops`, `sudo scripts/docker/deploy.sh netbird` |
-| New image version (Renovate or by hand) | merge, `git pull`, `sudo scripts/netbird/netbird_upgrade.sh`, then `deploy.sh netbird` if a template changed too |
+| direct and already open (SSH to a node) | stays |
+| relayed (internal apps, `kubectl`) | gone until the server is back |
+| client that restarts meanwhile | not reachable until the server is back |
 
-- Run `netbird_upgrade.sh` and `deploy.sh netbird` in tmux, e.g. `tmux new -s nb-upgrade 'sudo scripts/netbird/netbird_upgrade.sh --yes --auto-rollback'`: SSH runs through NetBird and can drop while the server restarts, the script must then finish (or roll back) on its own. Reconnect and `tmux attach -t nb-upgrade`. Relayed connections drop while the server restarts (the relay is part of it), direct (P2P) ones should hold: see the fixed WireGuard port in [ansible.md](ansible.md#netbird-client)
-- `deploy.sh netbird` refuses an image change (needs the rollback point of `netbird_upgrade.sh`) and a `NETBIRD_STORE_ENCRYPTION_KEY` that differs from `/root/netbird/config.yaml` (database would become unreadable)
-- After `netbird_rollback.sh` the host runs the old version while Git holds the new one: `git revert` the version change on `master`
-- Images stay on plain tags without digest (`netbird_rollback.sh` needs that); server, proxy, dashboard come in one Renovate PR. Check validated Traefik/CrowdSec versions in the [upgrade docs](https://docs.netbird.io/selfhosted/maintenance/upgrade) before merging. The Traefik bouncer plugin version is not tracked by Renovate
+Afterwards every client connects by itself. **Way in without NetBird:** SSH to the public address of a node, there `k3s kubectl`. Use it for the steps below, they cut the VPN.
 
-### CrowdSec AppSec
+### Update
 
-Dashboard and routes `/api`, `/oauth2` go through the Traefik bouncer plugin and the CrowdSec AppSec WAF ([guide](https://docs.netbird.io/selfhosted/maintenance/crowdsec-dashboard)).
+Renovate opens one PR for server and dashboard. Read the release notes first.
 
-- Difference to the guide: the middleware is in `traefik-dynamic.yaml`, not a label (`deploy.sh` starts Compose in the repo folder and does not see a `.env` of `/root/netbird`; the key stays out of the Compose config)
-- gRPC router and relay stay outside, so peers are not filtered. The Kubernetes operator uses `/api` and does pass the WAF
-- With the `Block` flags a CrowdSec failure blocks dashboard, `/api`, `/oauth2`; Traefik only starts when CrowdSec is healthy
-- Check after every label change, from an admin IP and **only these two paths** (two different rules within a minute ban the IP for 4 hours):
+1. Back up: `kubectl -n netbird-server create job --from=cronjob/netbird-backup netbird-backup-update`. Note the id in `kubectl -n netbird-server logs job/netbird-backup-update` (`snapshot <id> saved`), then delete the job
+2. Merge. The server restarts, the VPN is gone for about a minute
+3. Check: log in to the dashboard, `netbird status` on your device
+
+### Back to a snapshot
+
+The old version may not be able to read the data of the new one, so go back with both:
+
+1. Commit: `git revert` of the update, and in `kube-netbird-server.yaml` the id of the snapshot in `RESTORE_SNAPSHOT` instead of `latest`. Merge and wait until Argo CD has synced: the init container reports `unchanged`, because the volume still has data
+2. **Delete the data**, everything since the snapshot is lost. Argo CD creates the volume again and the init container fills it:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://proxy.rjst.de/.env       # 403
-curl -s -o /dev/null -w '%{http_code}\n' https://proxy.rjst.de/api/.env   # 403
-sudo docker exec netbird-crowdsec cscli bouncers list                     # netbird-proxy and netbird_dashboard
-sudo docker exec netbird-crowdsec cscli metrics show appsec
+k3s kubectl -n netbird-server delete pvc netbird-server-data --wait=false
+k3s kubectl -n netbird-server delete pod -l app=netbird-server
+k3s kubectl -n netbird-server logs deploy/netbird-server -c restore    # restored the snapshot <id>
 ```
 
-- Protection **fails open**: with a detached middleware the probes answer `404` and nothing reports an error
-- Locked out: `cscli decisions list` shows an IP decision (`cscli decisions delete --ip <ip>`); without one it is an AppSec match, see `cscli alerts list`. Last resort: remove **both** `middlewares` labels (`netbird-dashboard`, `netbird-dashboard-api`) in `/root/netbird/docker-compose.yml`, `docker compose up -d dashboard netbird-server` there (one label alone: UI loads but no login). Fix in Git afterwards, `deploy.sh netbird` installs the file again
+3. Set `RESTORE_SNAPSHOT` back to `latest`, otherwise the next empty volume gets the old state
+
+### Move to another node
+
+When `nodecw02` is lost for longer. Take `nodecw01`: `nodecw03` has RustFS with the backups. If the old node still runs, make a backup first.
+
+1. Open 3478/udp for the new node: move the rule in `host_config` (`ansible/group_vars/all/main.yml`; if the old node lives on, close the port there with `firewall_rules_removed`), run the role `firewall`, open it in the panel of the hoster
+2. Commit: `nodeSelector` in `kube-netbird-server.yaml`. Merge
+3. Delete the old volume, it is tied to the old node. The pod on a lost node never ends by itself, so it needs `--force`. **Only when that node is switched off:** two servers must not run at the same time
+
+```bash
+k3s kubectl -n netbird-server delete pvc netbird-server-data --wait=false
+k3s kubectl -n netbird-server delete pod -l app=netbird-server          # node lost: add --force
+```
+
+4. A record of `vpn.rjst.de` to the new node (Hetzner, TTL 60)
+
+The server comes up with the state of the last backup. Devices that joined after it join again.
 
 ## Configuration for Kubernetes
 
-In Git (via the operator): groups `k8s-users` (peers that may reach every app), `kubernetes-services` (every app `NetworkResource`), `kubernetes-dns` (the `NetworkResource` of `kube-dns`) and `k8s-dns-clients` (peers that use the nameserver group below) in `kubernetes/infra/kubectl/kube-netbird-access.yaml`. No group per app: the policy `k8s-users` -> `kubernetes-services` decides.
+In Git (via the operator), `kubernetes/infra/kubectl/kube-netbird-access.yaml` and `kube-netbird-apiproxy.yaml`:
+
+| Group | Members |
+|---|---|
+| `k8s-users` | peers that may reach every app and the nodes |
+| `k8s-dns-clients` | peers that use the nameserver group below: your devices, **never** nodes or router pods |
+| `k8s-nodes` | the three nodes, through their setup key |
+| `k8s-cluster-admins` | **users** (not peers) with `cluster-admin` |
+| `kubernetes-services`, `kubernetes-dns`, `k8s-api-proxy` | targets, filled by the operator |
+
+No group per app: the policy `k8s-users` -> `kubernetes-services` decides.
 
 The names people use (`<app>.pcloud.rjst.de`) have **no records in NetBird**: a nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`, the address of that app's `NetworkResource`. A new app needs nothing by hand in the dashboard.
 
 By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/route-to-a-kubernetes-service)), once:
 
-1. `DNS > Zones > Add Zone`: domain `nb.pcloud.rjst.de` (only holds the records the operator creates, `gw-<app>.istio-internal.nb.pcloud.rjst.de`; nobody uses them). Distribution group `k8s-users`. The zone must exist before the `NetworkRouter` syncs. Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain and would answer `NXDOMAIN` for every name it does not hold
-2. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`kubectl -n kube-system get svc kube-dns`, k3s default `10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-dns-clients` (members by hand: your devices and `docker01`; **not** the k3s node `k8sdev01` and not the routing peer pods, their resolver would send every name the rewrite does not handle straight back to the cluster DNS and CoreDNS loops until it is OOM killed, seen 2026-12-11. CoreDNS also answers such names with `NXDOMAIN` itself, but keep the group clean)
-3. `Access Control > Policies`: TCP 443 and 22 (Forgejo SSH), one-way `k8s-users` -> `kubernetes-services`, and UDP + TCP 53, one-way `k8s-dns-clients` -> `kubernetes-dns` (deny-by-default; the operator's `NBPolicy` creates nothing for `NetworkResource`s, deliberately unused)
-4. `Peers`: put each peer/user into `k8s-users`. Machines too: k3s nodes (image pull from Forgejo) and `docker01` (Vault). The devices and `docker01` also go into `k8s-dns-clients`
+1. Service user `kubernetes-operator` (admin) with a token, stored in Vault `argocd/netbird#api_key`. **The token expires after 365 days**, without a new one the operator stops working
+2. `DNS > Zones > Add Zone`: domain `nb.pcloud.rjst.de` (only holds the records the operator creates, `gw-<app>.istio-internal.nb.pcloud.rjst.de`; nobody uses them). Distribution group `k8s-users`. The zone must exist before the `NetworkRouter` syncs. Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain and would answer `NXDOMAIN` for every name it does not hold
+3. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-dns-clients`. A node in this group sends names straight back to the cluster DNS, and CoreDNS loops until it is OOM killed (seen 2026-12-11)
+4. `Access Control > Policies`, all one-way. The policy `Default` (everyone to everyone) is deleted:
 
-Test from a peer in `k8s-dns-clients`: `Resolve-DnsName vault.pcloud.rjst.de` (PowerShell; `nslookup` asks the router directly on Windows and bypasses the NetBird rules) must return the ClusterIP of `gw-vault`, then `curl.exe -I https://vault.pcloud.rjst.de`. If a platform does not use the match domain (Android and iOS are not documented), the name stays unreachable there; on `docker01` test from a container of the network `shared`.
+| From | To | Ports |
+|---|---|---|
+| `k8s-users` | `kubernetes-services` | TCP 443, 22 (Forgejo SSH) |
+| `k8s-users` | `k8s-nodes` | TCP 22 |
+| `k8s-dns-clients` | `kubernetes-dns` | TCP and UDP 53 |
+| `k8s-cluster-admins` | `k8s-api-proxy` | TCP 443 |
 
-- Router: one routing peer (`workloadOverride.replicas: 1`, single-node cluster); 3+ for failover
-- A re-joined peer loses its groups (then `server.lan` names give NXDOMAIN): re-add it
-- The Forgejo backup pod uses `docker01.server.lan:9000` through NetBird: the node needs a policy for `docker01` on TCP 9000.
+5. `Team > Users > <your user> > Auto-assigned groups`: `k8s-cluster-admins`. With `k8s-users` and `k8s-dns-clients` there too, a new device of yours needs nothing else
+
+### Join a device
+
+```powershell
+netbird up --management-url https://vpn.rjst.de
+Resolve-DnsName vault.pcloud.rjst.de          # the ClusterIP of gw-vault
+curl.exe -I https://vault.pcloud.rjst.de
+```
+
+- `nslookup` asks the router directly on Windows and bypasses the NetBird rules, use `Resolve-DnsName`
+- A peer that joins again as a new one loses the groups that were set on it by hand: then the names do not resolve
+- Whether Android and iOS use the match domain is not documented and not tested yet
 
 ## Internal apps
 
-Each app is `https://<app>.pcloud.rjst.de` (443, Let's Encrypt wildcard `*.pcloud.rjst.de` via ClusterIssuer `letsencrypt`, DNS-01 at Hetzner). `istio-internal-gateway` (`infra/helm`) is a second ingress gateway, ClusterIP only: nothing outside the cluster reaches it except via the NetBird routing peer.
+Each app is `https://<app>.pcloud.rjst.de` (443, Let's Encrypt wildcard `*.pcloud.rjst.de` via ClusterIssuer `letsencrypt`, DNS-01 at Hetzner). `istio-internal-gateway` (`infra/helm`, two pods) is a second ingress gateway, ClusterIP only: nothing outside the cluster reaches it except via the two NetBird router pods.
 
 NetBird separates access per destination, not per hostname, so every app has its own Service, listener port on the gateway and `NetworkResource` (`infra/kubectl/kube-istio-internal.yaml`); a listener only accepts that app's host. Gateway, VirtualService and `NetworkResource` live next to the app (`kube-gw-argocd.yaml` in `infra`, the others in their domain's `kubectl/`). The name comes from the nameserver group, no record per app.
 
@@ -77,32 +133,29 @@ NetBird separates access per destination, not per hostname, so every app has its
 |---|---|---|---|
 | Argo CD | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` | 8444 |
 | Vault | `vault.pcloud.rjst.de` | `vault.vault:8200` | 8443 |
-| Grafana | `grafana.pcloud.rjst.de` | `grafana.prometheus:80` | 8445 |
-| Developer Portal | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
-| Prometheus | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
-| Forgejo | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
-| Forgejo SSH | `forgejo.pcloud.rjst.de:22` | `forgejo-ssh.forgejo:22` | 8455 (TCP, same Service `gw-forgejo`) |
-| Keycloak | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
+| Grafana (not deployed yet) | `grafana.pcloud.rjst.de` | `grafana.prometheus:80` | 8445 |
+| Developer Portal (not deployed yet) | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
+| Prometheus (not deployed yet) | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
+| Forgejo (not deployed yet) | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
+| Forgejo SSH (not deployed yet) | `forgejo.pcloud.rjst.de:22` | `forgejo-ssh.forgejo:22` | 8455 (TCP, same Service `gw-forgejo`) |
+| Keycloak (not deployed yet) | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
 
-- Ports 8443-8455 serve platform apps here; 8447 and 8456 are free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`)
-- Nodes pull from Forgejo through NetBird: valid certificate, no insecure-registry setting; put the node peers into `k8s-users`
+Ports 8443-8455 serve platform apps here; 8447 and 8456 are free. Ports 9000-9999 are Spring apps (`kubernetes-values/PORTS.md`).
 
 ## kubectl through NetBird
 
-`infra/kubectl/kube-netbird-apiproxy.yaml` deploys the operator's `ClusterProxy` `k8sdev` ([API server proxy](https://docs.netbird.io/use-cases/kubernetes/api-server-proxy)). The proxy pod is a peer in group `k8s-api-proxy`; it forwards `kubectl` requests and impersonates the caller (Kubernetes user = NetBird user, groups = the **user's** NetBird groups). No credentials in a kubeconfig.
+`infra/kubectl/kube-netbird-apiproxy.yaml` deploys the operator's `ClusterProxy` `nodecw` ([API server proxy](https://docs.netbird.io/use-cases/kubernetes/api-server-proxy)). Its pods are peers in the group `k8s-api-proxy`; they forward `kubectl` requests and impersonate the caller (Kubernetes user = NetBird user, groups = the **user's** NetBird groups). No credentials in a kubeconfig.
 
 - RBAC decides: one binding so far, NetBird group `k8s-cluster-admins` -> `cluster-admin`
-- The proxy service account may impersonate any user and group: the pod is as sensitive as `cluster-admin`
+- The proxy service account may impersonate any user and group: the pods are as sensitive as `cluster-admin`
 
-By hand in the dashboard:
+On your machine:
 
-1. `Team > Users > <your user> > Auto-assigned groups`: add `k8s-cluster-admins` (the **user** must be in the group, peers do not count)
-2. `Access Control > Policies`: `k8s-cluster-admins` -> `k8s-api-proxy` (port: look in the proxy pod, `kubectl -n netbird get pods`)
-
-On your machine (NetBird CLI >= 0.79):
-
-```bash
-netbird kubernetes list
-netbird kubernetes write-kubeconfig k8sdev
-kubectl --context k8sdev get pods -A
+```powershell
+kubectl config set-cluster nodecw --server=https://nodecw.netbird-kubeapi-proxy.rjst.internal --insecure-skip-tls-verify=true
+kubectl config set-credentials nodecw --token=none
+kubectl config set-context nodecw --cluster=nodecw --user=nodecw
+kubectl --context nodecw get nodes
 ```
+
+`netbird kubernetes write-kubeconfig nodecw` would do the same, but fails on Windows with `reverse lookup of peers` (client 0.86.0): it does not use the DNS rules of NetBird. The certificate is not checked, the WireGuard tunnel proves who answers.

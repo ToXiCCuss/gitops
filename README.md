@@ -4,18 +4,17 @@ Infrastructure as code for a k3s cluster of three nodes (`nodecw01` to `nodecw03
 
 > **A merge to `master` is a live deployment.** Prepare changes on a branch. Agent rules: [AGENTS.md](AGENTS.md).
 
-> **The cluster is being rebuilt** since 2026-12-27. Running: Argo CD, Vault, RustFS, PostgreSQL, backups. What follows is in `kubernetes/parked/`, in the order of the [roadmap](docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md).
+> **The cluster is being rebuilt** since 2026-12-27. Running: Argo CD, Vault, RustFS, PostgreSQL, backups, certificates, public gateways, NetBird. What follows is in `kubernetes/parked/`, in the order of the [roadmap](docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md).
 
 ## Contents
 
 | Folder | Content | Docs |
 |---|---|---|
 | `kubernetes/` | Argo CD app-of-apps, one folder per domain | [kubernetes.md](docs/kubernetes.md) |
-| `docker/netbird` | the former NetBird server, goes when it runs in the cluster | [netbird.md](docs/netbird.md) |
 | `ansible/` | host setup: base, firewall, WireGuard between the nodes, k3s, NetBird client, node exporter | [ansible.md](docs/ansible.md) |
 | `databases/` | declared PostgreSQL databases and logins | [databases.md](docs/databases.md) |
 | `storage/` | declared buckets and S3 users | [backup-services.md](docs/backup-services.md#rustfs) |
-| `scripts/` | `postgresql`, `storage`, `vault`, `netbird`, `lib` | per topic |
+| `scripts/` | `postgresql`, `storage`, `vault`, `lib` | per topic |
 | `istio/` | `IstioOperator` for the manual `istioctl install` (not synced by Argo CD) | [kubernetes.md](docs/kubernetes.md#istio-installation) |
 | `docs/concepts/` | concepts for larger changes before they are built | [k3s-three-nodes.md](docs/concepts/k3s-three-nodes.md), [k3s-ha-cluster.md](docs/concepts/k3s-ha-cluster.md) (reference), [forgejo-actions.md](docs/concepts/forgejo-actions.md) |
 
@@ -24,11 +23,13 @@ Infrastructure as code for a k3s cluster of three nodes (`nodecw01` to `nodecw03
 ```mermaid
 flowchart TB
   you["You / Renovate"] -->|"PR, merge"| git[("GitHub: gitops, branch master")]
+  devices["Your devices"] -->|"VPN: internal apps, kubectl, SSH"| netbird
   subgraph cluster["k3s: nodecw01, nodecw02, nodecw03"]
     argocd["Argo CD"]
     vault[("Vault, 3 members")]
     db[("PostgreSQL, 3 instances")]
     s3[("RustFS, 1 replica")]
+    netbird["NetBird, 1 server"]
     jobs["CronJobs: databases, S3 users, backups"]
   end
   git --> argocd
@@ -41,8 +42,8 @@ flowchart TB
   s3 -->|"offsite sync"| pcloud(["pCloud"])
 ```
 
-- One node may fail: Vault and PostgreSQL go on with the other two. RustFS lives on `nodecw03` and is gone until that node is back
-- `kubectl` reaches the cluster through an SSH tunnel until NetBird runs, see [kubernetes.md](docs/kubernetes.md#parked-manifests)
+- One node may fail: Vault and PostgreSQL go on with the other two. RustFS lives on `nodecw03`, the NetBird server on `nodecw02`; each is gone until its node is back
+- `kubectl` reaches the cluster through NetBird, see [netbird.md](docs/netbird.md#kubectl-through-netbird)
 
 ## How a change goes live
 
@@ -90,7 +91,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  src["PostgreSQL (every 6 h), Vault (nightly)"] -->|restic| s3[("RustFS")]
+  src["PostgreSQL (every 6 h), Vault and NetBird (nightly)"] -->|restic| s3[("RustFS")]
   s3 -->|"rclone sync, every 6 h"| pcloud(["pCloud"])
 ```
 
@@ -103,10 +104,10 @@ Schedule, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Kubernetes, deployment guide, Istio, tracing, logs | [docs/kubernetes.md](docs/kubernetes.md) |
 | Vault: init, secrets, operator, OIDC | [docs/vault.md](docs/vault.md) |
 | Backups: overview, restore | [docs/backups.md](docs/backups.md) |
-| Backup services: dumps, offsite sync, RustFS, Vault | [docs/backup-services.md](docs/backup-services.md) |
+| Backup services: dumps, offsite sync, RustFS, Vault, NetBird | [docs/backup-services.md](docs/backup-services.md) |
 | Ansible roles, firewall, network between the nodes, k3s | [docs/ansible.md](docs/ansible.md) |
 | Databases: scripts, audit log, declared access | [docs/databases.md](docs/databases.md) |
-| NetBird (before the rebuild) | [docs/netbird.md](docs/netbird.md) |
+| NetBird: server, access, internal apps, `kubectl` | [docs/netbird.md](docs/netbird.md) |
 | Keycloak and OIDC logins (before the rebuild) | [docs/keycloak.md](docs/keycloak.md) |
 | Forgejo, Developer Portal (before the rebuild) | [docs/apps.md](docs/apps.md) |
 | Renovate | [docs/updates.md](docs/updates.md) |

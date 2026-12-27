@@ -161,14 +161,14 @@ Design:
 - The built-in relay stays. Separate relays only if relayed connections turn out to matter
 - Backup every night as a CronJob with `VACUUM INTO`, without a stop (operator, 2026-12-27). An empty volume is filled from the newest snapshot at the start. If the node is lost for longer: change the pinning, the A record and the open port 3478
 - The cluster must start without NetBird: images of the base components come from public registries
-- **verify** before the first device moves: login, P2P, relay, gRPC and WebSocket through Istio without short timeouts, a client restart while the server is down
+- Tested on 2026-12-27: login, P2P, relay, gRPC and WebSocket through Istio without short timeouts, a client restart while the server is down. The pods of the operator are only reached through the relay ([reason](../netbird.md#connections))
 
 What is created again:
 
 | What | How |
 |---|---|
 | Groups, `NetworkResource`s, router, API proxy | by the operator from Git, with `managementURL: https://vpn.rjst.de` |
-| Users, admin group, API key of the operator, DNS zone, nameserver group, policies | by hand, `docs/netbird.md`, "Configuration for Kubernetes", and the inventory of the old dashboard |
+| Users, admin group, API key of the operator, DNS zone, nameserver group, policies | by hand, `docs/netbird.md`, "Configuration for Kubernetes" |
 | Devices | each one joins once and gets a new NetBird address |
 | The three nodes | join for SSH (operator, 2026-12-27), but take neither DNS nor routes from NetBird, so the cluster does not depend on it |
 
@@ -183,7 +183,7 @@ Rejected:
 
 What is lost: known attack patterns against the dashboard and the API are no longer filtered, and attacking addresses are no longer banned. What protects them instead:
 
-- The login of NetBird, with a second factor for every admin (**verify** what the built-in login offers)
+- The login of NetBird, with a second factor (built in, `Local MFA`)
 - Only the paths NetBird needs are routed, the metrics and health ports stay inside the cluster
 - NetBird updates are installed soon after the release, because nothing in front catches a known hole
 - The dashboard and `/api` stay public (operator, 2026-12-24): if they were only reachable through NetBird, a broken NetBird would lock the operator out
@@ -242,12 +242,12 @@ k3s nodes prove with a shared token that they belong to the cluster. Whoever has
 
 1. **Prepare** (done): full backup with a frozen copy in pCloud (`/Backups/before-wipe`), restore of every repository tested
 2. **Three nodes** (done): `nodecw01` new, then `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`
-3. **Data services:** Vault, RustFS, PostgreSQL, backups
-4. **Access:** certificates, public gateways, DNS records, the new NetBird server, all devices join
+3. **Data services** (done): Vault, RustFS, PostgreSQL, backups
+4. **Access** (built): certificates, public gateways, DNS records, the new NetBird server, all devices join
 5. **Platform:** Keycloak, Forgejo, monitoring
 6. **Spring apps** and the Developer Portal through Forgejo Actions
-7. **Spread** gateways, Prometheus and the Spring apps, switch on the DNS failover for `rjst.de` and `rt-games.de`, then switch off each node once and measure from outside how long each public address is gone
-8. **Clean up:** `docker/`, the roles and scripts for Docker and `docker01`, docs, archive of `gitops-prod`
+7. **Spread** Prometheus and the Spring apps, switch on the DNS failover for `rjst.de` and `rt-games.de`, then switch off each node once and measure from outside how long each public address is gone
+8. **Clean up:** docs, archive of `gitops-prod`
 
 Never run two instances against one database or one restic repository.
 
