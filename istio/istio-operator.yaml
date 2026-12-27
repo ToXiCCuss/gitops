@@ -21,7 +21,7 @@ spec:
           service: tempo.tempo.svc.cluster.local
           port: 4317
       # One JSON line per request on stdout, Alloy reads it from the pod log (kubernetes/monitoring/helm/alloy.yaml) and the
-      # dashboard "Public traffic" evaluates it. The Telemetry resource kube-istio-telemetry.yaml switches it on for the
+      # dashboard "Public traffic" evaluates it. The Telemetry resource kube-istio-access-log.yaml switches it on for the
       # public gateway only. The query string is left out of the path, it can carry tokens.
       - name: access-json
         envoyFileAccessLog:
@@ -50,6 +50,18 @@ spec:
           limits:
             cpu: 1000m
             memory: 1Gi
+        hpaSpec:
+          minReplicas: 2
+          maxReplicas: 3
+        affinity:
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  labelSelector:
+                    matchLabels:
+                      app: istiod
+                  topologyKey: kubernetes.io/hostname
     ingressGateways:
       - name: istio-ingressgateway
         enabled: true
@@ -60,15 +72,15 @@ spec:
           # never applies. The CNI portmap only does DNAT and keeps the client's address.
           service:
             type: ClusterIP
-          # A hostPort can only be bound once per node: replace the pod instead of surging (a few
-          # seconds without the public gateway on every rollout) and never scale beyond one pod.
+          # A hostPort can only be bound once per node, so three pods are one on each of the three nodes.
+          # A rollout replaces one pod after the other: a surging pod would find no free node.
           strategy:
             rollingUpdate:
               maxSurge: 0
               maxUnavailable: 1
           hpaSpec:
-            minReplicas: 1
-            maxReplicas: 1
+            minReplicas: 3
+            maxReplicas: 3
           overlays:
             - kind: Deployment
               name: istio-ingressgateway

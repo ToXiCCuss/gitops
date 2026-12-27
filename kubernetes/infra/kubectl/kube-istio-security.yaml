@@ -24,6 +24,9 @@ spec:
               - "www.rt-games.de"
               # every public app with `istio.public: true`, see kube-istio-public.yaml
               - "*.cloud.rjst.de"
+              # NetBird server. Its clients (gRPC) send the host with the port
+              - "vpn.rjst.de"
+              - "vpn.rjst.de:*"
 
 ---
 
@@ -53,3 +56,12 @@ spec:
             paths:
               - "/internal"
               - "/internal/*"
+    # Creates the first owner of an empty NetBird server without a login. Only through a port-forward (docs/netbird.md)
+    - to:
+        - operation:
+            hosts:
+              - "vpn.rjst.de"
+              - "vpn.rjst.de:*"
+            paths:
+              - "/api/setup"
+              - "/api/setup/*"

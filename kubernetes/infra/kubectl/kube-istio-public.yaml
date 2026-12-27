@@ -5,8 +5,10 @@
 # needed per app: no Gateway, no Certificate, no entry in ingress-policy-public (kube-istio-security.yaml allows
 # the same hosts), no DNS record. One certificate and one wildcard A record cover every app.
 #
-# One-time manual step at Hetzner: A record *.cloud.rjst.de -> public IP of k8sdev01 (docs/kubernetes.md,
+# One-time manual step at Hetzner: A records *.cloud.rjst.de -> public IPs of all nodes (docs/kubernetes.md,
 # "Public ingress gateway"). A wildcard covers one label only: shop-prod.cloud.rjst.de, not shop.prod.cloud.rjst.de.
+#
+# vpn.rjst.de is the NetBird server and has one A record only, the node it runs on (docs/netbird.md).
 #
 # rjst.de and www.rjst.de are listed for the move of the app rjst-frontend. As long as its chart release still has
 # its own Gateway and Certificate (values without `istio.public`), these two hosts are defined twice: move that app
@@ -24,6 +26,7 @@ spec:
     - "rjst.de"
     - "www.rjst.de"
     - "*.cloud.rjst.de"
+    - "vpn.rjst.de"
   issuerRef:
     name: letsencrypt
     kind: ClusterIssuer
@@ -51,6 +54,7 @@ spec:
         - "rjst.de"
         - "www.rjst.de"
         - "*.cloud.rjst.de"
+        - "vpn.rjst.de"
       tls:
         httpsRedirect: true
     - port:
@@ -61,6 +65,7 @@ spec:
         - "rjst.de"
         - "www.rjst.de"
         - "*.cloud.rjst.de"
+        - "vpn.rjst.de"
       tls:
         mode: SIMPLE
         credentialName: public-tls
