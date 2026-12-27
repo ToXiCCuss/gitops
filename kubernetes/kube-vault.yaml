@@ -18,6 +18,8 @@ spec:
           value: |
             skipVaultPlugin: true
             injector:
+              # On different nodes by the default affinity of the chart
+              replicas: 2
               # 7 days at most 64 MiB and 0.007 cores
               resources:
                 requests:
@@ -32,10 +34,12 @@ spec:
                 memLimit: "64Mi"
                 memRequest: "0"
               logFormat: "json"
-              affinity: ""
               ui:
                 enabled: true
             server:
+              # The Service leaves out sealed members, vault-internal still knows them
+              service:
+                publishNotReadyAddresses: false
               # 7 days at most 287 MiB and 0.05 cores. Generous: an OOM kill seals the node until the unsealer reacts.
               resources:
                 requests:
@@ -46,9 +50,26 @@ spec:
                   memory: 1Gi
               ha:
                 enabled: true
+                # One member for the restore (docs/vault.md, "Restore into the cluster"), then three
                 replicas: 1
                 raft:
                   enabled: true
+                  # The default of the chart plus retry_join, so that a new member finds the others
+                  config: |
+                    ui = true
+                    listener "tcp" {
+                      tls_disable = 1
+                      address = "[::]:8200"
+                      cluster_address = "[::]:8201"
+                    }
+                    storage "raft" {
+                      path = "/vault/data"
+                      retry_join { leader_api_addr = "http://vault-0.vault-internal:8200" }
+                      retry_join { leader_api_addr = "http://vault-1.vault-internal:8200" }
+                      retry_join { leader_api_addr = "http://vault-2.vault-internal:8200" }
+                    }
+                    service_registration "kubernetes" {}
+                    disable_mlock = true
 
   ignoreDifferences:
     - group: admissionregistration.k8s.io

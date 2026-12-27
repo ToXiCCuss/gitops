@@ -231,16 +231,8 @@ sudo -u postgres psql --set ON_ERROR_STOP=on --single-transaction --dbname <data
 
 ### Vault
 
-1. Vault runs (Argo, `kube-vault.yaml`), initialised and unsealed ([vault.md](vault.md#initialize-fresh-vault-only))
-2. Host with the `vault` CLI: `VAULT_ADDR`, `VAULT_TOKEN` (root token), and `/etc/vault-backup.cred` with `S3_ENDPOINT=...`, `AWS_ACCESS_KEY_ID=...`, `AWS_SECRET_ACCESS_KEY=...` (identity `vault` or `restic-backup`)
-3. Put the Vault repository password into a file, run the script (lists snapshots, asks which):
-
-```bash
-sudo RESTIC_PASSWORD_FILE=/root/restic-vault scripts/vault/vault_restore.sh
-```
-
-- A snapshot replaces all Vault data. Into a Vault with other unseal keys (freshly initialised after a total loss) add `--force` (Vault skips its hash check); afterwards that Vault opens only with the unseal keys and root token of the backed-up Vault. Rolling back the same Vault needs no `--force`
-- Snapshots from before the move: `rclone:pCloud:/Backups/vault_pb` (set `RESTIC_REPOSITORY`)
+- **New cluster or lost volume:** [vault.md](vault.md#restore-into-the-cluster)
+- **Roll back a running Vault:** read the snapshot with `restic --no-lock dump --tag vault <id> /dump/vault.snap`, copy it into the active pod and run `vault operator raft snapshot restore` there with an admin token. It replaces all data
 
 ### NetBird
 

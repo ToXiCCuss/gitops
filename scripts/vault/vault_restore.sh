@@ -1,150 +1,202 @@
-#!/bin/bash
-# =============================================================================
-# vault_restore.sh
-# Restores a Vault Raft snapshot from the restic repository.
+#!/usr/bin/env bash
+# Restores the newest Raft snapshot of the restic repository into the empty Vault of the cluster (docs/vault.md, "Restore
+# into the cluster"). Afterwards Vault has the data, unseal keys and tokens of the backed-up one, pods can log in, and the
+# Secret of vault-unsealer exists. Needs kubectl, restic and jq, and rclone when the repository is in pCloud.
 #
-#   sudo scripts/vault/vault_restore.sh [--force]
+# It only fills a Vault that was never initialised. A second run on the same Vault refuses.
 #
-#   --force   restore into a Vault with other unseal keys (a freshly initialised Vault after a total
-#             loss). Vault then skips its check of the snapshot's hash file, and afterwards it is sealed
-#             with the unseal keys of the backed-up Vault. Not needed to roll back the same Vault
-# =============================================================================
-
+# Usage: RESTIC_REPOSITORY=<repository> vault_restore.sh [--finish]
+#   --finish   leaves the data alone and only repeats the steps after it: unseal, login of the pods, Secret of the
+#              unsealer. For a run that stopped there, e.g. because of a mistyped key
+# Asks for the password of the repository (or takes RESTIC_PASSWORD), the five unseal keys and the root token.
 set -euo pipefail
 
-# ── Colors ────────────────────────────────────────────────────────────────────
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-CYAN='\033[0;36m'
-BOLD='\033[1m'
-RESET='\033[0m'
+readonly NAMESPACE="vault"
+readonly POD="vault-0"
+readonly SNAPSHOT_TAG="vault"
+readonly SNAPSHOT_FILE="/dump/vault.snap"
+readonly KEY_COUNT=5
+readonly KEY_THRESHOLD=3
+readonly UNSEALER="vault-unsealer"
+readonly UNSEALER_SECRET="vault-unsealer-config"
+readonly API_SERVER="https://kubernetes.default.svc:443"
+readonly WAIT_SECONDS=120
+readonly EXIT_USAGE=2
 
-# ── Helper functions ──────────────────────────────────────────────────────────
-info()    { echo -e "${BLUE}[INFO]${RESET}  $*"; }
-success() { echo -e "${GREEN}[OK]${RESET}    $*"; }
-warn()    { echo -e "${YELLOW}[WARN]${RESET}  $*"; }
-error()   { echo -e "${RED}[ERROR]${RESET} $*" >&2; }
-step()    { echo -e "\n${BOLD}${CYAN}▶ $*${RESET}"; }
+UNSEAL_KEYS=()
+ROOT_TOKEN=""
+WORK_DIRECTORY=""
 
-check_root() {
-    if [[ $EUID -ne 0 ]]; then
-        error "This script must be run as root (sudo ./vault_restore.sh)"
-        exit 1
-    fi
-}
+log() { echo "$*" >&2; }
 
-# ── Configuration ─────────────────────────────────────────────────────────────
-CONFIG_FILE="/etc/vault-backup.cred"
-if [ -f "$CONFIG_FILE" ]; then
-    source "$CONFIG_FILE"
-fi
-
-export VAULT_ADDR=${VAULT_ADDR:-"http://127.0.0.1:8200"}
-export VAULT_TOKEN=${VAULT_TOKEN:-""}
-
-# S3 repository on the RustFS. /etc/vault-backup.cred (sourced above) may set S3_ENDPOINT,
-# AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (keys of the S3 identity "vault").
-# Snapshots from before the move to S3 are in rclone:pCloud:/Backups/vault_pb (set RESTIC_REPOSITORY to use it).
-export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-}"
-export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-}"
-RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-s3:${S3_ENDPOINT:-http://docker01.server.lan:9000}/vault/raft}"
-# Password of the vault repository, set RESTIC_PASSWORD_FILE if it is not in /root/restic (that file is used by NetBird)
-RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/root/restic}"
-
-# ── 1. Check Dependencies ─────────────────────────────────────────────────────
-check_dependencies() {
-    if ! command -v vault >/dev/null 2>&1; then
-        error "Vault CLI not found."
-        exit 1
-    fi
-    if ! command -v restic >/dev/null 2>&1; then
-        error "Restic not found. Cannot perform restore."
-        exit 1
-    fi
+die() {
+  log "ERROR: $*"
+  exit 1
 }
 
 usage() {
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit "$EXIT_USAGE"
 }
 
-# Extra arguments of "vault operator raft snapshot restore", set by --force
-RESTORE_FLAGS=()
+clean_up() { [[ -z $WORK_DIRECTORY ]] || rm -rf "$WORK_DIRECTORY"; }
 
-parse_arguments() {
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            --force)   RESTORE_FLAGS=(-force); shift ;;
-            -h|--help) usage; exit 0 ;;
-            *)         error "Unknown argument: $1"; usage; exit 2 ;;
-        esac
-    done
+require_tools() {
+  local tool
+  for tool in kubectl jq "$@"; do
+    command -v "$tool" >/dev/null || die "$tool is missing"
+  done
 }
 
-# ── 2. List Snapshots ─────────────────────────────────────────────────────────
-list_snapshots() {
-    step "Available snapshots in remote repository"
-    restic -r "$RESTIC_REPOSITORY" --password-file "$RESTIC_PASSWORD_FILE" snapshots
+in_pod() { kubectl -n "$NAMESPACE" exec -i "$POD" -c vault -- "$@"; }
+
+# with_token <token> <shell command>: runs the command in the pod. The token is the first line of stdin, so that it is in no
+# process list; what the caller pipes in follows it
+with_token() {
+  { printf '%s\n' "$1" && cat; } | in_pod sh -ec "read -r VAULT_TOKEN; export VAULT_TOKEN; $2"
 }
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+# vault status ends with 2 while sealed, which is no error here. Without /dev/null it would swallow the answers of the operator
+status_field() { { in_pod vault status -format=json </dev/null || true; } 2>/dev/null | jq -r ".$1"; }
+
+wait_for_status() {
+  local field=$1 expected=$2 end=$((SECONDS + WAIT_SECONDS))
+  until [[ $(status_field "$field" 2>/dev/null || true) == "$expected" ]]; do
+    ((SECONDS < end)) || die "Vault does not reach $field=$expected"
+    sleep 1
+  done
+}
+
+wait_for_leader() {
+  local end=$((SECONDS + WAIT_SECONDS))
+  until with_token "$1" "vault token lookup" </dev/null >/dev/null 2>&1; do
+    ((SECONDS < end)) || die "Vault does not accept the token (mistyped, or no leader)"
+    sleep 1
+  done
+}
+
+confirm_target() {
+  local answer
+  log "Cluster: $(kubectl config current-context) with the nodes $(kubectl get nodes -o jsonpath='{.items[*].metadata.name}')"
+  read -rp "Type the namespace of the Vault to restore ($NAMESPACE): " answer
+  [[ $answer == "$NAMESPACE" ]] || die "not confirmed, nothing changed"
+}
+
+# ask_secret <question>: sets ANSWER
+ask_secret() {
+  read -rsp "$1: " ANSWER || die "no answer"
+  log ""
+  [[ -n $ANSWER ]] || die "an empty value is not possible"
+}
+
+ask_secrets() {
+  local number
+  if [[ $1 == true && -z ${RESTIC_PASSWORD:-} ]]; then
+    ask_secret "Password of the restic repository"
+    export RESTIC_PASSWORD="$ANSWER"
+  fi
+  for ((number = 1; number <= KEY_COUNT; number++)); do
+    ask_secret "Unseal key $number"
+    UNSEAL_KEYS+=("$ANSWER")
+  done
+  ask_secret "Root token"
+  ROOT_TOKEN=$ANSWER
+}
+
+download_snapshot() {
+  log "== read the newest snapshot from $RESTIC_REPOSITORY"
+  # Without a lock: the copy in pCloud must not be written to
+  restic --no-lock snapshots --latest 1 --tag "$SNAPSHOT_TAG" >&2
+  restic --no-lock dump --tag "$SNAPSHOT_TAG" latest "$SNAPSHOT_FILE" >"$WORK_DIRECTORY/vault.snap"
+  [[ -s $WORK_DIRECTORY/vault.snap ]] || die "the snapshot is empty"
+}
+
+# The throwaway key is worthless after the restore: the snapshot brings the keys of the old Vault
+restore_data() {
+  local answer token
+  log "== initialise with a throwaway key and load the snapshot"
+  answer=$(in_pod vault operator init -format=json -key-shares=1 -key-threshold=1 </dev/null)
+  token=$(jq -r .root_token <<<"$answer")
+  jq -r '.unseal_keys_b64[0]' <<<"$answer" | tr -d '\n' | in_pod vault write sys/unseal key=- >/dev/null
+  wait_for_leader "$token"
+  with_token "$token" 'cat >/tmp/vault.snap; vault operator raft snapshot restore -force /tmp/vault.snap; rm -f /tmp/vault.snap' \
+    <"$WORK_DIRECTORY/vault.snap" >/dev/null
+}
+
+# Until the restart Vault reports the throwaway key instead of the keys of the snapshot
+restart_pod() {
+  log "== restart $POD"
+  kubectl -n "$NAMESPACE" delete pod "$POD" --wait >/dev/null
+  wait_for_status n "$KEY_COUNT"
+}
+
+unseal() {
+  local key
+  log "== unseal"
+  for key in "${UNSEAL_KEYS[@]:0:KEY_THRESHOLD}"; do
+    [[ $(status_field sealed) == true ]] || break
+    printf '%s' "$key" | in_pod vault write sys/unseal key=- >/dev/null || die "Vault refuses a key, start again with --finish"
+  done
+  wait_for_status sealed false
+  wait_for_leader "$ROOT_TOKEN"
+}
+
+# The snapshot names the API server, CA and token of the old cluster. With disable_local_ca_jwt=false Vault uses its own
+# ServiceAccount instead, which the chart allows to check tokens: nothing in the snapshot is bound to a cluster any more
+connect_kubernetes_login() {
+  log "== let Vault check the tokens of this cluster"
+  with_token "$ROOT_TOKEN" "vault write auth/kubernetes/config kubernetes_host=$API_SERVER \
+    kubernetes_ca_cert='' token_reviewer_jwt='' disable_local_ca_jwt=false" </dev/null >/dev/null
+}
+
+# Server-side, so that the keys are not copied into an annotation
+create_unsealer_secret() {
+  log "== Secret $UNSEALER_SECRET"
+  printf '%s\n' "${UNSEAL_KEYS[@]}" | jq -Rn --arg name "$UNSEALER_SECRET" --arg namespace "$NAMESPACE" '{
+      apiVersion: "v1", kind: "Secret", type: "Opaque",
+      metadata: {name: $name, namespace: $namespace, labels: {"vault-unsealer.bakito.net/stateful-set": "vault"}},
+      stringData: ([inputs] | to_entries | map({key: "unsealKey\(.key + 1)", value}) | from_entries)
+    }' | kubectl apply --server-side -f - >/dev/null
+}
+
+# The unsealer reads the Secret only when it starts. On a new cluster it is installed after this script
+restart_unsealer() {
+  if kubectl -n "$NAMESPACE" get deployment "$UNSEALER" >/dev/null 2>&1; then
+    log "== restart $UNSEALER"
+    kubectl -n "$NAMESPACE" rollout restart "deployment/$UNSEALER" >/dev/null
+  fi
+}
+
 main() {
-    parse_arguments "$@"
-    check_root
-    check_dependencies
-
-    echo "----------------------------------------------------------------------"
-    echo "Vault Restore Process"
-
-    # Load and display snapshots
-    list_snapshots
-
-    echo ""
-    read -rp "Enter Snapshot ID to restore (or 'latest'): " SNAPSHOT_ID
-    SNAPSHOT_ID=${SNAPSHOT_ID:-latest}
-
-    # Create temporary directory for restoration
-    RESTORE_TMP=$(mktemp -d)
-    trap 'rm -rf "$RESTORE_TMP"' EXIT
-
-    step "Downloading snapshot from repository..."
-    if ! restic -r "$RESTIC_REPOSITORY" --password-file "$RESTIC_PASSWORD_FILE" restore "$SNAPSHOT_ID" --target "$RESTORE_TMP"; then
-        error "Failed to restore snapshot from restic."
-        exit 1
-    fi
-
-    # Locate the .snap file
-    # The snapshot was backed up with its absolute path
-    SNAP_FILE=$(find "$RESTORE_TMP" -name "*.snap" | head -n 1)
-
-    if [[ -z "$SNAP_FILE" ]]; then
-        error "No snapshot file (.snap) found in the restored data."
-        exit 1
-    fi
-
-    info "Found snapshot file: $(basename "$SNAP_FILE")"
-
-    # Confirm before proceeding
-    warn "CRITICAL: Restoring a snapshot will OVERWRITE all current Vault data."
-    warn "Vault must be unsealed to perform this operation."
-    if [[ ${#RESTORE_FLAGS[@]} -gt 0 ]]; then
-        warn "--force: the hash check is skipped; afterwards Vault opens only with the unseal keys of the backed-up Vault."
-    fi
-    read -rp "Are you sure you want to proceed? [y/N]: " CONFIRM
-    if [[ ! "$CONFIRM" =~ ^[yY]$ ]]; then
-        info "Restore cancelled."
-        exit 0
-    fi
-
-    step "Performing Vault Raft restore..."
-    if vault operator raft snapshot restore "${RESTORE_FLAGS[@]}" "$SNAP_FILE"; then
-        success "Vault restore completed successfully."
-        info "Note: You might need to check Vault's status and unseal it if necessary."
-    else
-        error "Vault restore failed. A snapshot of a Vault with other unseal keys needs --force."
-        exit 1
-    fi
+  local restores_data=true
+  case "${1:-}" in
+    "") ;;
+    --finish) restores_data=false ;;
+    *) usage ;;
+  esac
+  (($# <= 1)) || usage
+  require_tools
+  if [[ $restores_data == true ]]; then
+    require_tools restic
+    [[ -n ${RESTIC_REPOSITORY:-} ]] || die "RESTIC_REPOSITORY is not set"
+  fi
+  confirm_target
+  if [[ $(status_field initialized) != "$([[ $restores_data == true ]] && echo false || echo true)" ]]; then
+    die "initialized is '$(status_field initialized)': without --finish Vault must be empty, with it restored"
+  fi
+  ask_secrets "$restores_data"
+  WORK_DIRECTORY=$(mktemp -d)
+  trap clean_up EXIT
+  if [[ $restores_data == true ]]; then
+    download_snapshot
+    restore_data
+    restart_pod
+  fi
+  unseal
+  connect_kubernetes_login
+  create_unsealer_secret
+  restart_unsealer
+  log "Vault is restored and unsealed"
 }
 
 main "$@"

@@ -3,10 +3,13 @@
 # kubernetes/parked/databases. Needs Docker, k3d, kubectl, helm and python with PyYAML. containers.sh is sourced before.
 # The kubeconfig of the user is never read or changed. KEEP_TEST_CLUSTER=1 leaves the cluster for the next test.
 
-readonly CLUSTER_NAME="gitops-postgresql"
+readonly CLUSTER_NAME="${TEST_CLUSTER_NAME:-gitops-postgresql}"
 readonly CLUSTER_NODES=("k3d-$CLUSTER_NAME-server-0" "k3d-$CLUSTER_NAME-agent-0" "k3d-$CLUSTER_NAME-agent-1")
 # The version of the new cluster (ansible/roles/k3s)
 readonly K3S_IMAGE="rancher/k3s:v1.37.4-k3s1"
+# What this version of k3s starts by itself
+readonly K3S_COMPONENT_IMAGES=(rancher/mirrored-coredns-coredns:1.15.0 rancher/local-path-provisioner:v0.0.38
+  rancher/klipper-helm:v0.14.2-build20261207 rancher/mirrored-library-busybox:1.37.0)
 readonly MANIFESTS="$REPOSITORY_ROOT/kubernetes/parked/databases"
 readonly NAMESPACE="postgresql"
 readonly CLIENT_POD="test-client"
@@ -39,7 +42,18 @@ create_test_cluster() {
       --k3s-arg '--disable=traefik,metrics-server@server:0' >/dev/null 2>&1
   fi
   k3d kubeconfig get "$CLUSTER_NAME" >"$KUBECONFIG"
+  load_images "${K3S_COMPONENT_IMAGES[@]}"
   run_dns_twice
+}
+
+# load_images <image>...: takes them from the local Docker, so a new cluster does not download them again on every node
+load_images() {
+  local image pulls=()
+  for image in "$@"; do
+    docker image inspect "$image" >/dev/null 2>&1 || { docker pull -q "$image" >/dev/null & pulls+=($!); }
+  done
+  ((${#pulls[@]} == 0)) || wait "${pulls[@]}"
+  k3d image import --cluster "$CLUSTER_NAME" "$@" >/dev/null 2>&1
 }
 
 # As in the real cluster. With one pod a lost node can take the DNS with it

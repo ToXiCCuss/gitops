@@ -37,16 +37,24 @@ vault operator init -key-shares=5 -key-threshold=3
 ```
 
 - Prints five unseal keys and the root token **once**: copy into the password manager
-- Unseal with three keys (`vault operator unseal` three times). The unsealer needs all five; they cannot come from Vault itself (circular on first install), so the Secret `vault-unsealer-config` is applied straight into the cluster. Keys are typed without echo:
-
-```bash
-{
-  printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: vault-unsealer-config\n  namespace: vault\n  labels:\n    vault-unsealer.bakito.net/stateful-set: vault\ntype: Opaque\nstringData:\n'
-  for i in 1 2 3 4 5; do read -rsp "Unseal key $i: " key </dev/tty; echo >&2; printf '  unsealKey%s: "%s"\n' "$i" "$key"; done
-} | kubectl apply -f -
-```
+- Unseal with three keys (`vault operator unseal` three times), then `scripts/vault/vault_restore.sh --finish`: it connects the Kubernetes login below and creates the Secret `vault-unsealer-config` with all five keys. They cannot come from Vault itself, and `vault-unsealer` reads them only when it starts
 
 Then `vault login` with the root token.
+
+## Restore into the cluster
+
+Fills an empty Vault from the newest snapshot. Tested by `tests/vault/restore-test.sh`. On a node as root, with `restic`, `rclone`, `jq` and `/root/.config/rclone/rclone.conf` with the remote `pCloud`:
+
+```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+RESTIC_REPOSITORY=rclone:pCloud:<folder>/vault/raft scripts/vault/vault_restore.sh
+```
+
+- `kube-vault.yaml` is applied with **one** member (`replicas: 1`) and never initialised. A second run refuses
+- It asks for the restic password, the five unseal keys and the root token of the backed-up Vault, without echo
+- A mistyped key: run it again with `--finish`, the data is already there
+- It stopped before the snapshot was loaded: delete the PVC `data-vault-0` and the pod `vault-0`, then start again
+- Afterwards delete `rclone.conf` from the node. Then come `vault-unsealer` and three members (`replicas: 3`), they join and are unsealed by themselves
 
 ## KV engines and Kubernetes auth
 
@@ -54,19 +62,9 @@ Then `vault login` with the root token.
 for engine in argocd jenkins dev prod; do vault secrets enable -path=$engine -version=2 kv; done
 ```
 
-`docker`, `databases` and the AppRole method: [AppRole logins](#approle-logins-of-the-hosts). Kubernetes auth lets workloads log in with their ServiceAccount:
+`docker`, `databases` and the AppRole method: [AppRole logins](#approle-logins-of-the-hosts). Kubernetes auth lets workloads log in with their ServiceAccount: `vault auth enable kubernetes`, the configuration comes from `vault_restore.sh --finish`.
 
-```bash
-kubectl -n vault create serviceaccount vault-auth
-kubectl create clusterrolebinding vault-auth-delegator --clusterrole=system:auth-delegator --serviceaccount=vault:vault-auth
-vault auth enable kubernetes
-vault write auth/kubernetes/config \
-  token_reviewer_jwt="$(kubectl -n vault create token vault-auth --duration=87600h)" \
-  kubernetes_host=https://kubernetes.default.svc:443 \
-  kubernetes_ca_cert="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d)" \
-  disable_local_ca_jwt=true
-```
-
+- Vault checks a token with its own ServiceAccount (`disable_local_ca_jwt=false`), which the chart allows with `system:auth-delegator`. So the configuration names no token and no CA of a cluster, and a restored snapshot works in another cluster
 - Vault reaches the API server via `https://kubernetes.default.svc:443`, not your kubeconfig address, so a new server IP does not break the login
 
 **Role `argocd` is critical:** Argo CD's AVP plugin logs in through it (`AVP_AUTH_TYPE=k8s`), so nothing using AVP renders without it, **including the Vault Config Operator** that would otherwise create it. On a fresh Vault create this one policy and role by hand (the operator takes them over with the same values):
