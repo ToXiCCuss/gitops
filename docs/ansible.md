@@ -24,15 +24,15 @@ Host lists are in `group_vars/all/main.yml`; per-host settings under `host_confi
 |---|---|---|
 | `base` | all | timezone, inotify limits, journal limit (500M, 14 days), unattended-upgrades (no auto reboot), SSH key-only for root |
 | `netbird` | `docker01`, `k8sdev01` | install client; join is manual |
-| `firewall` | `docker01`, `k8sdev01`, `nodecw01` | UFW from `host_config.<host>.firewall_rules` |
-| `node_exporter` | `docker01`, `k8sdev01`, `nodecw01` | exporter + textfile collector + update status |
+| `firewall` | `docker01`, `k8sdev01`, `nodecw01` to `nodecw03` | UFW from `host_config.<host>.firewall_rules` |
+| `node_exporter` | `docker01`, `k8sdev01`, `nodecw01` to `nodecw03` | exporter + textfile collector + update status |
 | `docker` | `docker01` | Docker CE, `daemon.json`, restart of socket containers |
 | `gitops_deploy` | `docker01` | timer that runs `deploy.sh` |
 | `postgresql`, `postgres_exporter` | `docker01` | PostgreSQL 18 (`pg_cron`, `pg_partman`), exporter on 9187 |
 | `postgresql_apply` | `docker01` | timer that runs `apply_declared.sh` |
 | `database_tuning` | via `postgresql` | sysctls, limits, THP |
-| `wireguard` | hosts in `k3s_nodes` (`nodecw01`) | tunnel between the k3s nodes, see [below](#network-between-the-nodes) |
-| `k3s` | `k8sdev01`, `nodecw01` | k3s server configuration |
+| `wireguard` | hosts in `k3s_nodes` (`nodecw01` to `nodecw03`) | tunnel between the k3s nodes, see [below](#network-between-the-nodes) |
+| `k3s` | `k8sdev01`, `nodecw01` to `nodecw03` | k3s server configuration |
 
 ## Firewall
 
