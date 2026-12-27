@@ -11,6 +11,19 @@ PostgreSQL 18 runs in the cluster, see [PostgreSQL in the cluster](#postgresql-i
 - Needs the PostgreSQL client and `openssl`; password-storing scripts also `curl`, `jq`
 - Names match `^[a-z][a-z0-9_]*$` (max 52 characters)
 
+## From your device
+
+Any database client over NetBird (`infra/kubectl/kube-netbird-postgresql.yaml`), nothing is public:
+
+| Field | Value |
+|---|---|
+| Host, port | `postgresql-rw.pcloud.rjst.de`, 5432. Always the primary |
+| Login | your personal login ([personal logins](#personal-logins)), or `<db>_owner`, which may change and delete everything in its database |
+| Password | Vault `databases/postgresql/<login>` |
+| SSL | `require`. The certificate comes from the operator's own CA, so not `verify-full` |
+
+Needs the policy `k8s-users` -> `kubernetes-databases` ([netbird.md](netbird.md#configuration-for-kubernetes)). A failover ends the connection, connect again.
+
 ## Passwords in Vault
 
 `db_create.sh` and `user_create.sh` store the password of a **new** user in Vault (`databases/<dbms>/<user>`, keys `username`, `password`); existing users keep theirs. Vault is written first: unreachable Vault stops the script before anything is created.

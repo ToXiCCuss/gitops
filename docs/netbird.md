@@ -89,11 +89,11 @@ In Git (via the operator), `kubernetes/infra/kubectl/kube-netbird-access.yaml` a
 | `k8s-dns-clients` | peers that use the nameserver group below: your devices, **never** nodes or router pods |
 | `k8s-nodes` | the three nodes, through their setup key |
 | `k8s-cluster-admins` | **users** (not peers) with `cluster-admin` |
-| `kubernetes-services`, `kubernetes-dns`, `k8s-api-proxy` | targets, filled by the operator |
+| `kubernetes-services`, `kubernetes-dns`, `kubernetes-databases`, `k8s-api-proxy` | targets, filled by the operator |
 
 No group per app: the policy `k8s-users` -> `kubernetes-services` decides.
 
-The names people use (`<app>.pcloud.rjst.de`) have **no records in NetBird**: a nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`, the address of that app's `NetworkResource`. A new app needs nothing by hand in the dashboard.
+The names people use (`<app>.pcloud.rjst.de`) have **no records in NetBird**: a nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`, the address of that app's `NetworkResource`. A new app needs nothing by hand in the dashboard. One exception: `postgresql-rw.pcloud.rjst.de` leads to the Service of the database itself ([databases.md](databases.md#from-your-device)).
 
 By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/route-to-a-kubernetes-service)), once:
 
@@ -107,6 +107,7 @@ By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/r
 | `k8s-users` | `kubernetes-services` | TCP 443, 22 (Forgejo SSH) |
 | `k8s-users` | `k8s-nodes` | TCP 22 |
 | `k8s-dns-clients` | `kubernetes-dns` | TCP and UDP 53 |
+| `k8s-users` | `kubernetes-databases` | TCP 5432 |
 | `k8s-cluster-admins` | `k8s-api-proxy` | TCP 443 |
 
 5. `Team > Users > <your user> > Auto-assigned groups`: `k8s-cluster-admins`. With `k8s-users` and `k8s-dns-clients` there too, a new device of yours needs nothing else

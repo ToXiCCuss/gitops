@@ -1,0 +1,32 @@
+# PostgreSQL for a database client on your device, over NetBird only: postgresql-rw.pcloud.rjst.de:5432, always the
+# primary (docs/databases.md, "From your device"). The name comes from kube-coredns-custom.yaml.
+#
+# The resource has its own group: the policy k8s-users -> kubernetes-services must not reach the databases. By hand in the
+# dashboard: policy k8s-users -> kubernetes-databases, TCP 5432 (docs/netbird.md).
+apiVersion: netbird.io/v1alpha1
+kind: Group
+metadata:
+  name: kubernetes-databases
+  namespace: netbird
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  name: kubernetes-databases
+
+---
+
+apiVersion: netbird.io/v1alpha1
+kind: NetworkResource
+metadata:
+  name: postgresql-rw
+  namespace: postgresql
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  networkRouterRef:
+    name: proxy
+    namespace: netbird
+  serviceRef:
+    name: postgresql-rw
+  groups:
+    - name: kubernetes-databases
