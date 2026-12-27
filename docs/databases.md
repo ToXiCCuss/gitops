@@ -126,7 +126,7 @@ sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root
 
 ## PostgreSQL in the cluster
 
-**Not deployed yet.** The manifests are in `kubernetes/parked/databases/`, which no Application reads, and belong to the new cluster ([concept](concepts/k3s-three-nodes.md)). Until the move PostgreSQL runs on `docker01`, and everything above applies there.
+`kubernetes/databases/` ([concept](concepts/k3s-three-nodes.md)): three instances, one per node.
 
 | Topic | Detail |
 |---|---|
@@ -135,7 +135,7 @@ sudo systemctl stop postgresql-apply.timer     # pause, e.g. while editing /root
 | Address | `postgresql-rw.postgresql.svc.cluster.local:5432`, always the primary |
 | Superuser | `postgres`, password in the Secret `postgresql-superuser`. The operator creates it |
 | Database `unused` | the operator insists on a first database. `apply_declared.sh` reports it as undeclared, that is fine |
-| Databases and logins | CronJob `postgresql-apply`, every 30 minutes from 08:00 to 20:30, instead of the timer. Same file, same scripts, same rules: `removed:` deletes, never `--prune`. Suspended in Git until the move. A second run at the same time waits for the first one, at most 5 minutes |
+| Databases and logins | CronJob `postgresql-apply`, every 30 minutes from 08:00 to 20:30, instead of the timer. Same file, same scripts, same rules: `removed:` deletes, never `--prune`. It refuses an empty server (`REQUIRE_EXISTING_LOGINS`): new logins would get new passwords. A second run at the same time waits for the first one, at most 5 minutes |
 | Passwords | Vault as before, the CronJob logs in with its ServiceAccount (Vault role `database_apply`, policy `databases-write`) |
 
 ```bash
@@ -184,28 +184,20 @@ The manifests are in `kubernetes/parked/monitoring/kubectl/`. They move to `kube
 
 At the same time remove what reads `docker01`: `dashboard-postgresql.yaml`, the rules `postgresql` and `databases-apply` in `alert-rules.yaml`, the scrape job `postgres-exporter` in `helm/prometheus.yaml`. In `dashboard-status.yaml` `pg_up` becomes `cnpg_collector_up`.
 
-### Move to the cluster
+### Restore into the cluster
 
-Tested by `tests/postgresql/move-test.sh`. The roles come over with the hashes of their passwords, so no app needs a new one. The nightly dumps do not have them.
-
-Before: the apps are stopped, Vault is restored, the CronJob `postgresql-apply` is suspended (`suspend: true` in Git) and never ran in this PostgreSQL (it would create the logins with new passwords), and the operator has started PostgreSQL. On the PC, with the context of the new cluster (check it first):
+After a new cluster or when all instances are lost. Tested by `tests/postgresql/restore-test.sh`. The roles come back with the hashes of their passwords, so no app needs a new one. Needs Vault and RustFS with the bucket `databases` ([backup-services.md](backup-services.md#restore-from-pcloud)).
 
 ```bash
-target() { kubectl -n postgresql exec -i postgresql-1 -c postgres -- psql --no-psqlrc -q -v ON_ERROR_STOP=1 "$@"; }
-set -o pipefail
-
-ssh root@docker01 /root/gitops/scripts/postgresql/export_roles.sh | target --single-transaction
-for database in er_launcher er_launcher_dev developer_portal forgejo keycloak edgerunner edgerunner_dev; do
-  target -c "CREATE DATABASE \"$database\"" </dev/null || break
-  ssh -n root@docker01 "sudo -u postgres pg_dump $database" | target --single-transaction -d "$database" || break
-done
+kubectl -n postgresql create job --from=cronjob/postgresql-restore postgresql-restore-now
+kubectl -n postgresql logs -f job/postgresql-restore-now        # ends with "restore finished"
+kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-apply-now
 ```
 
-- Then run the CronJob once: it must succeed and report nothing as `created` or `stored`. Only then switch it on: remove `suspend: true` from `kube-postgresql-apply.yaml` with a commit
-- **After a rehearsal, or when the import of the roles failed,** start with an empty PostgreSQL: `suspend: true` is back in Git, `kubectl -n postgresql delete cluster postgresql` (**deletes all databases of the new cluster**, Argo CD creates an empty one; check the context first), and restore Vault again, because the rehearsal may have stored new passwords
-- The hashes are secrets: they go through the pipe only, never into a file. `export_roles.sh` refuses a terminal
-- No `pg_dump --create`: the locale of `docker01` may be missing in the image. The new server uses `C.UTF-8`: umlauts work in `lower()` and `ILIKE`, but texts are sorted by code point, so upper case comes before lower case and umlauts come after `z`
-- A step failed: delete the database (`DROP DATABASE`) and repeat it from there. The roles stay
+- The run of `postgresql-apply` afterwards must report nothing as `created` or `stored`
+- What exists is left alone and reported as `unchanged`. An aborted run can be started again: an unfinished database is called `<name>_restoring` and is dropped by the next run
+- One database only: drop it (`DROP DATABASE`) and run the job. The roles stay
+- The server uses `C.UTF-8`: umlauts work in `lower()` and `ILIKE`, but texts are sorted by code point, so upper case comes before lower case and umlauts come after `z`
 
 ## PostgreSQL
 
@@ -217,7 +209,7 @@ Audit log without extensions (since 2026-12-25). The role `postgresql` still ins
 | `audit_enable.sh [--dry-run] <db> <table> ...` | triggers write old/new row as JSON. Tables: `name` (schema `public`) or `schema.name`. Re-run after a primary key change |
 | `audit_disable.sh [--dry-run] <db> <table> ...` | removes triggers |
 | `audit_list.sh <db>` | audited tables, retention, partitions with size and rows |
-| `export_roles.sh` | roles with their password hashes for [the move](#move-to-the-cluster), read only |
+| `export_roles.sh` | roles with their password hashes for [the backup](#restore-into-the-cluster), read only |
 | `backup_user_create.sh [reset]` | login `backup` (fixed name, `db_create.sh` grants it `CONNECT` on new databases) with `pg_read_all_data` + `CONNECT` on all databases; password to Vault `databases/postgresql/backup` |
 
 - Application roles of `db_create.sh` cannot read or change `audit.audit_log`; the trigger function runs as its owner. `postgres` and the backup role can read it

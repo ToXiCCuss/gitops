@@ -20,16 +20,21 @@ deploy_apply_job() {
 sys.stdout.reconfigure(newline="\n")
 objects = [o for o in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if o["kind"] != "KubernetesAuthEngineRole"]
 for o in objects:
-    if o["kind"] == "ConfigMap": o["data"]["GIT_REPOSITORY"] = sys.argv[2]
+    if o["kind"] == "ConfigMap":
+        o["data"]["GIT_REPOSITORY"] = sys.argv[2]
+        o["data"]["REQUIRE_EXISTING_LOGINS"] = sys.argv[3]
     if o["kind"] == "CronJob": o["spec"]["suspend"] = True
-print(yaml.safe_dump_all(objects))' "$(native_path "$APPLY_MANIFEST")" "git://$GIT_POD/gitops" | kubectl apply -f - >/dev/null
+print(yaml.safe_dump_all(objects))' "$(native_path "$APPLY_MANIFEST")" "git://$GIT_POD/gitops" "${REQUIRE_EXISTING_LOGINS:-false}" | kubectl apply -f - >/dev/null
   kube delete job --all >/dev/null
 }
 
 # run_apply_job <name>: prints Complete or Failed
-run_apply_job() {
+run_apply_job() { run_job "$1" postgresql-apply; }
+
+# run_job <name> <CronJob>: prints Complete or Failed
+run_job() {
   local result="" end=$((SECONDS + JOB_TIMEOUT_SECONDS))
-  kube create job "$1" --from=cronjob/postgresql-apply >/dev/null
+  kube create job "$1" --from="cronjob/$2" >/dev/null
   while [[ -z $result && $SECONDS -lt $end ]]; do
     result=$(kube get job "$1" -o go-template='{{range .status.conditions}}{{if and (eq .status "True") (or (eq .type "Complete") (eq .type "Failed"))}}{{.type}}{{end}}{{end}}')
     sleep 1

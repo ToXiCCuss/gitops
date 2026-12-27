@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints the roles of this PostgreSQL as SQL, with the hashes of their passwords, to take them over into another server
-# (docs/databases.md, section "Move to the cluster"). Every login keeps its password, no app needs a new one. Read only.
+# (docs/databases.md, section "Restore into the cluster"). Every login keeps its password, no app needs a new one. Read only.
 #
 # The hashes are secrets: pipe the output straight into the other server, never into a file. A terminal is refused.
 # Left out: postgres (the other server has its own superuser) and prometheus (the login of postgres_exporter, which the

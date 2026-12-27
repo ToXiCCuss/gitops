@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sourced by the tests that need Kubernetes: a local k3d cluster with three nodes and the manifests of
-# kubernetes/parked/databases. Needs Docker, k3d, kubectl, helm and python with PyYAML. containers.sh is sourced before.
+# kubernetes/databases. Needs Docker, k3d, kubectl, helm and python with PyYAML. containers.sh is sourced before.
 # The kubeconfig of the user is never read or changed. KEEP_TEST_CLUSTER=1 leaves the cluster for the next test.
 
 readonly CLUSTER_NAME="${TEST_CLUSTER_NAME:-gitops-postgresql}"
@@ -10,7 +10,8 @@ readonly K3S_IMAGE="rancher/k3s:v1.37.4-k3s1"
 # What this version of k3s starts by itself
 readonly K3S_COMPONENT_IMAGES=(rancher/mirrored-coredns-coredns:1.15.0 rancher/local-path-provisioner:v0.0.38
   rancher/klipper-helm:v0.14.2-build20261207 rancher/mirrored-library-busybox:1.37.0)
-readonly MANIFESTS="$REPOSITORY_ROOT/kubernetes/parked/databases"
+readonly POSTGRESQL_IMAGES=(ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0)
+readonly MANIFESTS="$REPOSITORY_ROOT/kubernetes/databases"
 readonly NAMESPACE="postgresql"
 readonly CLIENT_POD="test-client"
 
@@ -83,10 +84,10 @@ native_path() {
 # Installs the operator with the chart, version and values of its Application
 install_operator() {
   local application="$MANIFESTS/helm/cloudnative-pg.yaml" source='a["spec"]["source"]' chart repository version
-  chart=$(application_field "$application" "$source[\"chart\"]")
-  repository=$(application_field "$application" "$source[\"repoURL\"]")
-  version=$(application_field "$application" "$source[\"targetRevision\"]")
-  application_field "$application" "$source[\"plugin\"][\"env\"][0][\"value\"]" |
+  chart=$(application_field "$application" "${source}[\"chart\"]")
+  repository=$(application_field "$application" "${source}[\"repoURL\"]")
+  version=$(application_field "$application" "${source}[\"targetRevision\"]")
+  application_field "$application" "${source}[\"plugin\"][\"env\"][0][\"value\"]" |
     helm upgrade --install "$chart" "$chart" --repo "$repository" --version "$version" --namespace cnpg-system --create-namespace \
       --wait --timeout 120s --values - >/dev/null
 }
@@ -95,14 +96,15 @@ install_operator() {
 apply_manifest() {
   local attempt
   for attempt in 1 2 3 4 5 6; do
-    if kubectl apply --server-side -f "$(native_path "$1")" >/dev/null 2>"$KUBECONFIG_DIRECTORY/error"; then return 0; fi
+    # Without the digests: load_images can only bring a tag into the cluster
+    if sed 's/@sha256:[0-9a-f]*//' "$1" | kubectl apply --server-side -f - >/dev/null 2>"$KUBECONFIG_DIRECTORY/error"; then return 0; fi
     sleep 5
   done
   log "cannot apply $1 ($attempt attempts): $(cat "$KUBECONFIG_DIRECTORY/error")"
   return 1
 }
 
-wait_until_ready() { kube wait cluster/postgresql --for=condition=Ready --timeout="${1:-150s}" >/dev/null; }
+wait_until_ready() { kube wait cluster/postgresql --for=condition=Ready --timeout="${1:-240s}" >/dev/null; }
 
 # start_client_pod [node]: a pod with psql that logs in as the CronJob does
 start_client_pod() {
@@ -145,8 +147,10 @@ delete_databases_of_earlier_test() {
   fi
 }
 
-# Everything of kubernetes/parked/databases that runs PostgreSQL, and a client. After create_test_cluster
+# Everything of kubernetes/databases that runs PostgreSQL, and a client. After create_test_cluster
 deploy_postgresql() {
+  load_images "${POSTGRESQL_IMAGES[@]}"
+  kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   install_operator
   apply_manifest "$MANIFESTS/kubectl/kube-postgresql.yaml"
   wait_until_ready

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The manifests of kubernetes/parked/databases lead to a working PostgreSQL. Needs what lib/cluster.sh names.
+# The manifests of kubernetes/databases lead to a working PostgreSQL. Needs what lib/cluster.sh names.
 # Usage: cluster-test.sh (KEEP_TEST_CLUSTER=1 keeps the cluster for the next test)
 set -euo pipefail
 

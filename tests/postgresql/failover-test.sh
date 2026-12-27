@@ -21,11 +21,8 @@ cluster_field() { kube get cluster postgresql -o jsonpath="{.$1}"; }
 
 node_of() { kube get pod "$1" -o jsonpath='{.spec.nodeName}'; }
 
-# The block that the comment in kube-postgresql.yaml describes for part 7
-use_three_instances() {
+wait_for_three_instances() {
   local end=$((SECONDS + 200))
-  kube patch cluster postgresql --type=merge -p \
-    "{\"spec\":{\"instances\":$INSTANCES,\"postgresql\":{\"synchronous\":{\"method\":\"any\",\"number\":1,\"dataDurability\":\"preferred\"}}}}" >/dev/null
   # Each new instance waits for a checkpoint, which PostgreSQL spreads over up to five minutes. Asked for, it is done at once
   until wait_until_all_instances 5; do
     ((SECONDS < end)) || { log "three instances are not ready: $(cluster_field status.phase)"; exit 1; }
@@ -84,7 +81,7 @@ put_primary_and_operator_on_one_node() {
   if [[ $(cluster_field status.currentPrimary) != "$instance" ]]; then
     kube patch cluster postgresql --subresource=status --type=merge -p "{\"status\":{\"targetPrimary\":\"$instance\"}}" >/dev/null
     until [[ $(cluster_field status.currentPrimary) == "$instance" ]]; do
-      ((SECONDS < end)) || { log "the primary does not move to $instance"; exit 1; }
+      ((SECONDS < end)) || { log "the primary does not move to $instance: $(cluster_field status.phase), $(cluster_field status.phaseReason)"; exit 1; }
       sleep 1
     done
   fi
@@ -208,7 +205,7 @@ main() {
   create_test_cluster
   delete_databases_of_earlier_test
   deploy_postgresql
-  use_three_instances
+  wait_for_three_instances
   for name in "${cases[@]}"; do
     case $name in
     off) check_node_off ;;

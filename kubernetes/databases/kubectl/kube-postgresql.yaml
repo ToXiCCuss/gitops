@@ -1,17 +1,6 @@
 # PostgreSQL of the cluster. Databases and logins are declared in databases/postgresql.yaml and applied by the CronJob
 # postgresql-apply, never here and never by hand (docs/databases.md).
 # Address for the apps: postgresql-rw.postgresql.svc.cluster.local:5432
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: postgresql
-  annotations:
-    argocd.argoproj.io/sync-wave: "-1"
-    # The namespace takes its volumes with it
-    argocd.argoproj.io/sync-options: Delete=false,Prune=false
-
----
-
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -22,11 +11,8 @@ metadata:
     argocd.argoproj.io/sync-options: Delete=false,Prune=false
 spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0
-  # One node until part 6. With three nodes: instances: 3, and in postgresql: below
-  #   synchronous: {method: any, number: 1, dataDurability: preferred}
-  # so that no confirmed write is lost with a node. The operator refuses it with one instance.
-  # Then restart the Deployment cloudnative-pg once: its two pods both started on the only node and do not move by themselves.
-  instances: 1
+  # One per node
+  instances: 3
   # The CronJob postgresql-apply needs the superuser (Secret postgresql-superuser)
   enableSuperuserAccess: true
   bootstrap:
@@ -62,6 +48,8 @@ spec:
     requests: {cpu: "4", memory: 4Gi}
     limits: {cpu: "4", memory: 4Gi}
   postgresql:
+    # One replica confirms every write, so none is lost with a node. preferred: without any replica writes go on
+    synchronous: {method: any, number: 1, dataDurability: preferred}
     # The values of docker01 (ansible/roles/postgresql/defaults/main.yml) without io_method: containerd blocks io_uring
     parameters:
       max_connections: "100"

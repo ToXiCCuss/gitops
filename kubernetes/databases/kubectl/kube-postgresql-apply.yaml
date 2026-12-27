@@ -52,6 +52,8 @@ data:
   PGSSLROOTCERT: /certificates/ca.crt
   VAULT_ADDR: http://vault.vault:8200
   VAULT_KUBERNETES_ROLE: database_apply
+  # On an empty server it stops instead of giving every login a new password: the restore comes first
+  REQUIRE_EXISTING_LOGINS: "true"
 
 ---
 
@@ -61,8 +63,8 @@ metadata:
   name: postgresql-apply
   namespace: postgresql
 spec:
-  # Until the logins came over from docker01 (docs/databases.md, "Move to the cluster"): it would create them with new
-  # passwords. A commit that removes this line switches it on
+  # Until the databases are restored (docs/databases.md, "Restore into the cluster"). A commit that removes this line
+  # switches it on
   suspend: true
   # During the day only, so that nothing is deleted at night while nobody looks
   schedule: "*/30 8-20 * * *"
