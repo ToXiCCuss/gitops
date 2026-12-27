@@ -148,7 +148,7 @@ The branch `feature/rt-games-launcher-service` of the operator changes files tha
 - [x] **Step 3: Implement**
 - [x] **Step 4: Run all tests in `tests/postgresql/`** (independent ones at the same time). Expected: pass
 - [x] **Step 5:** Commit `feat(databases): restore PostgreSQL from the backup`
-- [ ] **Step 6 [operator]:** Apply `kube-app-databases.yaml` with `postgresql-apply` still suspended, wait for three ready instances on three nodes, run `postgresql-restore`, then `postgresql-apply` once by hand. Expected: nine databases, 11 logins, nothing `created` or `stored`. Then remove `suspend: true` with a commit
+- [x] **Step 6 [operator]:** Apply `kube-app-databases.yaml` with `postgresql-apply` still suspended, wait for three ready instances on three nodes, run `postgresql-restore`, then `postgresql-apply` once by hand. Expected: nine databases, 11 logins, nothing `created` or `stored`. Then remove `suspend: true` with a commit
 
 ### Task 5: Backups
 

@@ -42,6 +42,8 @@ spec:
   monitoring:
     # Next to the default metrics (kube-postgresql-metrics.yaml). Prometheus finds the pods with the PodMonitor postgresql
     customQueriesConfigMap:
+      # The operator adds this one itself. Without it here Argo CD would see a difference for ever
+      - {name: cnpg-default-monitoring, key: queries}
       - {name: postgresql-metrics, key: queries.yaml}
   resources:
     # Equal requests and limits (QoS class Guaranteed): when the memory of the node runs out, the kernel ends other pods first

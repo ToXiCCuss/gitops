@@ -34,6 +34,21 @@ check_memory_protection() {
     "$(kube exec postgresql-1 -c postgres -- sh -c 'cat "/proc/$(head -n 1 "$PGDATA/postmaster.pid")/oom_score_adj"')"
 }
 
+# Argo CD compares every field of Git with the cluster. What the operator adds to a list makes the Application OutOfSync for ever
+check_same_as_git() {
+  local differences
+  differences=$(kube get cluster postgresql -o json | python -I -c 'import json, sys, yaml
+sys.stdout.reconfigure(newline="\n")
+def compare(path, git, live):
+    if isinstance(git, dict) and isinstance(live, dict):
+        for key, value in git.items(): compare(f"{path}.{key}", value, live.get(key))
+    elif git != live: print(path)
+git = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["spec"]
+git["imageName"] = git["imageName"].split("@")[0]
+compare("spec", git, json.load(sys.stdin)["spec"])' "$(native_path "$MANIFESTS/kubectl/kube-postgresql.yaml")")
+  assert_equals "the operator changes no field of the manifest" "" "$differences"
+}
+
 main() {
   create_test_cluster
   delete_databases_of_earlier_test
@@ -42,6 +57,7 @@ main() {
     "$(cluster_sql postgres "SELECT current_user || ' ' || CASE WHEN ssl THEN 't' ELSE 'f' END FROM pg_stat_ssl WHERE pid = pg_backend_pid()")"
   assert_contains "PostgreSQL 18" "PostgreSQL 18." "$(cluster_sql postgres "SELECT version()")"
   assert_contains "pg_stat_statements is loaded" "pg_stat_statements" "$(setting shared_preload_libraries)"
+  check_same_as_git
   check_parameters
   check_keepalive
   check_memory_protection

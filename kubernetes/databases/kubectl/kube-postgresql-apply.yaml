@@ -63,9 +63,6 @@ metadata:
   name: postgresql-apply
   namespace: postgresql
 spec:
-  # Until the databases are restored (docs/databases.md, "Restore into the cluster"). A commit that removes this line
-  # switches it on
-  suspend: true
   # During the day only, so that nothing is deleted at night while nobody looks
   schedule: "*/30 8-20 * * *"
   timeZone: Europe/Berlin
