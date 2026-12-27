@@ -12,13 +12,16 @@ spec:
   groups:
     - name: backups
       rules:
-        # When the failed runs of each backup were created
+        # When the failed runs of each backup were created. max by on both sides: while kube-state-metrics is replaced,
+        # two pods report the same job
         - record: backup:failed_job_created:timestamp_seconds
           expr: |
             max by (namespace, cronjob, job_name) (
               kube_job_created
               * on (namespace, job_name) group_left (cronjob)
-                label_replace(kube_job_owner{owner_kind="CronJob", owner_name=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|check-backup|rustfs-setup"}, "cronjob", "$1", "owner_name", "(.+)")
+                max by (namespace, job_name, cronjob) (
+                  label_replace(kube_job_owner{owner_kind="CronJob", owner_name=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|check-backup|rustfs-setup"}, "cronjob", "$1", "owner_name", "(.+)")
+                )
               and on (namespace, job_name) kube_job_failed{condition="true"} == 1
             )
         # A failed job stays in the history, so only one without a later success counts

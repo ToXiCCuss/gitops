@@ -1,7 +1,7 @@
 # ansible/roles/node_exporter/files/node-update-status.sh writes the update state of every host into the textfile
 # collector of the node_exporter once an hour. unattended-upgrades installs the security updates by itself but
 # never reboots (unattended_upgrades_reboot: false), so a kernel or libc update waits for a manual reboot.
-# A reboot of the k3s node stops all Applications for a moment, therefore it is only reported.
+# The nodes are rebooted one after the other by hand, therefore it is only reported.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

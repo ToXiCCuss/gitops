@@ -278,3 +278,36 @@ tests:
         exp_alerts:
           - exp_labels: {namespace: postgresql, job_name: postgresql-apply-1, severity: warning}
             exp_annotations: {summary: "The job postgresql/postgresql-apply-1 has been running for 46m 0s"}
+
+  - name: a backup fails while two kube-state-metrics are scraped
+    interval: 1m
+    input_series:
+      - {series: 'kube_job_owner{instance="old", namespace="vault", job_name="vault-backup-1", owner_kind="CronJob", owner_name="vault-backup"}', values: '1x60'}
+      - {series: 'kube_job_owner{instance="new", namespace="vault", job_name="vault-backup-1", owner_kind="CronJob", owner_name="vault-backup"}', values: '1x60'}
+      - {series: 'kube_job_created{instance="old", namespace="vault", job_name="vault-backup-1"}', values: '600x60'}
+      - {series: 'kube_job_created{instance="new", namespace="vault", job_name="vault-backup-1"}', values: '600x60'}
+      - {series: 'kube_job_failed{instance="old", namespace="vault", job_name="vault-backup-1", condition="true"}', values: '1x60'}
+      - {series: 'kube_job_failed{instance="new", namespace="vault", job_name="vault-backup-1", condition="true"}', values: '1x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {namespace: vault, cronjob: vault-backup, job_name: vault-backup-1, severity: critical}
+            exp_annotations: {summary: "vault-backup failed: kubectl -n vault logs job/vault-backup-1"}
+
+  - name: manual run from the CronJob counts as success
+    interval: 1m
+    input_series:
+      - {series: 'kube_job_owner{namespace="vault", job_name="vault-backup-1", owner_kind="CronJob", owner_name="vault-backup"}', values: '1x60'}
+      - {series: 'kube_job_created{namespace="vault", job_name="vault-backup-1"}', values: '600x60'}
+      - {series: 'kube_job_failed{namespace="vault", job_name="vault-backup-1", condition="true"}', values: '1x60'}
+      - {series: 'kube_job_owner{namespace="vault", job_name="vault-backup-by-hand", owner_kind="CronJob", owner_name="vault-backup"}', values: '_x20 1x40'}
+      - {series: 'kube_job_created{namespace="vault", job_name="vault-backup-by-hand"}', values: '_x20 1260x40'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0x20 1300x40'}
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {namespace: vault, cronjob: vault-backup, job_name: vault-backup-1, severity: critical}
+            exp_annotations: {summary: "vault-backup failed: kubectl -n vault logs job/vault-backup-1"}
+      - {eval_time: 30m, alertname: BackupFailed, exp_alerts: []}

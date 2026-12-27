@@ -65,7 +65,7 @@ data:
             },
             "overrides": []
           },
-          "description": "Sum of all local-path volumes of the k3s node.",
+          "description": "Sum of all local-path volumes of all nodes.",
           "options": {
             "reduceOptions": {
               "calcs": [

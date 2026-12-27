@@ -143,7 +143,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      # No second try in a loop: the alert CronJobBackupFailed reports a failed night
+      # No second try in a loop: the alert BackupFailed reports a failed night
       backoffLimit: 0
       activeDeadlineSeconds: 1800
       template:

@@ -195,11 +195,13 @@ test_alert_once() {
 }
 
 test_dashboards() {
-  local expected
+  local expected output
   expected=$(find "$MONITORING/kubectl" -name 'dashboard-*.yaml' | wc -l | tr -d ' ')
   wait_until "all dashboards are loaded" all_dashboards_loaded "$expected" || true
   assert_equals "every dashboard is loaded" "$expected" "$(dashboard_count)"
-  assert_equals "every query of the changed dashboards is valid" "" "$(invalid_queries backups status volumes)"
+  # The last line proves that the queries were sent
+  output=$(invalid_queries backups status volumes)
+  assert_equals "every query of the changed dashboards is valid" "all queries sent" "$output"
 }
 
 # invalid_queries <dashboard>...: the PromQL that Prometheus refuses
@@ -215,7 +217,8 @@ print(json.dumps([t["expr"] for d in data.values() for p in json.loads(d)["panel
 for line in sys.stdin:
     for expression in json.loads(line):
         try: urllib.request.urlopen("http://prometheus-prometheus:9090/api/v1/query?" + urllib.parse.urlencode({"query": expression}))
-        except urllib.error.HTTPError as error: print(expression, json.load(error)["error"])'
+        except urllib.error.HTTPError as error: print(expression, json.load(error)["error"])
+print("all queries sent")'
 }
 
 log_line_found() {
@@ -245,14 +248,27 @@ test_logs_and_traces() {
   done
 }
 
-# The server of k3d carries the API and stays on, so a node with a Prometheus goes
+# The server of k3d carries the API and stays on, so an agent has to have both
+node_with_both() { comm -12 <(node_of prometheus | sort) <(node_of alertmanager | sort) | grep agent | head -1; }
+
+# When the only common node is the server, its Alertmanager moves to the agent with the other Prometheus
+move_alertmanager_to_agent() {
+  local pod
+  pod=$(monitoring get pods -l app.kubernetes.io/name=alertmanager --field-selector "spec.nodeName=${CLUSTER_NODES[0]}" -o name)
+  kubectl cordon "${CLUSTER_NODES[0]}" >/dev/null
+  monitoring delete "$pod" >/dev/null
+  wait_until "Alertmanager runs on an agent" node_with_both
+  monitoring wait pod -l app.kubernetes.io/name=alertmanager --for=condition=Ready --timeout=120s >/dev/null
+  kubectl uncordon "${CLUSTER_NODES[0]}" >/dev/null
+}
+
 test_lost_node() {
   local node
-  node=$(node_of prometheus | grep agent | head -1)
+  node=$(node_with_both) || { move_alertmanager_to_agent; node=$(node_with_both); }
   docker stop -t 1 "$node" >/dev/null
   wait_until "the lost node is reported" is_reported TestNodeLost || true
   sleep 40
-  assert_equals "the loss of a node with a Prometheus arrives once" 1 "$(messages_about TestNodeLost)"
+  assert_equals "the loss of a node with a Prometheus and an Alertmanager arrives once" 1 "$(messages_about TestNodeLost)"
 }
 
 main() {

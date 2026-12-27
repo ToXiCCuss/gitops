@@ -105,7 +105,7 @@ data:
           "id": 2,
           "type": "stat",
           "title": "Members up",
-          "description": "Scraped etcd members",
+          "description": "Scraped etcd members. With two of three another loss stops the cluster",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -139,8 +139,12 @@ data:
                     "value": null
                   },
                   {
+                    "color": "orange",
+                    "value": 2
+                  },
+                  {
                     "color": "green",
-                    "value": 1
+                    "value": 3
                   }
                 ]
               }
@@ -180,7 +184,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(increase(etcd_server_leader_changes_seen_total{job=\"kube-etcd\"}[$__range]))",
+              "expr": "max(increase(etcd_server_leader_changes_seen_total{job=\"kube-etcd\"}[$__range]))",
               "legendFormat": "",
               "refId": "A"
             }

@@ -1,6 +1,6 @@
 # Needs the extension provider "access-json" from istio/istio-operator.yaml (istioctl install).
 # Only the public gateway writes an access log. Tracing is set for the whole mesh in
-# kube-istio-telemetry.yaml, parked until Tempo runs.
+# kube-istio-telemetry.yaml.
 apiVersion: telemetry.istio.io/v1
 kind: Telemetry
 metadata:
