@@ -50,6 +50,7 @@ Incoming on every node, source any, everything else dropped; outgoing all allowe
 | 80, 443 | TCP | public Istio gateway |
 | 22 | TCP | SSH with a key, emergency access without NetBird |
 | 51820 | UDP | WireGuard between the nodes |
+| 3478 | UDP | STUN of the NetBird server, only on its node `nodecw02` ([netbird.md](netbird.md)) |
 | - | ICMP | ping, path MTU |
 
 - A public port needs an entry in both places: the rules here and the panel. Rules with `from_ip` (pod and service networks) stay out of the panel, that traffic never leaves the host

@@ -1,0 +1,266 @@
+# The NetBird server https://vpn.rjst.de (docs/netbird.md): management, signal, relay and STUN in one pod, plus the dashboard.
+# One replica with SQLite on the local disk of nodecw02, another node than RustFS with its backups. The A record of
+# vpn.rjst.de is the address of this node only: 443 goes through its public gateway, STUN (3478/udp) directly to the pod.
+# Keys: kubernetes/secrets/netbird-server.yaml. The namespace is not the one of the operator, whose pods hold cluster rights.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbird-server-data
+  namespace: netbird-server
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+
+# Reference: https://docs.netbird.io/selfhosted/maintenance/configuration-files. The keys come from the environment
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netbird-server
+  namespace: netbird-server
+data:
+  config.yaml: |
+    server:
+      listenAddress: ":80"
+      exposedAddress: "https://vpn.rjst.de:443"
+      stunPorts:
+        - 3478
+      metricsPort: 9090
+      healthcheckAddress: ":9000"
+      logLevel: "info"
+      logFile: "console"
+      dataDir: "/var/lib/netbird"
+      auth:
+        issuer: "https://vpn.rjst.de/oauth2"
+        signKeyRefreshEnabled: true
+        dashboardRedirectURIs:
+          - "https://vpn.rjst.de/nb-auth"
+          - "https://vpn.rjst.de/nb-silent-auth"
+        cliRedirectURIs:
+          - "http://localhost:53000/"
+      # The public gateway is a pod, its header X-Forwarded-For has the address of the client
+      reverseProxy:
+        trustedHTTPProxies:
+          - "10.42.0.0/16"
+        trustedPeers:
+          - "10.42.0.0/16"
+      store:
+        engine: "sqlite"
+
+---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbird-server
+  namespace: netbird-server
+spec:
+  replicas: 1
+  # Two servers must never write the same database
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: netbird-server
+  template:
+    metadata:
+      labels:
+        app: netbird-server
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nodecw02
+      # Fills an empty volume from the newest snapshot, so the server can move to another node (docs/netbird.md). Without RustFS
+      # it waits: an empty server would lose every device
+      initContainers:
+        - name: restore
+          image: restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
+          command: ["/bin/sh", "/scripts/restore.sh"]
+          env:
+            - name: RESTIC_REPOSITORY
+              value: s3:http://rustfs.storage.svc.cluster.local:9000/netbird/restic
+            # none: start empty, only until the first backup exists. Then latest, or the id of a snapshot to go back to it
+            - name: RESTORE_SNAPSHOT
+              value: none
+          envFrom:
+            - secretRef:
+                name: netbird-backup
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: data
+              mountPath: /data
+      containers:
+        - name: netbird-server
+          image: netbirdio/netbird-server:0.85.2@sha256:b23f76820c34ca604f2c940096dacae626b0a5237d02ede671eac1789a6ab736
+          args: ["--config", "/etc/netbird/config.yaml"]
+          envFrom:
+            - secretRef:
+                name: netbird-server
+          ports:
+            - name: http
+              containerPort: 80
+            - name: stun
+              containerPort: 3478
+              hostPort: 3478
+              protocol: UDP
+          # Not /health on port 9000: it calls the relay by its public address, and the gateway only sends requests to a pod
+          # that is ready, so the server would never get ready
+          startupProbe:
+            httpGet: {path: /oauth2/.well-known/openid-configuration, port: http}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /oauth2/.well-known/openid-configuration, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /oauth2/.well-known/openid-configuration, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: config
+              mountPath: /etc/netbird
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/netbird
+      volumes:
+        - name: scripts
+          configMap:
+            name: netbird-backup
+        - name: config
+          configMap:
+            name: netbird-server
+        - name: data
+          persistentVolumeClaim:
+            claimName: netbird-server-data
+
+---
+
+# Two ports for one container port: Istio only speaks HTTP/2 to the pod, which gRPC needs, on a port named grpc.
+# Metrics and health are not listed, so nothing in public can be routed to them
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbird-server
+  namespace: netbird-server
+spec:
+  selector:
+    app: netbird-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+    - name: grpc
+      port: 81
+      targetPort: http
+
+---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbird-dashboard
+  namespace: netbird-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: netbird-dashboard
+  template:
+    metadata:
+      labels:
+        app: netbird-dashboard
+    spec:
+      containers:
+        - name: netbird-dashboard
+          image: netbirdio/dashboard:v2.103.1@sha256:ce099074c41c54e79bb60f46f34f711c588cabf42f8b56b3e10b5e8f38826319
+          env:
+            - {name: NETBIRD_MGMT_API_ENDPOINT, value: "https://vpn.rjst.de"}
+            - {name: NETBIRD_MGMT_GRPC_API_ENDPOINT, value: "https://vpn.rjst.de"}
+            - {name: AUTH_AUDIENCE, value: netbird-dashboard}
+            - {name: AUTH_CLIENT_ID, value: netbird-dashboard}
+            # A public client with PKCE, there is no secret
+            - {name: AUTH_CLIENT_SECRET, value: ""}
+            - {name: AUTH_AUTHORITY, value: "https://vpn.rjst.de/oauth2"}
+            - {name: USE_AUTH0, value: "false"}
+            - {name: AUTH_SUPPORTED_SCOPES, value: openid profile email groups}
+            - {name: AUTH_REDIRECT_URI, value: /nb-auth}
+            - {name: AUTH_SILENT_REDIRECT_URI, value: /nb-silent-auth}
+            - {name: LETSENCRYPT_DOMAIN, value: none}
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbird-dashboard
+  namespace: netbird-server
+spec:
+  selector:
+    app: netbird-dashboard
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+
+---
+
+# No timeout on any route: the clients keep their streams open for days. /api/setup is refused before by
+# ingress-deny-public-internal (kube-istio-security.yaml)
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: vpn
+  namespace: netbird-server
+spec:
+  hosts:
+    - vpn.rjst.de
+  gateways:
+    - istio-system/public
+  http:
+    - match:
+        - uri: {prefix: /signalexchange.SignalExchange/}
+        - uri: {prefix: /management.ManagementService/}
+      route:
+        - destination:
+            host: netbird-server.netbird-server.svc.cluster.local
+            port: {number: 81}
+    - match:
+        - uri: {prefix: /relay}
+        - uri: {prefix: /ws-proxy/}
+        - uri: {prefix: /api}
+        - uri: {prefix: /oauth2}
+      route:
+        - destination:
+            host: netbird-server.netbird-server.svc.cluster.local
+            port: {number: 80}
+    - route:
+        - destination:
+            host: netbird-dashboard.netbird-server.svc.cluster.local
+            port: {number: 80}

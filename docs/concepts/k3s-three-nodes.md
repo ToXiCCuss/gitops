@@ -148,7 +148,7 @@ Research of 2026-12-24 in the NetBird docs:
 | SQLite | the default. The docs recommend it for small deployments and PostgreSQL for production; the technical limits named are concurrent writes and several Management instances, which Community does not have |
 | Data | `store.db`, `idp.db` (users and logins), `events.db`, `access_logs.db` and keys in `/var/lib/netbird`. The docs stop the server for a consistent copy; `VACUUM INTO` of SQLite makes one of each file while it runs |
 | Separate relays | possible, but they switch off the built-in relay and STUN completely |
-| Client restarted while the server is down | not answered by the docs |
+| Client restarted while the server is down | not reachable until the server is back, then it connects by itself (tested on 2026-12-27 with 0.85.2) |
 | Proxy | gRPC (h2c) for `/signalexchange.SignalExchange/` and `/management.ManagementService/`, WebSocket for `/relay` and `/ws-proxy/`, no short timeouts. There is an Istio example in the chart repository |
 | STUN | 3478/udp cannot go through the HTTP gateway, but may use its own host name. Several STUN servers and relays can be listed |
 

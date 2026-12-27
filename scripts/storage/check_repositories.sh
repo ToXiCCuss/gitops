@@ -4,7 +4,7 @@
 #
 # Usage: check_repositories.sh
 # Environment: S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (identity restic-backup), RESTIC_PASSWORD_DATABASES,
-# RESTIC_PASSWORD_VAULT, RESTIC_PASSWORD_FORGEJO
+# RESTIC_PASSWORD_VAULT, RESTIC_PASSWORD_FORGEJO, RESTIC_PASSWORD_NETBIRD
 set -euo pipefail
 
 readonly READ_SUBSET="10%"
@@ -44,12 +44,13 @@ main() {
   local name
   (($# == 0)) || usage
   command -v restic >/dev/null || die "restic is missing"
-  for name in S3_ENDPOINT RESTIC_PASSWORD_DATABASES RESTIC_PASSWORD_VAULT RESTIC_PASSWORD_FORGEJO; do
+  for name in S3_ENDPOINT RESTIC_PASSWORD_DATABASES RESTIC_PASSWORD_VAULT RESTIC_PASSWORD_FORGEJO RESTIC_PASSWORD_NETBIRD; do
     [[ -n ${!name:-} ]] || die "$name is not set"
   done
   check_repository databases/restic "$RESTIC_PASSWORD_DATABASES"
   check_repository vault/raft "$RESTIC_PASSWORD_VAULT"
   check_repository forgejo/restic "$RESTIC_PASSWORD_FORGEJO"
+  check_repository netbird/restic "$RESTIC_PASSWORD_NETBIRD"
   ((${#FAILED_REPOSITORIES[@]} == 0)) || die "damaged or not readable: ${FAILED_REPOSITORIES[*]}"
   log "check finished"
 }

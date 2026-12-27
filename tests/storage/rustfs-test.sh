@@ -96,10 +96,10 @@ all_keys() {
 
 # What the last night of the old server left in pCloud: a bucket is a folder
 fill_source() {
-  in_client "mkdir -p $SOURCE/databases/restic/data $SOURCE/databases/restic/locks $SOURCE/vault/raft $SOURCE/netbird $SOURCE/forgejo/restic $SOURCE/er-launcher $SOURCE/er-launcher-dev $SOURCE/backups
+  in_client "mkdir -p $SOURCE/databases/restic/data $SOURCE/databases/restic/locks $SOURCE/vault/raft $SOURCE/netbird/restic $SOURCE/forgejo/restic $SOURCE/er-launcher $SOURCE/er-launcher-dev $SOURCE/backups
     for n in \$(seq 1 40); do echo \"pack \$n\" >$SOURCE/databases/restic/data/\$n; done
     echo config >$SOURCE/databases/restic/config; echo snapshot >$SOURCE/vault/raft/config; echo lock >$SOURCE/databases/restic/locks/a
-    echo repository >$SOURCE/forgejo/restic/config; echo 'Käse' >'$SOURCE/er-launcher/Käse mit Löchern.zip'; echo dev >$SOURCE/er-launcher-dev/a; echo gone >$SOURCE/backups/a"
+    echo repository >$SOURCE/forgejo/restic/config; echo 'Käse' >'$SOURCE/er-launcher/Käse mit Löchern.zip'; echo repository >$SOURCE/netbird/restic/config; echo gone >$SOURCE/backups/a"
 }
 
 run_script() { in_client "$WORK_DIR/scripts/storage/$1" 2>&1; }
@@ -153,9 +153,9 @@ check_restore() {
   assert_equals "the restore succeeds, also after an aborted one" 0 "$status"
   ((status == 0)) || log "$output"
   assert_equals "all files are there, without the locks and the undeclared bucket" \
-    "$(in_client "cd $SOURCE && find databases vault forgejo er-launcher er-launcher-dev -type f | grep -v /locks/ | sort")" "$(s3 lsf -R --files-only RUSTFS: | sort)"
+    "$(in_client "cd $SOURCE && find databases vault netbird forgejo er-launcher -type f | grep -v /locks/ | sort")" "$(s3 lsf -R --files-only RUSTFS: | sort)"
   assert_equals "with their content" "Käse" "$(s3 cat 'RUSTFS:er-launcher/Käse mit Löchern.zip')"
-  assert_contains "the bucket without files is named" netbird "$output"
+  assert_contains "the bucket without files is named" er-launcher-dev "$output"
 }
 
 check_second_restore() {

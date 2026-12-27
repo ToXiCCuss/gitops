@@ -1,0 +1,182 @@
+# Nightly copy of the data of the NetBird server into the restic repository netbird/restic on RustFS, and the way back
+# (docs/backup-services.md, "NetBird backup"). Restic password and S3 keys: kubernetes/secrets/netbird-server.yaml.
+# Run it now: kubectl -n netbird-server create job --from=cronjob/netbird-backup netbird-backup-now
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netbird-backup
+  namespace: netbird-server
+data:
+  backup.sh: |
+    #!/bin/sh
+    # Copies every database with VACUUM INTO, which reads one consistent state while the server keeps running
+    set -eu
+
+    readonly DATA_DIRECTORY=/data
+    readonly COPY_DIRECTORY=/dump
+    # The server waits up to 5 s for a lock itself
+    readonly LOCK_TIMEOUT_MILLISECONDS=10000
+    readonly KEEP_DAILY=14
+    readonly KEEP_WEEKLY=8
+    readonly KEEP_MONTHLY=6
+    # The CronJob check-backup may hold the lock for a while
+    readonly RETRY_LOCK=30m
+    # A fixed host name instead of the pod name, and forget groups by tag: otherwise every snapshot is its own group
+    readonly SNAPSHOT_HOST=netbird-backup
+
+    log() { echo "$*" >&2; }
+
+    copyDatabase() {
+        sqlite3 -cmd ".timeout $LOCK_TIMEOUT_MILLISECONDS" "$1" "VACUUM INTO '$2'"
+        if [ "$(sqlite3 "$2" 'PRAGMA integrity_check')" != ok ]; then
+            log "the copy of $1 is damaged"
+            exit 1
+        fi
+    }
+
+    copyData() {
+        for file in "$DATA_DIRECTORY"/*; do
+            name=$(basename "$file")
+            case "$name" in
+                # Location data, the server downloads it again
+                GeoLite2* | geonames*) ;;
+                *.db-wal | *.db-shm | *.db-journal) ;;
+                *.db) copyDatabase "$file" "$COPY_DIRECTORY/$name" ;;
+                *) cp -a "$file" "$COPY_DIRECTORY/" ;;
+            esac
+        done
+        if [ ! -s "$COPY_DIRECTORY/store.db" ]; then
+            log "there is no store.db"
+            exit 1
+        fi
+    }
+
+    main() {
+        apk add --no-cache restic sqlite >/dev/null
+        mkdir -p "$COPY_DIRECTORY"
+        log "== copy the data"
+        copyData
+        # Only removes the locks of jobs that were killed. A missing repository ends the job: a new one would hide that the
+        # old one is lost
+        restic unlock
+        log "== back up the copy"
+        restic backup --host "$SNAPSHOT_HOST" --tag netbird --retry-lock "$RETRY_LOCK" "$COPY_DIRECTORY"
+        log "== thin out and prune"
+        restic forget --tag netbird --group-by tags --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY" \
+            --keep-monthly "$KEEP_MONTHLY" --prune --retry-lock "$RETRY_LOCK"
+        log "Backup finished"
+    }
+
+    main "$@"
+  restore.sh: |
+    #!/bin/sh
+    # Init container of the server: fills an empty volume from the snapshot RESTORE_SNAPSHOT. A filled one is left alone.
+    # RESTORE_SNAPSHOT=none lets the server start empty. No snapshot is an error, not a reason for that: while RustFS is
+    # filled from pCloud, the repository exists before its snapshots do
+    set -eu
+
+    readonly DATA_DIRECTORY=/data
+    readonly PARTIAL_DIRECTORY=/data/.restore
+    readonly REQUEST_TIMEOUT_SECONDS=60
+
+    log() { echo "$*" >&2; }
+
+    # store.db comes last: it marks a complete volume
+    moveIntoPlace() {
+        for file in "$PARTIAL_DIRECTORY"/*; do
+            [ "$(basename "$file")" = store.db ] || mv "$file" "$DATA_DIRECTORY/"
+        done
+        sync
+        mv "$PARTIAL_DIRECTORY/store.db" "$DATA_DIRECTORY/store.db"
+        rmdir "$PARTIAL_DIRECTORY"
+    }
+
+    restoreData() {
+        rm -rf "$PARTIAL_DIRECTORY"
+        snapshots=$(timeout "$REQUEST_TIMEOUT_SECONDS" restic snapshots --no-lock --json --tag netbird)
+        if [ "$snapshots" = "[]" ]; then
+            log "the repository has no snapshot (docs/netbird.md)"
+            exit 1
+        fi
+        restic restore --no-lock --tag netbird "$RESTORE_SNAPSHOT:/dump" --target "$PARTIAL_DIRECTORY"
+        moveIntoPlace
+        log "restored the snapshot $RESTORE_SNAPSHOT"
+    }
+
+    main() {
+        if [ -e "$DATA_DIRECTORY/store.db" ]; then
+            log "unchanged: the volume has data"
+        elif [ "$RESTORE_SNAPSHOT" = none ]; then
+            log "RESTORE_SNAPSHOT is none, the server starts empty"
+        else
+            restoreData
+        fi
+    }
+
+    main "$@"
+
+---
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: netbird-backup
+  namespace: netbird-server
+spec:
+  # Before check-backup (03:00 UTC, checks this repository) and the offsite sync (05:00 UTC)
+  schedule: "45 2 * * *"
+  timeZone: Etc/UTC
+  # A run missed by more than this is dropped: the next night takes a new copy anyway
+  startingDeadlineSeconds: 600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No second try in a loop: the alert CronJobBackupFailed reports a failed night
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "/scripts/backup.sh"]
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: s3:http://rustfs.storage.svc.cluster.local:9000/netbird/restic
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+              envFrom:
+                - secretRef:
+                    name: netbird-backup
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "1", memory: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                # The volume of the running server: it is on one node, so the job runs there too. Not read-only, SQLite locks
+                # the database in the files next to it
+                - name: data
+                  mountPath: /data
+                # The copy lives only as long as the pod
+                - name: dump
+                  mountPath: /dump
+                - name: cache
+                  mountPath: /cache
+          volumes:
+            - name: scripts
+              configMap:
+                name: netbird-backup
+            - name: data
+              persistentVolumeClaim:
+                claimName: netbird-server-data
+            - name: dump
+              emptyDir: {}
+            - name: cache
+              emptyDir: {}

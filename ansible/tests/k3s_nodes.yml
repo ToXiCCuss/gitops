@@ -52,10 +52,12 @@
           - tunnel_rules | length == 1
           - tunnel_rules[0].interface == wireguard_interface
           - tunnel_rules[0].comment is defined
-          - public_ports == [22, 80, 443, wireguard_port]
+          - public_ports == [22, 80, 443] + netbird_server_ports + [wireguard_port]
           - firewall_rules | selectattr('from_ip', 'defined') | map(attribute='from_ip') | sort | list == cluster_networks
       vars:
         cluster_networks: [10.42.0.0/16, 10.43.0.0/16]
+        # STUN, only on the node of the NetBird server
+        netbird_server_ports: "{{ [3478] if _scope_host == 'nodecw02' else [] }}"
 
     - name: The first server starts the cluster
       ansible.builtin.assert:

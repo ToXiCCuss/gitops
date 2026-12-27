@@ -31,6 +31,10 @@ k3s_hosts: "{{ k3s_nodes.keys() | list }}"
 # over the one under "all".
 host_config:
   all: {}
+  # The node of the NetBird server (kubernetes/infra/kubectl/kube-netbird-server.yaml)
+  nodecw02:
+    firewall_rules:
+      - { port: 3478, proto: udp, comment: "STUN of the NetBird server" }
 
 # ── k3s nodes ────────────────────────────────────────────────────────────────
 # The nodes of the cluster (docs/concepts/k3s-three-nodes.md). A host in this map gets k3s, the WireGuard tunnel to the

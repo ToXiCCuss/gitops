@@ -25,7 +25,7 @@ kubectl -n postgresql logs -f job/postgresql-backup-now        # ends with "back
 
 ## Repository check
 
-CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `vault/raft` and `forgejo/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
+CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `vault/raft`, `forgejo/restic` and `netbird/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
 
 ## Offsite sync
 
@@ -93,4 +93,10 @@ CronJob `vault-backup` in the namespace `vault` (`kubernetes/infra/kubectl/kube-
 
 ## NetBird backup
 
-The NetBird server is set up from scratch in the cluster (part 3 of the [roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)), its backup comes with it. The scripts in `scripts/netbird/` belong to the former server and go then.
+CronJob `netbird-backup` in the namespace `netbird-server` (`kubernetes/infra/kubectl/kube-netbird-backup.yaml`), nightly: copies the databases of the NetBird server with `VACUUM INTO` while it runs, plus its key files, into `netbird/restic`. Retention 14 daily, 8 weekly, 6 monthly. Tested by `tests/netbird/backup-test.sh`.
+
+- Password of the repository: Vault `docker/restic-backup#RESTIC_PASSWORD_NETBIRD`, S3 keys of the identity `netbird`
+- **A copy is only readable with the encryption key of the server** (Vault `argocd/netbird-server#store_encryption_key`), so that key is in the password manager too
+- Run now: `kubectl -n netbird-server create job --from=cronjob/netbird-backup netbird-backup-now`
+- Restore: the init container `restore` of the server fills an **empty** volume from the newest snapshot. If RustFS does not answer, or the repository or its snapshots are missing, the pod waits instead of starting empty. Only `RESTORE_SNAPSHOT: none` allows an empty start
+- The repository is created once by hand (`restic init`), the backup never does it

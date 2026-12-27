@@ -69,8 +69,8 @@
 
 **Interfaces:** Produces the ClusterIssuer `letsencrypt`.
 
-- [ ] **Step 1:** Move the files, run `kubeconform -strict -ignore-missing-schemas` and `yamllint`. Expected: no error
-- [ ] **Step 2:** Commit `feat(infra): issue certificates again`
+- [x] **Step 1:** Move the files, run `kubeconform -strict -ignore-missing-schemas` and `yamllint`. Expected: no error
+- [x] **Step 2:** Commit `feat(infra): issue certificates again`
 - [ ] **Step 3 [operator]:** Push. Expected: `kubectl get clusterissuer letsencrypt` is `Ready`, `cert-manager-webhook-hetzner` is `Healthy`. If the token is refused: new Hetzner token into `argocd/hetzner#token`
 
 ### Task 2: Public gateways
@@ -83,9 +83,9 @@
 - `vpn.rjst.de` goes into the certificate `public`, both servers of the Gateway and `ingress-policy-public`, there also as `vpn.rjst.de:*`
 - `ingress-deny-public-internal` gets a second rule: hosts `vpn.rjst.de` and `vpn.rjst.de:*`, paths `/api/setup` and `/api/setup/*`
 
-- [ ] **Step 1:** Change the files. Render with `istioctl manifest generate -f istio/istio-operator.yaml`. Expected: HPA of the gateway 3/3, `hostPort` 80 and 443, `maxSurge: 0`
-- [ ] **Step 2:** `istioctl analyze --use-kube=false kubernetes/infra/kubectl/kube-istio-*.yaml`, `kubeconform`, `yamllint`. Expected: no error
-- [ ] **Step 3:** Commit `feat(infra): open the public gateway on every node`
+- [x] **Step 1:** Change the files. Render with `istioctl manifest generate -f istio/istio-operator.yaml`. Expected: HPA of the gateway 3/3, `hostPort` 80 and 443, `maxSurge: 0`
+- [x] **Step 2:** `istioctl analyze --use-kube=false kubernetes/infra/kubectl/kube-istio-*.yaml`, `kubeconform`, `yamllint`. Expected: no error
+- [x] **Step 3:** Commit `feat(infra): open the public gateway on every node`
 - [ ] **Step 4 [operator]:** `istioctl install -f istio/istio-operator.yaml` with istioctl 1.32.2. Expected: three gateway pods on three nodes, two `istiod` on two nodes
 - [ ] **Step 5 [operator]:** Push. Expected: `kubectl -n istio-system get certificate public` is `Ready`
 - [ ] **Step 6 [operator]:** Ask every node from the PC, before any DNS change:
@@ -111,7 +111,7 @@ Expected: `404 0` three times (valid certificate, no app yet), and the log of ea
 `kube-netbird-server.yaml`:
 
 - ConfigMap with `config.yaml` from `docker/netbird/config.yaml.template`: host `vpn.rjst.de`, no secrets (they come from the environment), `trustedHTTPProxies` and `trustedPeers` `10.42.0.0/16`
-- Deployment `netbird-server`: one replica, `Recreate`, `nodeSelector` `nodecw02`, `hostPort` 3478/UDP, probes on port 9000, limit 256Mi. Volume 5Gi `local-path`
+- Deployment `netbird-server`: one replica, `Recreate`, `nodeSelector` `nodecw02`, `hostPort` 3478/UDP, probes on the login path of port 80 (`/health` calls the public address, which only answers for a pod that is ready), limit 256Mi. Volume 5Gi `local-path`
 - Service `netbird-server`: port `http` 80 and port `grpc` 81, both to container port 80. Istio only speaks HTTP/2 to the pod on a port named `grpc`. Metrics (9090) and health (9000) are in no Service
 - Deployment and Service `netbird-dashboard` with the values of `docker/netbird/dashboard.env`, limit 128Mi
 - VirtualService `vpn` on `istio-system/public`, no timeouts:
@@ -122,18 +122,18 @@ Expected: `404 0` three times (valid certificate, no app yet), and the log of ea
 | `/relay`, `/ws-proxy/`, `/api`, `/oauth2` | `netbird-server:80` |
 | everything else | `netbird-dashboard:80` |
 
-- [ ] **Step 1: Write `server-test.sh`** (k3d with Istio from `istio/istio-operator.yaml` scaled to one node, the manifests of this repository with the name of the test node, a throwaway CA, two containers with the NetBird client). Assertions:
+- [x] **Step 1: Write `server-test.sh`** (k3d with Istio from `istio/istio-operator.yaml` scaled to one node, the manifests of this repository with the name of the test node, a throwaway CA, two containers with the NetBird client). Assertions:
   - `/api/setup` through the gateway answers 403, also as `//api/setup` and with the header `Host: vpn.rjst.de:443`; through a port-forward it creates the owner
   - `/` shows the dashboard, `/oauth2/.well-known/openid-configuration` names the issuer `https://vpn.rjst.de/oauth2`, `/metrics` does not return metrics
   - both clients join with a setup key, `netbird status -d` shows management, signal, relay and STUN as available, and they reach each other
   - after 6 minutes without traffic the server log shows no new connection of either client
   - with the UDP ports between the clients blocked they still reach each other, now `Relayed`
   - with the server scaled to 0, the running connection stays. What a client does that restarts meanwhile is only printed: the answer goes into `docs/netbird.md`
-- [ ] **Step 2: Run it.** Expected: FAIL, the manifests do not exist
-- [ ] **Step 3: Write the manifests**
-- [ ] **Step 4:** Run the test, `shellcheck`, `kubeconform`, `yamllint`. Expected: pass
-- [ ] **Step 5:** `host_config.nodecw02.firewall_rules`: `{ port: 3478, proto: udp, comment: "STUN of the NetBird server" }`. Syntax check. Expected: pass
-- [ ] **Step 6:** Commit `feat(infra): run the NetBird server in the cluster`
+- [x] **Step 2: Run it.** Expected: FAIL, the manifests do not exist
+- [x] **Step 3: Write the manifests**
+- [x] **Step 4:** Run the test, `shellcheck`, `kubeconform`, `yamllint`. Expected: pass
+- [x] **Step 5:** `host_config.nodecw02.firewall_rules`: `{ port: 3478, proto: udp, comment: "STUN of the NetBird server" }`. Syntax check. Expected: pass
+- [x] **Step 6:** Commit together with Task 4
 
 The push follows in Task 4: the server must not start before its backup exists.
 
@@ -146,20 +146,20 @@ The push follows in Task 4: the server must not start before its backup exists.
 - Produces: Secret `netbird-backup` (`RESTIC_PASSWORD` from `docker/restic-backup#RESTIC_PASSWORD_NETBIRD`, S3 keys of the identity `netbird`), repository `netbird/restic`, tag `netbird`
 
 - `backup.sh`: CronJob `netbird-backup`, `45 2 * * *` UTC, same image and pattern as `vault-backup`. Every `*.db` in the volume with `sqlite3 -cmd '.timeout 10000' <file> "VACUUM INTO '<copy>'"` and `PRAGMA integrity_check`, all other files as they are. The GeoLite2 and geonames files stay out, the server loads them again. `restic unlock`, never `init`; keeps 14 daily, 8 weekly, 6 monthly
-- `restore.sh`: init container with `restic/restic:0.19.1`. `store.db` exists: end at once, without network. Otherwise: repository not readable: exit code 1; no snapshot: a line in the log and start empty; else restore `RESTORE_SNAPSHOT` (value `latest` in the manifest)
+- `restore.sh`: init container with `restic/restic:0.19.1`. `store.db` exists: end at once, without network. `RESTORE_SNAPSHOT=none`: start empty, the value of the first start. Otherwise restore this snapshot; repository not readable or no snapshot: exit code 1, because during a restore of RustFS the repository exists before its snapshots
 - `check_repositories.sh`: `netbird/restic` with `RESTIC_PASSWORD_NETBIRD`
 
-- [ ] **Step 1: Write `backup-test.sh`** (Docker: RustFS, the real server image, the scripts read from the ConfigMap). Assertions:
+- [x] **Step 1: Write `backup-test.sh`** (Docker: RustFS, the real server image, the scripts read from the ConfigMap). Assertions:
   - a backup during constant writes through the API succeeds, every copy passes `integrity_check`, the server log has no `database is locked`
   - after deleting the volume, `restore.sh` brings back the owner and the setup key, the login works
   - a filled volume stays unchanged, also without network
   - an empty volume and a stopped RustFS: exit code not 0, the volume stays empty
-  - an empty volume and a repository without a snapshot: exit code 0
+  - an empty volume and a repository without a snapshot: exit code not 0; with `none` exit code 0
   - a missing repository makes the backup fail, none is created
-- [ ] **Step 2: Run it.** Expected: FAIL, the scripts do not exist
-- [ ] **Step 3: Implement**, extend `tests/storage/offsite-test.sh` by the new repository
-- [ ] **Step 4:** Run both NetBird tests, the tests in `tests/storage/`, `shellcheck`, `kubeconform`, `yamllint`. Expected: pass
-- [ ] **Step 5:** Commit `feat(infra): back up the NetBird server`
+- [x] **Step 2: Run it.** Expected: FAIL, the scripts do not exist
+- [x] **Step 3: Implement**, extend `tests/storage/offsite-test.sh` by the new repository
+- [x] **Step 4:** Run both NetBird tests, the tests in `tests/storage/`, `shellcheck`, `kubeconform`, `yamllint`. Expected: pass
+- [x] **Step 5:** Commit `feat(infra): run the NetBird server in the cluster`
 - [ ] **Step 6 [operator]:** Before the push, in this order. A missing key would stop the rendering of all Secrets, a missing repository the offsite sync:
 
 | Step | Expected |
@@ -168,9 +168,10 @@ The push follows in Task 4: the server must not start before its backup exists.
 | `restic init` of `netbird/restic` from a throwaway pod | `created restic repository` |
 | port 3478/UDP in the panel of the hoster for `nodecw02`, then Ansible `--tags firewall` there | `ufw status` lists 3478/udp |
 
-- [ ] **Step 7 [operator]:** Push Tasks 3 and 4. Expected: `netbird-server` runs on `nodecw02`, its init container reports an empty repository, `https://vpn.rjst.de/api/setup` answers 403
+- [ ] **Step 7 [operator]:** Push Tasks 3 and 4. Expected: `netbird-server` runs on `nodecw02`, its init container reports the empty start, `https://vpn.rjst.de/api/setup` answers 403
 - [ ] **Step 8 [operator]:** Create the owner through `kubectl -n netbird-server port-forward svc/netbird-server 8080:80` with a POST to `/api/setup` (email, name and password from a prompt), log in at `https://vpn.rjst.de`, switch on `Settings > Authentication > Local MFA`. Expected: the next login asks for the code
 - [ ] **Step 9 [operator]:** Run `netbird-backup`, `check-backup` and `offsite-sync-backup` once by hand. Expected: all `Complete`, `netbird/restic` is in `/Backups/nodecw`
+- [ ] **Step 10 [operator]:** Push the commit that sets `RESTORE_SNAPSHOT` to `latest`. Expected: the server restarts once, its init container reports `unchanged`
 
 ### Task 5: Operator, internal gateway and devices
 

@@ -93,7 +93,7 @@ vault login -method=oidc role=default
 .\scripts\vault\Generate-Secrets.ps1
 ```
 
-The values come from the random number generator of the system, go to Vault through the standard input of the vault process (the script keeps a byte order mark of a UTF-8 console out of them) and are never printed. The list holds only random values: what has to match reality is typed (see below), database logins come from `db_create.sh`, S3 keys from `setup_rustfs.sh`, the values of the NetBird installer from the installer. **Never replace `security.secret_key` of Forgejo** (it encrypts the database; the script never changes an existing key). A new app adds its lines to the list and runs the script again; a pod reads its secrets at start, so restart it after a change. The server has no Vault CLI and no browser for the login, so the script runs on your PC.
+The values come from the random number generator of the system, go to Vault through the standard input of the vault process (the script keeps a byte order mark of a UTF-8 console out of them) and are never printed. The list holds only random values: what has to match reality is typed (see below), database logins come from `db_create.sh`, S3 keys from `setup_rustfs.sh`. **Never replace `security.secret_key` of Forgejo** (it encrypts the database; the script never changes an existing key). A new app adds its lines to the list and runs the script again; a pod reads its secrets at start, so restart it after a change. The server has no Vault CLI and no browser for the login, so the script runs on your PC.
 
 ### Sync with KeePassXC
 
@@ -170,6 +170,12 @@ read -rsp 'Hetzner Cloud API token (DNS read/write): ' token; echo; kv_set -moun
 read -rsp 'NetBird Management API token: ' token; echo; kv_set -mount=argocd netbird api_key="$token"
 ```
 
+The keys of the NetBird server have a fixed format. **Never change `store_encryption_key`**, the data becomes unreadable (also keep it in the password manager):
+
+```bash
+vault kv put -mount=argocd -cas=0 netbird-server "auth_secret=$(gen 43)" "store_encryption_key=$(openssl rand -base64 32)" "session_cookie_key=$(openssl rand -hex 16)"
+```
+
 Database logins come from `databases/postgresql.yaml` (the CronJob `postgresql-apply` runs `db_create`, which stores the owner's password in `databases/...`), so the database must be created first:
 
 ```bash
@@ -181,6 +187,7 @@ kv_set -mount=argocd developer-portal database.username=developer_portal_owner "
 |---|---|
 | `argocd/data/hetzner` | `token` (Hetzner Cloud API token, DNS read/write) |
 | `argocd/data/netbird` | `api_key` (NetBird Management API token) |
+| `argocd/data/netbird-server` | `auth_secret`, `store_encryption_key`, `session_cookie_key` |
 | `argocd/data/prometheus` | `password` (Grafana admin), `oidc.client_secret` (Keycloak client `grafana`), `discord_webhook_url` (Alertmanager) |
 | `argocd/data/argocd` | `oidc.client_secret` (client `argocd`) |
 | `argocd/data/vault` | `oidc.client_secret` (client `vault`) |
