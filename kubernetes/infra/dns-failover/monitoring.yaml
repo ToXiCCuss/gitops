@@ -1,0 +1,55 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: dns-failover
+  namespace: dns-failover
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dns-failover
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+
+---
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dns-failover
+  namespace: dns-failover
+spec:
+  groups:
+    - name: dns-failover
+      rules:
+        - alert: DnsFailoverAddressRemoved
+          expr: increase(dns_failover_removals_total[10m]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: A node address was removed from the public DNS records
+            description: Check which node fails (metric dns_failover_node_healthy) and the log of the dns-failover pod.
+        - alert: DnsFailoverStalled
+          expr: time() - dns_failover_last_success_timestamp_seconds > 300 or absent(dns_failover_last_success_timestamp_seconds)
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: The DNS failover has not finished a run for 5 minutes
+            description: Without it a lost node stays in DNS. Check the pod log (Hetzner API, token).
+        - alert: DnsFailoverNoMajority
+          expr: dns_failover_no_majority == 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Most nodes fail the health check
+            description: The records stay unchanged on purpose. Either most public gateways are down or the pod of the check is cut off itself.
+        - alert: DnsFailoverDegraded
+          expr: min(dns_failover_record_addresses) < 3
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: A public DNS record has fewer than three node addresses for 30 minutes

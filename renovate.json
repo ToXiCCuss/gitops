@@ -16,6 +16,7 @@
     "managerFilePatterns": [
       "/^kubernetes/[^/]+/kubectl/.+\\.yaml$/",
       "/^kubernetes/[^/]+/helm/.+\\.yaml$/",
+      "/^kubernetes/infra/dns-failover/.+\\.yaml$/",
       "/^kubernetes/argocd-values\\.yaml$/"
     ]
   },

@@ -1,0 +1,53 @@
+# Unit tests of kubernetes/infra/dns-failover/monitoring.yaml, run by alerts-test.sh.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: everything is fine
+    interval: 1m
+    input_series:
+      - {series: 'dns_failover_last_success_timestamp_seconds', values: '0+60x60'}
+      - {series: 'dns_failover_no_majority', values: '0x60'}
+      - {series: 'dns_failover_removals_total', values: '0x60'}
+      - {series: 'dns_failover_record_addresses{zone="rjst.de", name="*.cloud"}', values: '3x60'}
+    alert_rule_test:
+      - {eval_time: 50m, alertname: DnsFailoverStalled, exp_alerts: []}
+      - {eval_time: 50m, alertname: DnsFailoverNoMajority, exp_alerts: []}
+      - {eval_time: 50m, alertname: DnsFailoverDegraded, exp_alerts: []}
+      - {eval_time: 50m, alertname: DnsFailoverAddressRemoved, exp_alerts: []}
+
+  - name: one zone cannot be updated any more
+    interval: 1m
+    input_series:
+      - {series: 'dns_failover_last_success_timestamp_seconds', values: '0+60x10 600x50'}
+    alert_rule_test:
+      - {eval_time: 14m, alertname: DnsFailoverStalled, exp_alerts: []}
+      - eval_time: 20m
+        alertname: DnsFailoverStalled
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "The DNS failover has not finished a run for 5 minutes", description: "Without it a lost node stays in DNS. Check the pod log (Hetzner API, token)."}
+
+  - name: a node is lost and stays away
+    interval: 1m
+    input_series:
+      - {series: 'dns_failover_removals_total', values: '0x9 1x50'}
+      - {series: 'dns_failover_record_addresses{zone="rt-games.de", name="@"}', values: '3x9 2x50'}
+      - {series: 'dns_failover_record_addresses{zone="rjst.de", name="*.cloud"}', values: '3x60'}
+      - {series: 'dns_failover_no_majority', values: '0x9 1x50'}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: DnsFailoverAddressRemoved
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "A node address was removed from the public DNS records", description: "Check which node fails (metric dns_failover_node_healthy) and the log of the dns-failover pod."}
+      - eval_time: 14m
+        alertname: DnsFailoverNoMajority
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Most nodes fail the health check", description: "The records stay unchanged on purpose. Either most public gateways are down or the pod of the check is cut off itself."}
+      - {eval_time: 30m, alertname: DnsFailoverDegraded, exp_alerts: []}
+      - eval_time: 45m
+        alertname: DnsFailoverDegraded
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "A public DNS record has fewer than three node addresses for 30 minutes"}

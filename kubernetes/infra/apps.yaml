@@ -45,3 +45,28 @@ spec:
     automated:
       prune: true
       selfHeal: true
+
+---
+
+# Kustomize folder (the script is generated into a ConfigMap), so it cannot live in infra/kubectl, which is
+# applied as plain manifests. Same wave as infra-kubectl: it needs the public Gateway of kube-istio-public.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: infra-dns-failover
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  destination:
+    namespace: dns-failover
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    repoURL: https://github.com/ToXiCCuss/gitops.git
+    targetRevision: master
+    path: kubernetes/infra/dns-failover
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

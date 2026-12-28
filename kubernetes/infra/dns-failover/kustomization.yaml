@@ -1,0 +1,13 @@
+# DNS failover: keeps only healthy node addresses in the public A records at Hetzner.
+# Operation: docs/dns-failover.md. Tests: python -m unittest in this folder.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - dns-failover.yaml
+  - health-route.yaml
+  - monitoring.yaml
+configMapGenerator:
+  - name: dns-failover-script
+    namespace: dns-failover
+    files:
+      - dns_failover.py

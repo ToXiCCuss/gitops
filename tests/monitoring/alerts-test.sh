@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# The alerts fire when they should and stay quiet otherwise: every alert-rules*.yaml of the monitoring against the cases in
-# tests/monitoring/*-alerts.yaml. Needs Docker and python with PyYAML, changes nothing. Usage: alerts-test.sh
+# The alerts fire when they should and stay quiet otherwise: every alert-rules*.yaml of the monitoring and the rules of the DNS
+# failover against the cases in tests/monitoring/*-alerts.yaml. Needs Docker and python with PyYAML, changes nothing. Usage: alerts-test.sh
 set -euo pipefail
 
 REPOSITORY_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 readonly REPOSITORY_ROOT
 readonly RULES_DIRECTORY="$REPOSITORY_ROOT/kubernetes/monitoring/kubectl"
+readonly DNS_FAILOVER_RULES="$REPOSITORY_ROOT/kubernetes/infra/dns-failover/monitoring.yaml"
 readonly CASES_DIRECTORY="$REPOSITORY_ROOT/tests/monitoring"
 readonly PROMETHEUS_IMAGE="prom/prometheus:v3.17.0"
 
@@ -16,10 +17,11 @@ import json, sys, yaml
 groups = []
 for path in sys.argv[1:]:
     with open(path, encoding="utf-8") as file:
-        groups += [group for rule in yaml.safe_load_all(file) if rule for group in rule["spec"]["groups"]]
+        rules = [document for document in yaml.safe_load_all(file) if document and document["kind"] == "PrometheusRule"]
+    groups += [group for rule in rules for group in rule["spec"]["groups"]]
 names = [group["name"] for group in groups]
 assert len(names) == len(set(names)), f"a group exists twice: {names}"
-print(json.dumps({"groups": groups}))' "$RULES_DIRECTORY"/alert-rules*.yaml
+print(json.dumps({"groups": groups}))' "$RULES_DIRECTORY"/alert-rules*.yaml "$DNS_FAILOVER_RULES"
 }
 
 main() {

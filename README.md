@@ -108,6 +108,7 @@ Schedule, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Keycloak and OIDC logins | [docs/keycloak.md](docs/keycloak.md) |
 | Forgejo, Developer Portal | [docs/apps.md](docs/apps.md) |
 | Renovate | [docs/updates.md](docs/updates.md) |
+| DNS failover of the public records | [docs/dns-failover.md](docs/dns-failover.md) |
 
 ## Quick commands
 

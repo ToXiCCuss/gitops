@@ -49,8 +49,8 @@
 - [x] **Step 1:** In `k3s_nodes.yml`, task "Every node gets the shared flags", assert `k3s_config['kube-apiserver-arg'] == ['default-not-ready-toleration-seconds=60', 'default-unreachable-toleration-seconds=60']`. Run it for the three hosts. Expected: FAIL, the key is missing
 - [x] **Step 2:** Add `kube-apiserver-arg` with both values to `k3s_config`. Expected: PASS for `nodecw01` to `nodecw03`
 - [x] **Step 3:** Docs: concept, point "Shorter toleration" (all pods, no longer only Grafana and Argo CD). `docs/ansible.md`, new row in the table of k3s settings. Commit `feat(ansible): move pods off a dead node after 60 seconds`
-- [ ] **Step 4 [operator]:** Push. Then on `nodecw03`, `nodecw02`, `nodecw01`, each only when the one before is healthy again: dry run (`--tags k3s --check --diff`, expected: only `config.yaml` changes), then apply. k3s restarts once, the pods keep running
-- [ ] **Step 5 [operator]:** Pods get the value only when they are created, so restart the Deployments once. Expected: afterwards their pods show `60` in `tolerationSeconds`
+- [x] **Step 4 [operator]:** Push. Then on `nodecw03`, `nodecw02`, `nodecw01`, each only when the one before is healthy again: dry run (`--tags k3s --check --diff`, expected: only `config.yaml` changes), then apply. k3s restarts once, the pods keep running
+- [x] **Step 5 [operator]:** Pods get the value only when they are created, so restart the Deployments once. Expected: afterwards their pods show `60` in `tolerationSeconds`
 
   ```powershell
   foreach ($namespace in 'argocd','developer-portal','cert-manager','keda','vault-config-operator','alloy') { kubectl --context nodecw -n $namespace rollout restart deployment }
@@ -73,7 +73,7 @@
   ```
 
   Merge it into the existing key `spring-boot`. Expected with `helm template`: two replicas in `prod`, one in `dev`. Commit and push
-- [ ] **Step 5 [operator]:** Start `deploy.yml` for `prod` with the running versions (`rt-games-frontend` 1.0.3, `er-launcher-service` 1.2.4, `edgerunner-service` 0.3.4). Expected: green, `kubectl --context nodecw -n prod get pods -o wide` shows the two pods of every app on different nodes. If not: delete one of the two
+- [x] **Step 5 [operator]:** Start `deploy.yml` for `prod` with the running versions (`rt-games-frontend` 1.0.3, `er-launcher-service` 1.2.4, `edgerunner-service` 0.3.4). Expected: green, `kubectl --context nodecw -n prod get pods -o wide` shows the two pods of every app on different nodes. If not: delete one of the two
 - [ ] **Step 6 [operator]:** Log in with the launcher twice and download once. Expected: works, no `ERROR` in the logs of both pods
 
 ### Task 3: Keycloak with two instances
@@ -89,7 +89,7 @@
 - [x] **Step 2:** Run it. Expected: FAIL at the first assertion, there is only one instance
 - [x] **Step 3:** In `keycloak.yaml`: `replicas: 2`, `updateStrategy: OnDelete`, `cache.stack: default`, remove `KC_CACHE` and the two comments that explain the single instance. Expected: PASS
 - [x] **Step 4:** Docs: `keycloak.md` (two pods, no longer "never two instances against one database", section "A lost node"), `updates.md` (after the merge of a Keycloak update delete both pods), concept (row Keycloak). Commit `feat(keycloak): run two instances`
-- [ ] **Step 5 [operator]:** Push, wait until `keycloak-1` is ready, then delete both pods once. `keycloak-0` still runs with `KC_CACHE=local`. No login for about 1 to 2 minutes
+- [x] **Step 5 [operator]:** Push, wait until `keycloak-1` is ready, then delete both pods once. `keycloak-0` still runs with `KC_CACHE=local`. No login for about 1 to 2 minutes
 
   ```powershell
   kubectl --context nodecw -n keycloak delete pod keycloak-0 keycloak-1
@@ -103,7 +103,7 @@
 
 **Interfaces:** new setting `RECORDS`, a list of `<zone>/<name>`, replaces `ZONE` and `RECORD_NAMES`. `@dataclass(frozen=True) class Record: zone: str; name: str`. `HetznerDns(token, opener)`, `record_addresses(record: Record)`, `set_record_addresses(record: Record, addresses)`. The metric `dns_failover_record_addresses` gets the label `zone` next to `name`
 
-- [ ] **Step 1 [operator]:** Check that a pod reaches the public address of every node, also of its own (Review Focus 3). Expected: nine times `404` (the gateway answers, an unknown path):
+- [x] **Step 1 [operator]:** Check that a pod reaches the public address of every node, also of its own (Review Focus 3). Expected: nine times `404` (the gateway answers, an unknown path):
 
   ```powershell
   foreach ($node in 'nodecw01','nodecw02','nodecw03') {
@@ -115,17 +115,17 @@
   ```
 
   Any other answer for the own node: stop, the check has to run differently
-- [ ] **Step 2:** Copy the folder from `gitops-prod` unchanged. Run `python -m unittest -v`. Expected: all tests pass
-- [ ] **Step 3:** Write the new tests. Expected: FAIL
+- [x] **Step 2:** Copy the folder from `gitops-prod` unchanged. Run `python -m unittest -v`. Expected: all tests pass
+- [x] **Step 3:** Write the new tests. Expected: FAIL
   - `test_reads_records_of_two_zones`: `RECORDS="rjst.de/*.cloud,rt-games.de/@,rt-games.de/www"` gives three `Record`
   - `test_rejects_a_record_without_a_zone`: `RECORDS="www"` raises `ConfigurationError`
   - `test_removes_a_dead_node_from_both_zones`: two failed runs, then none of the three records holds the address
   - `test_leaves_records_alone_when_most_checks_fail`: two of three nodes fail four times, no call of `set_record_addresses`
   - `test_an_error_in_one_zone_does_not_stop_the_other`: the first zone raises `OSError`, the record of the second is still changed and the run counts as failed
   - `test_stays_live_while_the_api_hangs`: interval 10 s, last loop 60 s ago, `/healthz` answers 200; 130 s ago, 503
-- [ ] **Step 4:** Change `dns_failover.py`. The majority replaces the rule "no healthy node", the metric and the alert `DnsFailoverNoHealthyNode` become `dns_failover_no_majority` and `DnsFailoverNoMajority`. Liveness limit: `max(interval * 3, 120)`. Expected: all tests pass
-- [ ] **Step 5:** Manifests: `RECORDS` as above, `INTERVAL_SECONDS` `10`, `NODE_ADDRESSES` with the three `public_address` of `k3s_nodes`, `REQUEST_TIMEOUT_SECONDS` stays 5. Three records every 10 s are 1080 requests per hour, the limit of Hetzner is 3600 per project. A promtool case in `tests/monitoring/` for `DnsFailoverStalled`, `DnsFailoverNoMajority` and `DnsFailoverDegraded`. `kustomize build`, `kubeconform`, `istioctl analyze`, `yamllint`
-- [ ] **Step 6:** Docs: `docs/dns-failover.md` from the README of `gitops-prod`, token in `vault.md`. Commit `feat(infra): take dead nodes out of the public DNS records`
+- [x] **Step 4:** Change `dns_failover.py`. The majority replaces the rule "no healthy node", the metric and the alert `DnsFailoverNoHealthyNode` become `dns_failover_no_majority` and `DnsFailoverNoMajority`. Liveness limit: `max(interval * 3, 120)`. Expected: all tests pass
+- [x] **Step 5:** Manifests: `RECORDS` as above, `INTERVAL_SECONDS` `10`, `NODE_ADDRESSES` with the three `public_address` of `k3s_nodes`, `REQUEST_TIMEOUT_SECONDS` stays 5. Three records every 10 s are 1080 requests per hour, the limit of Hetzner is 3600 per project. A promtool case in `tests/monitoring/` for `DnsFailoverStalled`, `DnsFailoverNoMajority` and `DnsFailoverDegraded`. `kustomize build`, `kubeconform`, `istioctl analyze`, `yamllint`
+- [x] **Step 6:** Docs: `docs/dns-failover.md` from the README of `gitops-prod`, token in `vault.md`. Commit `feat(infra): take dead nodes out of the public DNS records`
 - [ ] **Step 7 [operator]:** In the Hetzner console create an API token (read and write) in the project that holds **both** zones, only for this job, and store it in Vault as `argocd/dns-failover`, key `token`, typed. Two projects: stop, the job then needs two tokens
 - [ ] **Step 8 [operator]:** Push. Expected: `dns_failover_node_healthy` is 1 for three addresses, `dns_failover_record_addresses` is 3 for three records, no `WARNING record` in the log, no change in the DNS
 

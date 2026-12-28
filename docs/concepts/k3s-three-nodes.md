@@ -120,12 +120,12 @@ Calculated, except for PostgreSQL. Part 7 measures it from outside.
 |---|---|
 | Planned restart, one node after the other | apps with two replicas keep answering, single requests and the change of the primary may stall for a moment |
 | Node lost, browser | about every third request tries the dead address first, most browsers then take the next one: slower, not down |
-| Node lost, clients that only use the first address | fail for about 2 minutes: two checks 30 s apart and a TTL of 60 s. About 3 to 4 minutes if the DNS failover itself ran on the lost node |
+| Node lost, clients that only use the first address | fail for about 85 s: two checks 10 s apart and a TTL of 60 s. About 3 minutes if the DNS failover itself ran on the lost node |
 | Node of the PostgreSQL primary lost | everything that needs the database stops for 70 to 80 s, about 2.5 minutes if that server also watched the nodes, about 3 minutes if it is frozen instead of off. Reads as well (the apps use `postgresql-rw`) |
 | Node of RustFS lost | `er-launcher` has no file storage until the node is back |
 | Whole location lost | everything is down (non-goal). ZAP had two such outages: about 12 minutes on 2026-10-25, about 4 hours on 2026-12-10 ([k3s-ha-cluster.md](k3s-ha-cluster.md)) |
 
-The DNS failover of `gitops-prod` only knows one zone (`ZONE: rjst.de` with `*.cloud`, `@`, `www`). **`rt-games.de` and `www.rt-games.de` have to be added**, otherwise a dead address stays in their records until it is removed by hand. `vpn.rjst.de` stays out on purpose.
+The [DNS failover](../dns-failover.md) covers `*.cloud.rjst.de`, `rt-games.de` and `www.rt-games.de`. `vpn.rjst.de` stays out on purpose.
 
 ### PostgreSQL and the database Job
 

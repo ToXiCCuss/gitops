@@ -1,0 +1,24 @@
+# Health route the DNS failover checks on every node: answered by the public ingress gateway itself
+# (directResponse, no backend), so a broken app never counts as a broken node.
+# The wildcard certificate *.cloud.rjst.de of the Gateway istio-system/public covers this host; it needs no DNS record,
+# the job connects to each node address directly.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: node-health
+  namespace: istio-system
+spec:
+  hosts:
+    - node-health.cloud.rjst.de
+  gateways:
+    - istio-system/public
+  http:
+    - match:
+        - uri:
+            exact: /healthz
+      directResponse:
+        status: 200
+        body:
+          string: "ok\n"
+    - directResponse:
+        status: 404

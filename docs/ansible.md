@@ -107,7 +107,7 @@ Role `wireguard`. The interface `wg0` has a fixed address (`cluster_address`), e
 | Keys | the role creates the private key on the host (`/etc/wireguard/wg0.key`, root only, never leaves it) and stops with the public key in the message. The public key is no secret and belongs into `k3s_nodes` |
 | New node | add it to `k3s_nodes` without a key, run the playbook there, add the printed key, run the playbook on **every** node |
 | Change of peers | reload, the interface stays. **Do not restart** `wg-quick@wg0`: the pod network goes with the interface until k3s restarts |
-| Public IP of one node changes | heals by itself. Afterwards correct `public_address` in Git, run the playbook on every node, update the DNS records |
+| Public IP of one node changes | heals by itself. Afterwards correct `public_address` in Git, run the playbook on every node, update the [DNS failover](dns-failover.md#change) and the DNS records |
 | Public IPs of several nodes change at once | these nodes do not find each other: correct `public_address` in Git and run the playbook with `--tags wireguard` on them |
 | Check | `wg show wg0`: a handshake younger than 3 minutes for every peer |
 
