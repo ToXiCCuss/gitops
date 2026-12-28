@@ -28,7 +28,7 @@
 | Keycloak | two instances, cluster over the database (`jdbc-ping`, the default) | a Deployment is not possible with the chart. Sessions are in the database and survive |
 | Keycloak updates | `updateStrategy: OnDelete` | a new minor version must not join the old one: both pods are deleted together after the merge. A rolling update would mix them |
 | Argo CD controller | stays one StatefulSet pod | Kubernetes does not replace it on a dead node. Only syncs wait. The taint `out-of-service` frees it by hand |
-| etcd snapshots to the S3 | **dropped, to be confirmed by the operator** | every node already keeps its own snapshots, twice a day. The S3 is in the same cluster: when all three nodes are lost, it is lost too. The copy would put every Secret in plain text into one more place |
+| etcd snapshots to the S3 | **dropped** (operator, 2026-12-28) | every node already keeps its own snapshots, twice a day. The S3 is in the same cluster: when all three nodes are lost, it is lost too. The copy would put every Secret in plain text into one more place |
 | DNS records | `*.cloud` in `rjst.de`, `@` and `www` in `rt-games.de` | `rjst.de` and `www.rjst.de` have no A record on purpose, `vpn.rjst.de` belongs to one node |
 | DNS failover, safety | changes only while a majority of the nodes passes | when most checks fail, the checker is cut off itself. With a check every 10 s the gap of 2026-12-28 would otherwise have emptied the records down to one address |
 
