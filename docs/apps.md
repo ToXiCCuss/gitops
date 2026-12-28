@@ -37,6 +37,7 @@ Builds and deploys all own applications, see [forgejo-actions.md](concepts/forge
 
 - Check after the sync: `kubectl -n forgejo-runner get scaledjob` shows `READY True`. `False`: token or address wrong, see `kubectl -n keda logs deploy/keda-operator`
 - The Application `cicd-kubectl` stays `Progressing` until the first `maven` job has bound the volume `maven-repo` and the first `tauri` job the volume `tauri-cache`
+- **Network:** the builds run foreign code, so NetworkPolicy `cicd/kubectl/forgejo-runner-network-policy.yaml` limits what they reach: Forgejo, Vault, the API server, their test containers and the Internet, nothing else in the cluster and no node. A job that needs another service of the cluster needs a rule there, without it the connection runs into a timeout. New public address of a node: change it there too
 - A new image gets a new tag here, the pods do not pull an existing tag again
 - Replace the token: write the new one to Vault, Hard Refresh of the Application `secrets`, delete the old one in Forgejo
 

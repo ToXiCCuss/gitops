@@ -1,0 +1,96 @@
+# What the builds of Forgejo Actions may connect to. They run foreign code (npm, Maven, build scripts), so inside the cluster
+# they reach only what a job needs, everything else is refused, also the nodes themselves. A job that needs another service of
+# the cluster needs a rule here (docs/apps.md, section Actions).
+# Tests: tests/network/policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forgejo-runner
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # Forgejo: Git, API and registry. 8453 is its port of the internal gateway (kubernetes/cicd/kubectl/forgejo.yaml)
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-internal}
+      ports:
+        - {protocol: TCP, port: 8453}
+    # The login of the registry (action vault-secrets)
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: vault}
+      ports:
+        - {protocol: TCP, port: 8200}
+    # The API server on the three nodes: helm of the deploy jobs, kubedock
+    - to:
+        - ipBlock: {cidr: 10.254.0.11/32}
+        - ipBlock: {cidr: 10.254.0.12/32}
+        - ipBlock: {cidr: 10.254.0.13/32}
+      ports:
+        - {protocol: TCP, port: 6443}
+    # The containers of the integration tests, on any port
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: testcontainers}
+    # The Internet, without the private networks and without the public addresses of the nodes: their firewall trusts the pods
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 89.106.75.197/32
+              - 5.231.252.35/32
+              - 5.249.161.53/32
+
+---
+
+# The containers of the integration tests: each other and the Internet
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: testcontainers
+  namespace: testcontainers
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector: {}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 89.106.75.197/32
+              - 5.231.252.35/32
+              - 5.249.161.53/32

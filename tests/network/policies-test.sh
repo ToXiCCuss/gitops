@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Who reaches PostgreSQL and RustFS: the NetworkPolicies of kubernetes/databases and kubernetes/storage in a local k3d cluster
-# with three nodes. Small servers listen on the ports of the real pods, a pod in every namespace tries all of them.
+# Who reaches PostgreSQL and RustFS, and what the builds reach: the NetworkPolicies of kubernetes/databases, storage and cicd in
+# a local k3d cluster with three nodes. Small servers listen on the ports of the real pods, a pod in every namespace tries them.
 # Needs what tests/postgresql/lib/cluster.sh names. Usage: policies-test.sh (KEEP_TEST_CLUSTER=1 keeps the cluster)
 set -euo pipefail
 
@@ -16,6 +16,10 @@ readonly DATABASE="server.postgresql"
 readonly STORAGE="server.storage"
 readonly DATABASE_PORTS=(5432 8000 9187)
 readonly STORAGE_PORTS=(9000 9001)
+readonly API="kubernetes.default:443"
+readonly INTERNET="one.one.one.one:443"
+readonly RUNNER_POLICIES="$REPOSITORY_ROOT/kubernetes/cicd/kubectl/forgejo-runner-network-policy.yaml"
+readonly GROUP_VARS="$REPOSITORY_ROOT/ansible/group_vars/all/main.yml"
 readonly POLICY_SECONDS=30
 readonly FIRST_CONNECTION_SECONDS=10
 
@@ -37,6 +41,21 @@ declare -A EXPECTED=(
   [istio-system]="$STORAGE:9000"
   [forgejo-runner]=""
   [testcontainers]=""
+)
+
+# Next to PostgreSQL and RustFS: what stands for the rest of the cluster in the test of the builds
+declare -A OTHER_SERVERS=(
+  [vault]="8200 8201"
+  [istio-internal]="8443 8453 8455"
+  [prometheus]="9090"
+  [testcontainers]="5432"
+)
+readonly NODE_PORTS=(6443 10250)
+
+# What the builds reach: registry and Git behind the internal gateway, Vault, the API, their test containers, the Internet
+declare -A EXPECTED_OF_BUILDS=(
+  [forgejo-runner]="$API $INTERNET server.istio-internal:8453 server.testcontainers:5432 server.vault:8200"
+  [testcontainers]="$INTERNET server.testcontainers:5432"
 )
 
 create_namespaces() {
@@ -89,29 +108,67 @@ YAML
 }
 
 start_pods() {
-  local name
+  local name ports
   start_server postgresql "${DATABASE_PORTS[@]}"
   start_server storage "${STORAGE_PORTS[@]}"
+  for name in "${!OTHER_SERVERS[@]}"; do
+    read -ra ports <<<"${OTHER_SERVERS[$name]}"
+    start_server "$name" "${ports[@]}"
+  done
   for name in "${!EXPECTED[@]}"; do start_client "$name"; done
-  kubectl -n postgresql wait pod/server --for=condition=Ready --timeout=120s >/dev/null
-  kubectl -n storage wait pod/server --for=condition=Ready --timeout=120s >/dev/null
+  for name in postgresql storage "${!OTHER_SERVERS[@]}"; do
+    kubectl -n "$name" wait pod/server --for=condition=Ready --timeout=120s >/dev/null
+  done
   for name in "${!EXPECTED[@]}"; do kubectl -n "$name" wait pod/client --for=condition=Ready --timeout=60s >/dev/null; done
 }
 
-# reachable_ports <namespace>: every address that answers, sorted
+# reachable <namespace> <address>...: the addresses that answer, sorted
+reachable() {
+  local namespace="$1"
+  shift
+  # shellcheck disable=SC2016
+  kubectl -n "$namespace" exec client -- sh -c 'for target in "$@"; do
+      (nc -z -w 3 "${target%:*}" "${target##*:}" 2>/dev/null && echo "$target") &
+    done; wait' sh "$@" | LC_ALL=C sort | xargs
+}
+
+# reachable_ports <namespace>: what the pod reaches of PostgreSQL and RustFS
 reachable_ports() {
   local targets=() port
   for port in "${DATABASE_PORTS[@]}"; do targets+=("$DATABASE:$port"); done
   for port in "${STORAGE_PORTS[@]}"; do targets+=("$STORAGE:$port"); done
-  # shellcheck disable=SC2016
-  kubectl -n "$1" exec client -- sh -c 'for target in "$@"; do
-      (nc -z -w 3 "${target%:*}" "${target#*:}" 2>/dev/null && echo "$target") &
-    done; wait' sh "${targets[@]}" | sort | xargs
+  reachable "$1" "${targets[@]}"
+}
+
+node_addresses() {
+  kubectl get nodes -o jsonpath='{.items[*].status.addresses[?(@.type=="InternalIP")].address}'
+}
+
+# reachable_by_builds <namespace>: what the pod reaches of the rest of the cluster, the nodes and the Internet
+reachable_by_builds() {
+  local targets=("$API" "$INTERNET") name port address addresses
+  for name in "${!OTHER_SERVERS[@]}"; do
+    for port in ${OTHER_SERVERS[$name]}; do targets+=("server.$name:$port"); done
+  done
+  addresses=$(node_addresses)
+  # The node of the pod itself is one of them: that way does not leave the host
+  for address in $addresses; do
+    for port in "${NODE_PORTS[@]}"; do targets+=("$address:$port"); done
+  done
+  reachable "$1" "${targets[@]}"
+}
+
+# The API server of the test cluster has another address than the three real ones
+runner_policies() {
+  local api_address
+  api_address=$(kubectl get endpointslices -n default kubernetes -o jsonpath='{.endpoints[0].addresses[0]}')
+  sed -E "s#10\\.254\\.0\\.1[123]/32#$api_address/32#" "$RUNNER_POLICIES"
 }
 
 apply_policies() {
   kubectl apply -f "$(native_path "$REPOSITORY_ROOT/kubernetes/databases/kubectl/kube-postgresql-network-policy.yaml")" \
     -f "$(native_path "$REPOSITORY_ROOT/kubernetes/storage/kubectl/kube-network-policy.yaml")" >/dev/null
+  runner_policies | kubectl apply -f - >/dev/null
 }
 
 runner_is_locked_out() { [[ -z $(reachable_ports forgejo-runner) ]]; }
@@ -125,6 +182,28 @@ test_every_namespace() {
   local name
   for name in $(printf '%s\n' "${!EXPECTED[@]}" | sort); do
     assert_equals "a pod in $name reaches what it needs and nothing else" "${EXPECTED[$name]}" "$(reachable_ports "$name")"
+  done
+}
+
+test_builds() {
+  local name expected api_address
+  api_address=$(kubectl get endpointslices -n default kubernetes -o jsonpath='{.endpoints[0].addresses[0]}')
+  for name in forgejo-runner testcontainers; do
+    expected="${EXPECTED_OF_BUILDS[$name]}"
+    # Behind the Service of the API is the port 6443 of the node
+    [[ $name != forgejo-runner ]] || expected="$api_address:6443 $expected"
+    assert_equals "a build in $name reaches nothing else of the cluster" \
+      "$(tr ' ' '\n' <<<"$expected" | LC_ALL=C sort | xargs)" "$(reachable_by_builds "$name")"
+  done
+}
+
+# The firewall of a node trusts the pods, also when they use its public address
+test_public_addresses_of_nodes() {
+  local address addresses
+  mapfile -t addresses < <(sed -nE 's/^  nodecw.*public_address: ([0-9.]+),.*/\1/p' "$GROUP_VARS")
+  assert_equals "the test finds the public addresses of the three nodes" 3 "${#addresses[@]}"
+  for address in "${addresses[@]}"; do
+    assert_equals "both policies exclude the public address $address" 2 "$(grep -c -- "- $address/32" "$RUNNER_POLICIES")"
   done
 }
 
@@ -145,9 +224,12 @@ main() {
   create_namespaces
   start_pods
   assert_contains "without the policies a build reaches the database" "$DATABASE:5432" "$(reachable_ports forgejo-runner)"
+  assert_contains "without the policies a build reaches the kubelet" ":10250" "$(reachable_by_builds testcontainers)"
   apply_policies
   wait_for_policies
   test_every_namespace
+  test_builds
+  test_public_addresses_of_nodes
   test_new_pod
   finish_tests
 }
