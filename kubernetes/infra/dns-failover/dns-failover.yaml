@@ -23,6 +23,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # The name servers of the node: the job only needs the API of Hetzner. With the DNS of the cluster every second question
+      # stays without an answer while a node with one of its two pods is lost
+      dnsPolicy: Default
       # The default of 300 s would leave the job on a lost node for 5 minutes, exactly when it is needed.
       tolerations:
         - key: node.kubernetes.io/not-ready
