@@ -21,7 +21,7 @@ Reasons and expected times: concept, sections [What happens when a node is lost]
 | PostgreSQL: three instances, `synchronous` (set in part 2) | instances and operator pods are on different nodes |
 | CoreDNS: two pods (`kube-coredns-replicas.yaml`), restart of the Deployment | the pods are on different nodes |
 | Keycloak: two clustered instances, or a Deployment instead of the StatefulSet, whose pod is not replaced while its node is unreachable | the login works again without help after its node was switched off |
-| Toleration of 60 s for Grafana, Valkey, Argo CD | the pod runs on another node about 2 to 3 minutes after its node was switched off |
+| Toleration of 60 s for Grafana, Argo CD | the pod runs on another node about 2 to 3 minutes after its node was switched off |
 | `topologySpread` and `podDisruptionBudget` in `spring-boot-chart` (own repo) | the replicas of every `prod` app are on different nodes |
 | DNS failover for a second zone: `rt-games.de` and `www.rt-games.de` | a gateway that is switched off leaves the records of both zones |
 | DNS failover checks every 10 s instead of 30 s (repo `gitops-prod`) | a dead address leaves the records after about 80 s instead of 2 minutes, TTL included |
