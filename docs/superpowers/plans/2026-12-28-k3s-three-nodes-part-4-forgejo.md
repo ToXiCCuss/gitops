@@ -1,6 +1,6 @@
 # Three-Node Cluster, Part 4: Forgejo and Runners Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Forgejo runs in the new cluster with its old repositories and packages, is backed up every night, and Forgejo Actions builds and publishes again.
 
@@ -58,11 +58,11 @@ Not part of this plan: Spring apps, Developer Portal, Valkey, the repo `gitops-p
 | | 9000 | `postgresql`, `vault`, `netbird-server`, `forgejo` |
 | | 9001 | `istio-internal` (console) |
 
-- [ ] **Step 1:** Write `policies-test.sh` with a k3d cluster (k3s brings the controller) and plain listeners on the ports above, with the labels of the real namespaces. Assert: every row connects; `forgejo-runner` and `testcontainers` reach none of the ports; a new pod in `forgejo` that connects at once succeeds within 10 s of retries. Run it. Expected: FAIL, `forgejo-runner` still connects
-- [ ] **Step 2:** Write both policies, run the test again. Expected: PASS
-- [ ] **Step 3:** `kubeconform`, `yamllint`, docs. Commit `feat(security): let only known apps reach the database and the storage`
-- [ ] **Step 4 [operator]:** Push. Expected: within 10 minutes all targets of the job `postgresql` are up, the login at Keycloak works, `postgresql-rw.pcloud.rjst.de:5432` answers on the PC, `https://s3-admin.pcloud.rjst.de/rustfs/console/` opens
-- [ ] **Step 5 [operator]:** Run each backup once with `kubectl create job --from`: `postgresql-backup`, `vault-backup`, `netbird-backup`, `check-backup`, `offsite-sync-backup`, `rustfs-setup`. Expected: all `Complete`. Otherwise revert the commit
+- [x] **Step 1:** Write `policies-test.sh` with a k3d cluster (k3s brings the controller) and plain listeners on the ports above, with the labels of the real namespaces. Assert: every row connects; `forgejo-runner` and `testcontainers` reach none of the ports; a new pod in `forgejo` that connects at once succeeds within 10 s of retries. Run it. Expected: FAIL, `forgejo-runner` still connects
+- [x] **Step 2:** Write both policies, run the test again. Expected: PASS
+- [x] **Step 3:** `kubeconform`, `yamllint`, docs. Commit `feat(security): let only known apps reach the database and the storage`
+- [x] **Step 4 [operator]:** Push. Expected: within 10 minutes all targets of the job `postgresql` are up, the login at Keycloak works, `postgresql-rw.pcloud.rjst.de:5432` answers on the PC, `https://s3-admin.pcloud.rjst.de/rustfs/console/` opens
+- [x] **Step 5 [operator]:** Run each backup once with `kubectl create job --from`: `postgresql-backup`, `vault-backup`, `netbird-backup`, `check-backup`, `offsite-sync-backup`, `rustfs-setup`. Expected: all `Complete`. Otherwise revert the commit
 
 ### Task 2: Nodes find the registry
 
@@ -70,11 +70,11 @@ Not part of this plan: Spring apps, Developer Portal, Valkey, the repo `gitops-p
 
 **Interfaces:** Produces `k3s_registry_address: 10.43.0.53` and `k3s_registry_host: forgejo.pcloud.rjst.de`. Task 3 gives `gw-forgejo` the same address.
 
-- [ ] **Step 1:** Extend `tests/k3s_nodes.yml`: the address is inside `10.43.0.16`–`10.43.0.255` and equals `clusterIP` of `gw-forgejo` in the manifest (path as a variable: parked now, `cicd` after Task 3). Run it for the three hosts. Expected: FAIL
-- [ ] **Step 2:** Add the task to the role: `lineinfile` for `/etc/hosts` and `/etc/cloud/templates/hosts.debian.tmpl`, `regexp` on the host name, tag `k3s_registry`, no restart of k3s. Set `clusterIP: 10.43.0.53` in the manifest. Run the test. Expected: PASS
-- [ ] **Step 3:** `ansible-playbook --syntax-check`, docs. Commit `feat(ansible): let the nodes find the registry of Forgejo`
-- [ ] **Step 4 [operator]:** On each node dry run (`--check --diff --tags k3s_registry`), then apply. Expected: only the two files change, k3s keeps running
-- [ ] **Step 5 [operator]:** Restart `nodecw01`, wait until all its pods run. Expected: `getent hosts forgejo.pcloud.rjst.de` answers `10.43.0.53` on it
+- [x] **Step 1:** Extend `tests/k3s_nodes.yml`: the address is inside `10.43.0.16`–`10.43.0.255` and equals `clusterIP` of `gw-forgejo` in the manifest (path as a variable: parked now, `cicd` after Task 3). Run it for the three hosts. Expected: FAIL
+- [x] **Step 2:** Add the task to the role: `lineinfile` for `/etc/hosts` and `/etc/cloud/templates/hosts.debian.tmpl`, `regexp` on the host name, tag `k3s_registry`, no restart of k3s. Set `clusterIP: 10.43.0.53` in the manifest. Run the test. Expected: PASS
+- [x] **Step 3:** `ansible-playbook --syntax-check`, docs. Commit `feat(ansible): let the nodes find the registry of Forgejo`
+- [x] **Step 4 [operator]:** On each node dry run (`--check --diff --tags k3s_registry`), then apply. Expected: only the two files change, k3s keeps running
+- [x] **Step 5 [operator]:** Restart `nodecw01`, wait until all its pods run. Expected: `getent hosts forgejo.pcloud.rjst.de` answers `10.43.0.53` on it
 
 ### Task 3: Forgejo with restore, backup and alerts
 
@@ -90,15 +90,15 @@ Changes to the moved files:
 - `forgejo-backup.yaml`: `PGHOST` the same host, `RESTIC_REPOSITORY: s3:http://rustfs.storage.svc.cluster.local:9000/forgejo/restic` in both CronJobs; `installPackages` with `INSTALL_TIMEOUT_SECONDS=60` and three attempts like `kube-netbird-backup.yaml`; `restic unlock` instead of `restic init`, before Forgejo is stopped; comments without `docker01`
 - `alert-rules-backups.yaml`: `forgejo-backup` in every rule of the group, 26 h in `BackupTooOld`
 
-- [ ] **Step 1:** Write `forgejo-backup-test.sh` after the pattern of `tests/netbird/backup-test.sh`: the scripts of the ConfigMap, a local RustFS, PostgreSQL 18, a `kubectl` that only records its calls. Cases: backup and restore bring back a file and a table row changed in between; a missing repository ends with an error, creates none and never calls `scale --replicas=0`; a failing `pg_dump` and a TERM during the backup both end with `scale --replicas=1`; a failing `psql` leaves Forgejo at 0, a second restore succeeds. Run it. Expected: FAIL at the missing repository
-- [ ] **Step 2:** Add the missing cases: `network-test.sh` reads `common.sh` together with `backup.sh`; `backups-alerts.yaml` gets a failed, an old and a missing `forgejo-backup`, and `ForgejoStopped` after 15 minutes but not during a backup. Run both. Expected: FAIL
-- [ ] **Step 3:** Move and change the files. Run the three tests, `stack-test.sh`, `helm template`, `kubeconform`, `istioctl analyze`, `yamllint`, and `git grep -n "docker01\|server\.lan" kubernetes/cicd`. Expected: tests pass, no match
-- [ ] **Step 4:** Docs: restore steps, the backup in the table and no longer under "Not covered", listeners 8453 and 8455 as deployed, `forgejo/` instead of `jenkins/`. Commit `feat(cicd): run Forgejo in the new cluster`
-- [ ] **Step 5 [operator]:** Check the keys in Vault, names only. Expected in `argocd/forgejo`: `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.username`, `database.password`, `backup.restic_password`, `backup.s3_access_key`, `backup.s3_secret_key`, `runner.registration_token`; in `forgejo/pipeline`: `FORGEJO_USERNAME`, `FORGEJO_TOKEN`
-- [ ] **Step 6 [operator]:** Push, wait until the Secret `forgejo-backup` exists, then apply `kubernetes/kube-app-cicd.yaml` once in the context `nodecw`. Expected: `forgejo` is `Healthy` with an empty volume. Go on with Step 7 at once, in any case before 02:00 UTC: a backup now would make the empty volume the newest snapshot
-- [ ] **Step 7 [operator]:** Start the restore: `kubectl --context nodecw -n forgejo create job forgejo-restore-now --from=cronjob/forgejo-restore`. Expected: the list in the log ends with a snapshot from 2026-12-27, made before this push (the last change of a repository was on 2026-12-26), and the log ends with `Restore of latest finished`; the database counts 12 repositories, 19 packages, 7 users
-- [ ] **Step 8 [operator]:** Expected: login through Keycloak; `git fetch` over SSH in `E:\Projects\cicd-library-forgejo` without a changed host key and `git status` equal to `origin/master`; on every node `crictl pull forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0` works
-- [ ] **Step 9 [operator]:** Run `forgejo-backup`, then `check-backup`. Expected: both `Complete`, Forgejo is back after 1 to 2 minutes, no alert
+- [x] **Step 1:** Write `forgejo-backup-test.sh` after the pattern of `tests/netbird/backup-test.sh`: the scripts of the ConfigMap, a local RustFS, PostgreSQL 18, a `kubectl` that only records its calls. Cases: backup and restore bring back a file and a table row changed in between; a missing repository ends with an error, creates none and never calls `scale --replicas=0`; a failing `pg_dump` and a TERM during the backup both end with `scale --replicas=1`; a failing `psql` leaves Forgejo at 0, a second restore succeeds. Run it. Expected: FAIL at the missing repository
+- [x] **Step 2:** Add the missing cases: `network-test.sh` reads `common.sh` together with `backup.sh`; `backups-alerts.yaml` gets a failed, an old and a missing `forgejo-backup`, and `ForgejoStopped` after 15 minutes but not during a backup. Run both. Expected: FAIL
+- [x] **Step 3:** Move and change the files. Run the three tests, `stack-test.sh`, `helm template`, `kubeconform`, `istioctl analyze`, `yamllint`, and `git grep -n "docker01\|server\.lan" kubernetes/cicd`. Expected: tests pass, no match
+- [x] **Step 4:** Docs: restore steps, the backup in the table and no longer under "Not covered", listeners 8453 and 8455 as deployed, `forgejo/` instead of `jenkins/`. Commit `feat(cicd): run Forgejo in the new cluster`
+- [x] **Step 5 [operator]:** Check the keys in Vault, names only. Expected in `argocd/forgejo`: `admin.password`, `oidc.client_secret`, `security.secret_key`, `security.internal_token`, `database.username`, `database.password`, `backup.restic_password`, `backup.s3_access_key`, `backup.s3_secret_key`, `runner.registration_token`; in `forgejo/pipeline`: `FORGEJO_USERNAME`, `FORGEJO_TOKEN`
+- [x] **Step 6 [operator]:** Push, wait until the Secret `forgejo-backup` exists, then apply `kubernetes/kube-app-cicd.yaml` once in the context `nodecw`. Expected: `forgejo` is `Healthy` with an empty volume. Go on with Step 7 at once, in any case before 02:00 UTC: a backup now would make the empty volume the newest snapshot
+- [x] **Step 7 [operator]:** Start the restore: `kubectl --context nodecw -n forgejo create job forgejo-restore-now --from=cronjob/forgejo-restore`. Expected: the list in the log ends with a snapshot from 2026-12-27, made before this push (the last change of a repository was on 2026-12-26), and the log ends with `Restore of latest finished`; the database counts 12 repositories, 19 packages, 7 users
+- [x] **Step 8 [operator]:** Expected: login through Keycloak; `git fetch` over SSH in `E:\Projects\cicd-library-forgejo` without a changed host key and `git status` equal to `origin/master`; on every node `crictl pull forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0` works
+- [x] **Step 9 [operator]:** Run `forgejo-backup`, then `check-backup`. Expected: both `Complete`, Forgejo is back after 1 to 2 minutes, no alert
 
 ### Task 4: Runners
 
@@ -106,14 +106,14 @@ Changes to the moved files:
 
 **Interfaces:** Consumes Forgejo and its images from Task 3, the Vault role `ci` with `forgejo/data/*` (live).
 
-- [ ] **Step 1:** Move the files, `kubeconform`, `helm template`, `yamllint`, `policies-test.sh`. Expected: pass. Commit `feat(cicd): run the runners of Forgejo Actions in the new cluster`
-- [ ] **Step 2 [approval, other repo]:** In `cicd-library` change the default of `path` from `jenkins/data/jenkins` to `forgejo/data/pipeline`, also in the README. Commit `fix: read the pipeline secrets from the new Vault path`
-- [ ] **Step 3 [operator]:** Push `cicd-library`. Its workflow `verify` waits for a runner, that is expected
-- [ ] **Step 4 [operator]:** Push this repo. Expected: `keda` is `Healthy`, `kubectl -n forgejo-runner get scaledjob` shows six times `READY True` (`cicd-kubectl` may fail at first, it is tried again until the CRDs and namespaces exist), the waiting `verify` turns green
-- [ ] **Step 5 [operator]:** Start a build of `spring-boot-chart` (`master`): labels `maven` and `helm`, Vault login, push to the registry. Expected: green, the package `spring-boot-chart` has a new date
-- [ ] **Step 6 [operator]:** Push an empty commit to a new branch `feature/new-cluster` of `forgejo-example`: labels `maven`, `buildpacks`, `helm`, no deploy. Expected: green, `deploy-dev` skipped
-- [ ] **Step 7 [operator]:** Start the build of `rt-games-launcher`. Expected: green. It binds `tauri-cache`, until then `cicd-kubectl` stays `Progressing` and `ArgoAppProgressingTooLong` may fire
-- [ ] **Step 8:** Check from a pod with the labels of a runner that `postgresql-rw.postgresql:5432` and `rustfs.storage:9000` do not answer
+- [x] **Step 1:** Move the files, `kubeconform`, `helm template`, `yamllint`, `policies-test.sh`. Expected: pass. Commit `feat(cicd): run the runners of Forgejo Actions in the new cluster`
+- [x] **Step 2 [approval, other repo]:** In `cicd-library` change the default of `path` from `jenkins/data/jenkins` to `forgejo/data/pipeline`, also in the README. Commit `fix: read the pipeline secrets from the new Vault path`
+- [x] **Step 3 [operator]:** Push `cicd-library`. Its workflow `verify` waits for a runner, that is expected
+- [x] **Step 4 [operator]:** Push this repo. Expected: `keda` is `Healthy`, `kubectl -n forgejo-runner get scaledjob` shows six times `READY True` (`cicd-kubectl` may fail at first, it is tried again until the CRDs and namespaces exist), the waiting `verify` turns green
+- [x] **Step 5 [operator]:** Start a build of `spring-boot-chart` (`master`): labels `maven` and `helm`, Vault login, push to the registry. Expected: green, the package `spring-boot-chart` has a new date
+- [x] **Step 6 [operator]:** (done with `edgerunner-service` instead, `forgejo-example` no longer exists) Push an empty commit to a new branch `feature/new-cluster` of `forgejo-example`: labels `maven`, `buildpacks`, `helm`, no deploy. Expected: green, `deploy-dev` skipped
+- [x] **Step 7 [operator]:** Start the build of `rt-games-launcher`. Expected: green. It binds `tauri-cache`, until then `cicd-kubectl` stays `Progressing` and `ArgoAppProgressingTooLong` may fire
+- [x] **Step 8:** Check from a pod with the labels of a runner that `postgresql-rw.postgresql:5432` and `rustfs.storage:9000` do not answer
 
 ## Gate
 
