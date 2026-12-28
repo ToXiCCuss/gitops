@@ -4,7 +4,7 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 
 | Item | Detail |
 |---|---|
-| Deployment | Helm chart `codecentric/keycloakx` (`kubernetes/infra/helm/keycloak.yaml`): StatefulSet `keycloak`, one pod, `KC_CACHE=local`: never two instances against one database. Gateway, realm and Job are plain manifests in `infra/kubectl` |
+| Deployment | Helm chart `codecentric/keycloakx` (`kubernetes/infra/helm/keycloak.yaml`): StatefulSet `keycloak`, two pods on different nodes. They form a cluster through the database (`jdbc-ping`, encrypted, ports 7800 and 57800 between the pods). Gateway, realm and Job are plain manifests in `infra/kubectl` |
 | Access | `kube-gw-keycloak.yaml`: `https://auth.pcloud.rjst.de`, internal gateway listener 8454, Service `gw-auth` (the CoreDNS rewrite maps `<label>.pcloud.rjst.de` to `gw-<label>`, so the Service follows the host label, not the app name), `NetworkResource` in group `kubernetes-services`. The name exists only in the CoreDNS rewrite (NetBird peers reach it through the nameserver group for `pcloud.rjst.de`), not in public DNS. Policy `k8s-users` -> `kubernetes-services` decides who may open it ([netbird.md](netbird.md#internal-apps)) |
 | Issuer | `https://auth.pcloud.rjst.de/realms/rjst`: in every token and in the config of every client, choose once, Keycloak serves one URL only |
 | Database | PostgreSQL in the cluster (`postgresql-rw.postgresql.svc.cluster.local`, role `keycloak_owner`, declared in `databases/postgresql.yaml`) |
@@ -14,13 +14,25 @@ Login for all apps. Runs **in the cluster** (namespace `keycloak`), reachable **
 
 Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart 7.4.0):
 
-- The chart defaults to `http.relativePath: /auth`, `proxy.mode: forwarded` and clustering (`cache.stack: default`); here it is `/`, `xforwarded` (the Istio gateway sets `X-Forwarded-*`, not `Forwarded`) and `custom` with `KC_CACHE=local`
+- The chart defaults to `http.relativePath: /auth` and `proxy.mode: forwarded`; here it is `/` and `xforwarded` (the Istio gateway sets `X-Forwarded-*`, not `Forwarded`)
 - The chart renders the readiness probe **only with `metrics.enabled: true`**; without it traffic would reach a pod that is not ready. The metrics are on the management port 9000, inside the cluster only
 - The chart's `appVersion` (26.8.1 at 7.4.0) lags behind, and Keycloak does not support a downgrade of its database: image tag and digest are set in the values, never taken from the chart. A chart bump alone does not move the image; Renovate follows the image through a `customManager` (`renovate.json`, marker `# renovate: image` in the values)
 - Services are `keycloak-http` (port 80, used by the gateway and the Job) and `keycloak-headless`. The image has no default command: `command` and `args: [start]` are set
 - On a fresh cluster the Job `keycloak-config` (PostSync of `infra-kubectl`) may start before the chart's Application exists; it waits 180 s for Keycloak and is retried twice, so run `kubectl -n keycloak get job` and a second sync if it failed
 
-**A lost node:** Keycloak is one pod of a StatefulSet. Kubernetes does not replace such a pod by itself while its node is unreachable, so there is no login until the node is back or you remove the pod (only when the node is switched off): `kubectl -n keycloak delete pod keycloak-0 --force`. Part 7 of the [roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md#part-7-availability) solves this.
+**A lost node:** the other instance goes on, sessions are in the database. For about 50 s, until Kubernetes notices the loss, single logins may fail. Kubernetes does not replace the lost pod (StatefulSet), it comes back with its node.
+
+## Change and update
+
+`updateStrategy: OnDelete`: a merge alone changes nothing in the running pods. After every change of the values, the image (also a digest that Renovate merged by itself) or the Secret, delete both pods **together**:
+
+```bash
+kubectl -n keycloak delete pod keycloak-0 keycloak-1
+```
+
+- No login for 1 to 2 minutes. Not one after the other: instances of two minor versions [must not run together](https://www.keycloak.org/server/update-compatibility)
+- Do it soon after the merge: a pod that restarts by itself already takes the new version
+- Is a change waiting? `kubectl -n keycloak get statefulset keycloak -o jsonpath='{.status.currentRevision} {.status.updateRevision}'` shows two different names
 
 **Dependency to keep in mind:** Keycloak needs the cluster, Argo CD, Vault (AVP renders its Secret), Istio and the NetBird router. If one of them is down there is no SSO login anywhere, only the emergency logins above. Keycloak itself does not need Vault at runtime: once the Secret exists the pod starts without it.
 

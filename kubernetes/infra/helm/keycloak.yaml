@@ -22,8 +22,12 @@ spec:
           value: |
             # Services keycloak-http (port 80) and keycloak-headless, StatefulSet keycloak
             fullnameOverride: keycloak
-            # One instance on purpose: no clustering (KC_CACHE=local below), so never two pods against the same database
-            replicas: 1
+            # Two instances on different nodes (the chart demands it), so the login survives the loss of a node. They find each
+            # other through the database (jdbc-ping), the sessions are in there as well. Test: tests/keycloak/cluster-test.sh
+            replicas: 2
+            # A new minor version must not join instances of the old one, and a rolling update would mix them. So a change waits
+            # until both pods are deleted together (docs/keycloak.md: Change and update)
+            updateStrategy: OnDelete
             image:
               repository: quay.io/keycloak/keycloak
               # The chart's appVersion lags behind and Keycloak does not support a downgrade of its database: the tag is set here,
@@ -44,9 +48,6 @@ spec:
               mode: xforwarded
               http:
                 enabled: true
-            # No clustering: KC_CACHE=local is set below; "custom" keeps the chart from adding the JGroups stack
-            cache:
-              stack: custom
             health:
               enabled: true
             # The chart renders the readiness probe only when metrics are on. They are served on the management port 9000
@@ -74,8 +75,6 @@ spec:
               # Issuer and login page stay on the public URL. Needs KC_HOSTNAME as a full URL.
               - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
                 value: "true"
-              - name: KC_CACHE
-                value: local
               # Only read while the realm master has no user: create a personal admin in the UI, then delete admin.
               - name: KC_BOOTSTRAP_ADMIN_USERNAME
                 value: admin

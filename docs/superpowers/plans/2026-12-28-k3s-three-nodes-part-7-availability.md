@@ -46,9 +46,9 @@
 
 **Files:** Modify `ansible/group_vars/all/main.yml`, `ansible/tests/k3s_nodes.yml`, `docs/ansible.md`, `docs/concepts/k3s-three-nodes.md`
 
-- [ ] **Step 1:** In `k3s_nodes.yml`, task "Every node gets the shared flags", assert `k3s_config['kube-apiserver-arg'] == ['default-not-ready-toleration-seconds=60', 'default-unreachable-toleration-seconds=60']`. Run it for the three hosts. Expected: FAIL, the key is missing
-- [ ] **Step 2:** Add `kube-apiserver-arg` with both values to `k3s_config`. Expected: PASS for `nodecw01` to `nodecw03`
-- [ ] **Step 3:** Docs: concept, point "Shorter toleration" (all pods, no longer only Grafana and Argo CD). `docs/ansible.md`, new row in the table of k3s settings. Commit `feat(ansible): move pods off a dead node after 60 seconds`
+- [x] **Step 1:** In `k3s_nodes.yml`, task "Every node gets the shared flags", assert `k3s_config['kube-apiserver-arg'] == ['default-not-ready-toleration-seconds=60', 'default-unreachable-toleration-seconds=60']`. Run it for the three hosts. Expected: FAIL, the key is missing
+- [x] **Step 2:** Add `kube-apiserver-arg` with both values to `k3s_config`. Expected: PASS for `nodecw01` to `nodecw03`
+- [x] **Step 3:** Docs: concept, point "Shorter toleration" (all pods, no longer only Grafana and Argo CD). `docs/ansible.md`, new row in the table of k3s settings. Commit `feat(ansible): move pods off a dead node after 60 seconds`
 - [ ] **Step 4 [operator]:** Push. Then on `nodecw03`, `nodecw02`, `nodecw01`, each only when the one before is healthy again: dry run (`--tags k3s --check --diff`, expected: only `config.yaml` changes), then apply. k3s restarts once, the pods keep running
 - [ ] **Step 5 [operator]:** Pods get the value only when they are created, so restart the Deployments once. Expected: afterwards their pods show `60` in `tolerationSeconds`
 
@@ -60,10 +60,10 @@
 
 **Files:** Modify `kubernetes/spring/kubectl/helm-deployer.yaml`, `docs/apps.md`; repo `kubernetes-values`: `prod/rt-games-frontend.yaml`, `prod/er-launcher-service.yaml`, `prod/edgerunner-service.yaml`
 
-- [ ] **Step 1:** Render `er-launcher-service` for `prod` with the new values and compare the kinds with the Role. Expected: `PodDisruptionBudget` is rendered, but the Role has no `policy/poddisruptionbudgets`. Without it the deploy fails
-- [ ] **Step 2:** Add `apiGroups: ["policy"]`, `resources: ["poddisruptionbudgets"]` with the verbs of the neighbours to the Roles of `dev` **and** `prod`. `kubeconform`. Commit `feat(spring): let the deployer create disruption budgets`
-- [ ] **Step 3 [operator]:** Push. Expected: `kubectl --context nodecw auth can-i create poddisruptionbudgets.policy -n prod --as system:serviceaccount:forgejo-runner:helm-deployer` answers `yes`
-- [ ] **Step 4:** In the three files of `kubernetes-values`, on `master` and not on the open branch of the operator:
+- [x] **Step 1:** Render `er-launcher-service` for `prod` with the new values and compare the kinds with the Role. Expected: `PodDisruptionBudget` is rendered, but the Role has no `policy/poddisruptionbudgets`. Without it the deploy fails
+- [x] **Step 2:** Add `apiGroups: ["policy"]`, `resources: ["poddisruptionbudgets"]` with the verbs of the neighbours to the Roles of `dev` **and** `prod`. `kubeconform`. Commit `feat(spring): let the deployer create disruption budgets`
+- [x] **Step 3 [operator]:** Push. Expected: `kubectl --context nodecw auth can-i create poddisruptionbudgets.policy -n prod --as system:serviceaccount:forgejo-runner:helm-deployer` answers `yes`
+- [x] **Step 4:** In the three files of `kubernetes-values`, on `master` and not on the open branch of the operator:
 
   ```yaml
   spring-boot:
@@ -80,15 +80,15 @@
 
 **Files:** Modify `kubernetes/infra/helm/keycloak.yaml`, `docs/keycloak.md`, `docs/updates.md`, `docs/concepts/k3s-three-nodes.md`; Create `tests/keycloak/cluster-test.sh`
 
-- [ ] **Step 1:** Write `cluster-test.sh`: k3d with three nodes (`tests/postgresql/lib/cluster.sh`), a plain PostgreSQL 18, the chart with the values from `keycloak.yaml` (`helm template` of the inline values, small resources). Assertions:
+- [x] **Step 1:** Write `cluster-test.sh`: k3d with three nodes (`tests/postgresql/lib/cluster.sh`), a plain PostgreSQL 18, the chart with the values from `keycloak.yaml` (`helm template` of the inline values, small resources). Assertions:
   - `both instances run on different nodes`
   - `both instances see a cluster of two`: the log of each pod names two members in its last `ISPN000094` line
   - `a session of the first instance is valid at the second`: get a token with a refresh token from pod 0, refresh it at pod 1, expected HTTP 200
   - `the login works after the node of the first instance is gone`: `docker stop` of that node, expected a new token through the Service within 90 s
   - `a change does not replace the pods by itself`: change an env value, expected the same pod UIDs after 30 s; after both pods are deleted both run with the new value
-- [ ] **Step 2:** Run it. Expected: FAIL at the first assertion, there is only one instance
-- [ ] **Step 3:** In `keycloak.yaml`: `replicas: 2`, `updateStrategy: OnDelete`, `cache.stack: default`, remove `KC_CACHE` and the two comments that explain the single instance. Expected: PASS
-- [ ] **Step 4:** Docs: `keycloak.md` (two pods, no longer "never two instances against one database", section "A lost node"), `updates.md` (after the merge of a Keycloak update delete both pods), concept (row Keycloak). Commit `feat(keycloak): run two instances`
+- [x] **Step 2:** Run it. Expected: FAIL at the first assertion, there is only one instance
+- [x] **Step 3:** In `keycloak.yaml`: `replicas: 2`, `updateStrategy: OnDelete`, `cache.stack: default`, remove `KC_CACHE` and the two comments that explain the single instance. Expected: PASS
+- [x] **Step 4:** Docs: `keycloak.md` (two pods, no longer "never two instances against one database", section "A lost node"), `updates.md` (after the merge of a Keycloak update delete both pods), concept (row Keycloak). Commit `feat(keycloak): run two instances`
 - [ ] **Step 5 [operator]:** Push, wait until `keycloak-1` is ready, then delete both pods once. `keycloak-0` still runs with `KC_CACHE=local`. No login for about 1 to 2 minutes
 
   ```powershell

@@ -8,7 +8,7 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 
 | What | How it is merged | Then |
 |---|---|---|
-| Digest updates of every pinned image (CronJobs, Alloy, Keycloak, Argo CD), except PostgreSQL and RustFS | **Renovate itself**, at any time; no CI check in front | Argo CD syncs them: Keycloak restarts its single pod. The Argo CD images only reach the cluster with the next manual helm upgrade. Rollback `git revert` |
+| Digest updates of every pinned image (CronJobs, Alloy, Keycloak, Argo CD), except PostgreSQL and RustFS | **Renovate itself**, at any time; no CI check in front | Argo CD syncs them. Keycloak only takes them when both pods are deleted ([keycloak.md](keycloak.md#change-and-update)). The Argo CD images only reach the cluster with the next manual helm upgrade. Rollback `git revert` |
 | Everything else | by hand | merge to `master` is live in Argo CD within minutes |
 | k3s | PR only raises `k3s_version` | upgrade stays manual, dry run first ([ansible.md](ansible.md#k3s)); release candidates ignored |
 | NetBird server and dashboard | one PR for both, by hand, soon after the release: the server is public | back up **before** the merge ([netbird.md](netbird.md#update)); the VPN is gone for about a minute |
