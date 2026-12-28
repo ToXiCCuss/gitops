@@ -152,6 +152,7 @@ deploy_postgresql() {
   load_images "${POSTGRESQL_IMAGES[@]}"
   kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   install_operator
+  apply_manifest "$MANIFESTS/kubectl/kube-postgresql-network-policy.yaml"
   apply_manifest "$MANIFESTS/kubectl/kube-postgresql.yaml"
   wait_until_ready
   start_client_pod

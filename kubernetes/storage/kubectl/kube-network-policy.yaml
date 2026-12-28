@@ -1,0 +1,27 @@
+# Who may connect to RustFS. The builds of Forgejo Actions run foreign code in the same cluster, so everything that is not
+# listed is refused. An app with a bucket needs its namespace here (docs/backup-services.md, "RustFS").
+# Tests: tests/network/policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: storage
+  namespace: storage
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # S3: the backups
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [postgresql, vault, netbird-server, forgejo]}
+      ports:
+        - {protocol: TCP, port: 9000}
+    # Console through the internal gateway (kube-gw-rustfs.yaml)
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-internal}
+      ports:
+        - {protocol: TCP, port: 9001}

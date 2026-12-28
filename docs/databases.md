@@ -132,6 +132,7 @@ CronJob `postgresql-apply` in the namespace `postgresql`, every 30 minutes from 
 | Operator | CloudNativePG, `helm/cloudnative-pg.yaml` |
 | Server | Cluster `postgresql` in the namespace `postgresql`, `kubectl/kube-postgresql.yaml`. PostgreSQL 18, official image, no extra extensions |
 | Address | `postgresql-rw.postgresql.svc.cluster.local:5432`, always the primary |
+| Access | NetworkPolicy `kube-postgresql-network-policy.yaml`: only the listed namespaces connect, a new app needs its namespace there. Without it the connection runs into a timeout |
 | Superuser | `postgres`, password in the Secret `postgresql-superuser`. The operator creates it |
 | Database `unused` | the operator insists on a first database. `apply_declared.sh` reports it as undeclared, that is fine |
 | Databases and logins | CronJob `postgresql-apply`, see [Automatic apply](#automatic-apply). It refuses an empty server (`REQUIRE_EXISTING_LOGINS`): new logins would get new passwords. A second run at the same time waits for the first one, at most 5 minutes |

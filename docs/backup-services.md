@@ -59,6 +59,7 @@ kubectl -n storage logs -f job/rustfs-setup-now
 - **New restic repository:** also under `repositories`, so that the sync and the restore insist on it. Create it once by hand with `restic init`, no job does that: a new repository would hide that the old one is lost
 - **New bucket or identity:** `storage/identities.json`. With `vaultCopy` (`path`, `accessKey`, `secretKey`) the keys are merged into the secret of the app; the policy `rustfs-setup` (`kube-vault-config.yaml`) needs the same path
 - **Delete:** a bucket under `removedBuckets` is deleted with all objects (irreversible), a name under `removedIdentities` loses its user and policy
+- **Access:** NetworkPolicy `kubernetes/storage/kubectl/kube-network-policy.yaml`: only the listed namespaces connect, a new app with a bucket needs its namespace there
 - **Root key:** Vault `argocd/rustfs` (`RUSTFS_ACCESS_KEY` only letters and digits, `RUSTFS_SECRET_KEY`), restart `rustfs-0` after a change.
 - **CORS:** `RUSTFS_CORS_ALLOWED_ORIGINS` lists the origins whose pages may call the S3 from a browser. It grants no access, every request still needs a signature
 

@@ -1,0 +1,33 @@
+# Who may connect to the pods of PostgreSQL. The builds of Forgejo Actions run foreign code in the same cluster, so
+# everything that is not listed is refused. An app with a database needs its namespace here (docs/databases.md).
+# Tests: tests/network/policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgresql
+  namespace: postgresql
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    # Replication, and the CronJobs of this namespace
+    - from:
+        - podSelector: {}
+    # netbird: the access from the devices (kubernetes/infra/kubectl/kube-netbird-postgresql.yaml)
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [keycloak, forgejo, netbird]}
+      ports:
+        - {protocol: TCP, port: 5432}
+    # Without it the operator does not see the state of the instances and chooses no new primary
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: cnpg-system}
+      ports:
+        - {protocol: TCP, port: 8000}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 9187}
