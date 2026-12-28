@@ -1,0 +1,25 @@
+# Unit tests of the group keycloak in alert-rules.yaml, run by alerts-test.sh.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: both pods are deleted soon after a change
+    interval: 1m
+    input_series:
+      - {series: 'kube_statefulset_replicas{namespace="keycloak", statefulset="keycloak"}', values: '2x60'}
+      - {series: 'kube_statefulset_status_replicas_updated{namespace="keycloak", statefulset="keycloak"}', values: '2x9 0x9 2x40'}
+    alert_rule_test:
+      - {eval_time: 18m, alertname: KeycloakChangeWaiting, exp_alerts: []}
+      - {eval_time: 50m, alertname: KeycloakChangeWaiting, exp_alerts: []}
+
+  - name: only one pod was deleted after a change
+    interval: 1m
+    input_series:
+      - {series: 'kube_statefulset_replicas{namespace="keycloak", statefulset="keycloak"}', values: '2x60'}
+      - {series: 'kube_statefulset_status_replicas_updated{namespace="keycloak", statefulset="keycloak"}', values: '2x9 0x9 1x40'}
+    alert_rule_test:
+      - {eval_time: 24m, alertname: KeycloakChangeWaiting, exp_alerts: []}
+      - eval_time: 26m
+        alertname: KeycloakChangeWaiting
+        exp_alerts:
+          - exp_labels: {namespace: keycloak, statefulset: keycloak, severity: warning}
+            exp_annotations: {summary: "A change of Keycloak waits for its restart. Delete both pods together, no login for 1 to 2 minutes: kubectl -n keycloak delete pod keycloak-0 keycloak-1 (docs/keycloak.md: Change and update)"}

@@ -32,7 +32,7 @@ kubectl -n keycloak delete pod keycloak-0 keycloak-1
 
 - No login for 1 to 2 minutes. Not one after the other: instances of two minor versions [must not run together](https://www.keycloak.org/server/update-compatibility)
 - Do it soon after the merge: a pod that restarts by itself already takes the new version
-- Is a change waiting? `kubectl -n keycloak get statefulset keycloak -o jsonpath='{.status.currentRevision} {.status.updateRevision}'` shows two different names
+- The alert `KeycloakChangeWaiting` reminds of it after 15 minutes. It does not see a changed Secret
 
 **Dependency to keep in mind:** Keycloak needs the cluster, Argo CD, Vault (AVP renders its Secret), Istio and the NetBird router. If one of them is down there is no SSO login anywhere, only the emergency logins above. Keycloak itself does not need Vault at runtime: once the Secret exists the pod starts without it.
 
@@ -42,6 +42,7 @@ Group `keycloak` in `kubernetes/monitoring/kubectl/alert-rules.yaml` (to Discord
 
 - `KeycloakNotReady` (critical, 5 min): no ready pod, so no SSO login. Look at `kubectl -n keycloak get pods` and the logs of `keycloak-0`; a database that is not reachable ([databases.md](databases.md)) is the usual cause
 - `KeycloakRealmImportFailed` (warning, 10 min): the Job `keycloak-config` did not finish; `kubectl -n keycloak logs job/keycloak-config`. It stays until the next sync of `infra-kubectl` replaces the Job
+- `KeycloakChangeWaiting` (warning, 15 min): a change waits until both pods are deleted, see [above](#change-and-update)
 - `KeycloakNearMemoryLimit` (warning, 15 min above 90 %): raise the limit in `infra/helm/keycloak.yaml`. An OOM kill has its own rule (`ContainerOOMKilled`)
 - The generic `PodNotReady` skips the namespace `keycloak` (it would repeat `KeycloakNotReady` after 15 minutes), `ArgoAppUnhealthy` and `WorkloadIncomplete` still apply
 
