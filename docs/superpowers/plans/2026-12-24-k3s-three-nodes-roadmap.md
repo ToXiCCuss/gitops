@@ -20,7 +20,7 @@ Reasons and expected times: concept, sections [What happens when a node is lost]
 |---|---|
 | PostgreSQL: three instances, `synchronous` (set in part 2) | instances and operator pods are on different nodes |
 | CoreDNS: two pods (`kube-coredns-replicas.yaml`), restart of the Deployment | the pods are on different nodes |
-| Keycloak: two clustered instances, or a Deployment instead of the StatefulSet, whose pod is not replaced while its node is unreachable | the login works again without help after its node was switched off |
+| Keycloak: stays at one instance (operator, 2026-12-28) | the way to start its pod on another node is written down |
 | Toleration of 60 s for all pods without a volume (setting of the API server) | the pod runs on another node about 2 to 3 minutes after its node was switched off |
 | `topologySpread` and `podDisruptionBudget` in `spring-boot-chart` (own repo) | the replicas of every `prod` app are on different nodes |
 | DNS failover for a second zone: `rt-games.de` and `www.rt-games.de` | a gateway that is switched off leaves the records of both zones |

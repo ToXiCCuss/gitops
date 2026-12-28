@@ -13,7 +13,7 @@ Before the change:
 ## Goals
 
 - One platform: everything runs in the k3s cluster, no Docker and no Podman on any host
-- The loss of any **one** node does not stop everything: Spring apps, Vault, Keycloak, PostgreSQL and the public access keep working or come back on their own
+- The loss of any **one** node does not stop everything: the public Spring apps, Vault, PostgreSQL and the public access keep working or come back on their own
 - Databases and logins stay declared in `databases/postgresql.yaml`
 
 ## Non-goals
@@ -98,8 +98,8 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | PostgreSQL | three instances | no writes for 70 to 80 s (measured in a local cluster), about 2.5 minutes if the lost server also watched the nodes, then the failover is done |
 | RustFS | one replica, local disk | no backups, and `er-launcher` has no file storage until the node is back |
 | Grafana | one replica, state in PostgreSQL or Git | restarts on another node, about 2 to 3 minutes with the shorter toleration below |
-| Keycloak | two clustered instances, sessions in PostgreSQL | keeps working, as long as PostgreSQL does |
-| Argo CD | one replica, state in Git | its controller is a pod of a StatefulSet, Kubernetes does not replace it while its node is unreachable: no syncs until the node is back. Apps keep running |
+| Keycloak | one replica (StatefulSet of the chart), state in PostgreSQL | no login until the node is back or the pod is removed by hand ([how](../keycloak.md)): Kubernetes does not replace a pod of a StatefulSet on an unreachable node. Accepted, only internal apps use it (operator, 2026-12-28) |
+| Argo CD | one replica, state in Git | its controller is a pod of a StatefulSet too: no syncs until the node is back. Apps keep running |
 | NetBird server | one replica, SQLite on the local disk | direct connections stay up, no new ones until the node is back or the backup is restored on another node |
 | Prometheus, Alertmanager | two instances each | alerts keep working, one Prometheus has a gap |
 | Forgejo | one replica, local disk | no Git, CI or deployments until the node is back |
