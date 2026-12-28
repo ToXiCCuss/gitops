@@ -48,7 +48,7 @@ Rules:
 
 The cluster is being rebuilt from the backups ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). What is not deployed yet is in `kubernetes/parked/<domain>/` with the same path below it, no Application reads this folder. A file moves back to `kubernetes/<domain>/` when its part is built.
 
-`kubectl` reaches the cluster through NetBird ([netbird.md](netbird.md#kubectl-through-netbird)). Without NetBird: SSH to the public address of a node and `k3s kubectl` there, or an SSH tunnel: `ssh -N -L 16443:127.0.0.1:6443 root@<public IP of a node>`, then `kubectl --kubeconfig ~/.kube/nodecw.yaml`.
+`kubectl` reaches the cluster through NetBird ([netbird.md](netbird.md#kubectl-through-netbird)). Without the API proxy: an SSH tunnel through NetBird, `ssh -N -L 16443:127.0.0.1:6443 root@nodecw01.rjst.internal`, then `kubectl --kubeconfig ~/.kube/nodecw.yaml`. Without NetBird: the console in the panel of the hoster and `k3s kubectl` there. On a new node SSH is public until it has joined NetBird.
 
 ## Public ingress gateway
 

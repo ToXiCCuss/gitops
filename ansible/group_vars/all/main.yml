@@ -7,7 +7,7 @@ node_exporter_hosts: "{{ k3s_hosts }}"
 node_exporter_pvc_usage_hosts: "{{ k3s_hosts }}"
 
 # Hosts with a UFW policy (default deny incoming, rules from host_config).
-# Public are only the services of a host and SSH with a key.
+# Public are only the services of a host, SSH is reached through NetBird.
 firewall_hosts: "{{ k3s_hosts }}"
 
 # The client is installed here, the join is manual (netbird up --setup-key ...). Hosts in this list only get an active
@@ -19,6 +19,9 @@ netbird_management_url: https://vpn.rjst.de
 # between the nodes, so the client would pick a random port that UFW blocks. Set at the join (netbird up --wireguard-port),
 # the role only checks it.
 netbird_wireguard_port: 51821
+
+# Interface of the NetBird client, its default name
+netbird_interface: wt0
 
 # SSH public keys for root (key-only login, password login gets disabled)
 ssh_authorized_keys:
@@ -120,7 +123,7 @@ _config: "{{ (host_config | default({})).get('all', {}) | combine((host_config |
 # The tunnel port is open for everyone, because the public IP of a node may change: WireGuard only answers to known keys.
 # Everything else between the nodes is bound to the interface and not to addresses, those can be forged from outside
 _k3s_node_firewall_rules:
-  - { port: 22,  proto: tcp, comment: "SSH with key, emergency access without NetBird" }
+  - { port: 22,  proto: tcp, interface: "{{ netbird_interface }}", comment: "SSH with key, through NetBird only" }
   - { from_ip: 10.42.0.0/16, comment: "k3s pod CIDR" }
   - { from_ip: 10.43.0.0/16, comment: "k3s service CIDR" }
   - { port: 80,  proto: tcp, comment: "Public ingress gateway (HTTP, redirects to HTTPS)" }
@@ -128,7 +131,9 @@ _k3s_node_firewall_rules:
   - { port: "{{ wireguard_port }}", proto: udp, comment: "WireGuard between the k3s nodes" }
   - { interface: "{{ wireguard_interface }}", comment: "Everything from the other k3s nodes" }
 firewall_rules: "{{ _k3s_node_firewall_rules + (_config['firewall_rules'] | default([])) }}"
-firewall_rules_removed: "{{ _config['firewall_rules_removed'] | default([]) }}"
+_k3s_node_firewall_rules_removed:
+  - { port: 22,  proto: tcp, comment: "SSH from everywhere" }
+firewall_rules_removed: "{{ _k3s_node_firewall_rules_removed + (_config['firewall_rules_removed'] | default([])) }}"
 
 k3s_node_ip: "{{ k3s_nodes[_scope_host].cluster_address }}"
 

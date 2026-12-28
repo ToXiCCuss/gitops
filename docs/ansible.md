@@ -32,11 +32,11 @@ Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets 
 
 ## Firewall
 
-- Rules of every node: `_k3s_node_firewall_rules` (everything on the interface `wg0`, from outside only SSH, 80, 443 and the WireGuard port). More for a single host: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip`/`interface` optional (no port = all ports for `from_ip`)
+- Rules of every node: `_k3s_node_firewall_rules` (everything on the interface `wg0`, from outside only 80, 443 and the WireGuard port, SSH only on the interface `wt0` of NetBird). More for a single host: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip`/`interface` optional (no port = all ports for `from_ip`)
 - Default: deny incoming
-- SSH (22) is public on every host, with a key only (role `base`): the way in when NetBird is down. Day to day use NetBird
+- SSH (22) is open for NetBird only (`ssh root@nodecw01.rjst.internal`), with a key only (role `base`). **When NetBird is down:** the console in the panel of the hoster, login `root` with its password
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
-- Removing an entry from `firewall_rules` does not delete the rule: move it to `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it. Drop the entry once it has run on the host
+- Removing an entry from `firewall_rules` does not delete the rule: move it to `_k3s_node_firewall_rules_removed` or `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it, but only while NetBird is connected. Drop the entry once it has run on the host
 - Check: `--tags firewall --check --diff`, compare with `ufw status verbose`
 
 ### Firewall of the hoster
@@ -48,7 +48,6 @@ Incoming on every node, source any, everything else dropped; outgoing all allowe
 | Port | Protocol | Purpose |
 |---|---|---|
 | 80, 443 | TCP | public Istio gateway |
-| 22 | TCP | SSH with a key, emergency access without NetBird |
 | 51820 | UDP | WireGuard between the nodes |
 | 51821 | UDP | NetBird client of the node, for direct connections |
 | 3478 | UDP | STUN of the NetBird server, only on its node `nodecw02` ([netbird.md](netbird.md)) |

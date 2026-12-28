@@ -37,7 +37,7 @@ What happens while the server is down (tested with 0.85.2 by `tests/netbird/serv
 | relayed (internal apps, `kubectl`) | gone until the server is back |
 | client that restarts meanwhile | not reachable until the server is back |
 
-Afterwards every client connects by itself. **Way in without NetBird:** SSH to the public address of a node, there `k3s kubectl`. Use it for the steps below, they cut the VPN.
+Afterwards every client connects by itself. **Way in without NetBird:** the console in the panel of the hoster, there `k3s kubectl`. For the steps below, which cut the VPN, open an SSH connection to a node before and keep it.
 
 ### Update
 

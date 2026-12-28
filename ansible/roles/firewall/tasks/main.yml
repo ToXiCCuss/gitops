@@ -13,19 +13,6 @@
   loop_control:
     label: "{{ item.comment }}"
 
-# The allow task above never removes anything, so retired rules are listed explicitly.
-- name: Delete the retired ports
-  community.general.ufw:
-    rule: allow
-    delete: true
-    port: "{{ (item.port | string) if item.port is defined else omit }}"
-    proto: "{{ item.proto | default(omit) }}"
-    from_ip: "{{ item.from_ip | default('any') }}"
-    interface_in: "{{ item.interface | default(omit) }}"
-  loop: "{{ firewall_rules_removed }}"
-  loop_control:
-    label: "{{ item.comment }}"
-
 # Without an open port the client cannot be reached directly and falls back to the relay
 - name: Allow the WireGuard port of the NetBird client
   community.general.ufw:
@@ -51,8 +38,23 @@
 
 - name: Warn that the firewall stays off until NetBird is connected
   ansible.builtin.debug:
-    msg: "NetBird is not connected, so UFW is neither set to deny nor enabled. Join NetBird, then run the playbook again."
+    msg: "NetBird is not connected, so UFW is neither set to deny nor enabled and keeps its retired rules. Join NetBird, then run the playbook again."
   when: not firewall_can_be_enabled
+
+# The allow task above never removes anything, so retired rules are listed explicitly.
+# Not while NetBird is down: one of them may be the only way in at that moment.
+- name: Delete the retired ports
+  community.general.ufw:
+    rule: allow
+    delete: true
+    port: "{{ (item.port | string) if item.port is defined else omit }}"
+    proto: "{{ item.proto | default(omit) }}"
+    from_ip: "{{ item.from_ip | default('any') }}"
+    interface_in: "{{ item.interface | default(omit) }}"
+  loop: "{{ firewall_rules_removed }}"
+  loop_control:
+    label: "{{ item.comment }}"
+  when: firewall_can_be_enabled
 
 - name: Deny all other incoming traffic
   community.general.ufw:

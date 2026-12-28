@@ -17,7 +17,8 @@
     registry_manifest: kubernetes/cicd/kubectl/forgejo.yaml
     open_rules: "{{ firewall_rules | rejectattr('from_ip', 'defined') | rejectattr('interface', 'defined') | list }}"
     public_ports: "{{ open_rules | map(attribute='port') | map('int') | sort | list }}"
-    tunnel_rules: "{{ firewall_rules | selectattr('interface', 'defined') | list }}"
+    tunnel_rules: "{{ firewall_rules | selectattr('interface', 'defined') | selectattr('interface', 'equalto', wireguard_interface) | list }}"
+    ssh_rules: "{{ firewall_rules | selectattr('port', 'defined') | selectattr('port', 'equalto', 22) | list }}"
   tasks:
     # One component with a shorter time is enough to end the whole k3s process during a disk stall
     - name: Every component of a k3s node gets the same leader election times
@@ -63,14 +64,19 @@
       ansible.builtin.assert:
         that:
           - tunnel_rules | length == 1
-          - tunnel_rules[0].interface == wireguard_interface
           - tunnel_rules[0].comment is defined
-          - public_ports == [22, 80, 443] + netbird_server_ports + [wireguard_port]
+          - public_ports == [80, 443] + netbird_server_ports + [wireguard_port]
           - firewall_rules | selectattr('from_ip', 'defined') | map(attribute='from_ip') | sort | list == cluster_networks
       vars:
         cluster_networks: [10.42.0.0/16, 10.43.0.0/16]
         # STUN, only on the node of the NetBird server
         netbird_server_ports: "{{ [3478] if _scope_host == 'nodecw02' else [] }}"
+
+    - name: SSH is open for the VPN only
+      ansible.builtin.assert:
+        that:
+          - ssh_rules | map(attribute='interface', default='any') | list == ['wt0']
+          - "{'port': 22, 'proto': 'tcp', 'comment': 'SSH from everywhere'} in firewall_rules_removed"
 
     - name: The first server starts the cluster
       ansible.builtin.assert:

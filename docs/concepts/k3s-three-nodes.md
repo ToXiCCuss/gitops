@@ -54,9 +54,9 @@ Before the change:
 
 - All three nodes are k3s servers with embedded etcd and also run apps
 - `node-ip` is the address in the tunnel (`10.254.0.11` to `.13`). WireGuard knows a node by its key: if its public IP changes, it reports to the others and they follow. If two change at once, these two need the new address by hand ([ansible.md](../ansible.md#network-between-the-nodes))
-- UFW allows everything between the nodes on the interface `wg0`, and nothing of it on the public interface: VXLAN neither encrypts nor checks the sender. Public: 22 TCP (SSH), 80 and 443 TCP, 51820 UDP (WireGuard of the nodes), 3478 UDP (NetBird), 51821 UDP (NetBird client)
+- UFW allows everything between the nodes on the interface `wg0`, and nothing of it on the public interface: VXLAN neither encrypts nor checks the sender. Public: 80 and 443 TCP, 51820 UDP (WireGuard of the nodes), 3478 UDP (NetBird), 51821 UDP (NetBird client)
 - The API server also needs both k3s ranges (10.42.0.0/16, 10.43.0.0/16) in UFW, as today
-- **Emergency access without NetBird:** SSH with key only on the public IP, plus the ZAP console. Without it an outage of the cluster locks the operator out
+- **Emergency access without NetBird:** the ZAP console (operator, 2026-12-28). SSH is open for NetBird only
 
 The disks are the main risk: `fdatasync` p99 is 20 to 45 ms and stalls of up to 7.4 s were measured. All three nodes sit on the same Ceph storage, so a stall can hit them together.
 
