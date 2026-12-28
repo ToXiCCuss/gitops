@@ -200,18 +200,21 @@ test_dashboards() {
   wait_until "all dashboards are loaded" all_dashboards_loaded "$expected" || true
   assert_equals "every dashboard is loaded" "$expected" "$(dashboard_count)"
   # The last line proves that the queries were sent
-  output=$(invalid_queries backups status volumes)
+  output=$(invalid_queries backups forgejo status volumes)
   assert_equals "every query of the changed dashboards is valid" "all queries sent" "$output"
 }
 
-# invalid_queries <dashboard>...: the PromQL that Prometheus refuses
+# invalid_queries <dashboard>...: the PromQL that Prometheus refuses. Grafana fills in its variables itself, here they get
+# fixed values, and the queries for Loki are left out
 invalid_queries() {
   local name
   for name in "$@"; do
-    python -I -c 'import json, sys, yaml
+    python -I -c 'import json, re, sys, yaml
 data = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["data"]
 sys.stdout.reconfigure(newline="\n")
-print(json.dumps([t["expr"] for d in data.values() for p in json.loads(d)["panels"] for t in p.get("targets", [])]))' \
+targets = [t for d in data.values() for p in json.loads(d)["panels"] for t in p.get("targets", [])
+           if (t.get("datasource") or p["datasource"])["uid"] != "loki"]
+print(json.dumps([re.sub(r"\$__(range|interval|rate_interval)\b", "5m", t["expr"].replace("$__interval_ms", "300000")) for t in targets]))' \
       "$(native_path "$MONITORING/kubectl/dashboard-$name.yaml")"
   done | monitoring exec -i "$TOOLS" -- python -c 'import json, sys, urllib.error, urllib.parse, urllib.request
 for line in sys.stdin:

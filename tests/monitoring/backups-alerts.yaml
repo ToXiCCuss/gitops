@@ -16,8 +16,11 @@ tests:
       - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0+60x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="forgejo", cronjob="forgejo-backup"}', values: '0+60x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0+60x2000'}
@@ -46,8 +49,11 @@ tests:
       - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0x120'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x120'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x120'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0x120'}
@@ -78,8 +84,11 @@ tests:
       - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0x59 3600x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x59 3600x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x59 3600x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0x59 3600x2000'}
@@ -107,7 +116,9 @@ tests:
       - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
@@ -122,6 +133,30 @@ tests:
           - exp_labels: {namespace: netbird-server, cronjob: netbird-backup, job_name: netbird-backup-1, severity: critical}
             exp_annotations: {summary: "netbird-backup failed: kubectl -n netbird-server logs job/netbird-backup-1"}
 
+  - name: the backup of Forgejo fails and its CronJob is gone
+    interval: 1m
+    input_series:
+      - {series: 'kube_job_owner{namespace="forgejo", job_name="forgejo-backup-1", owner_kind="CronJob", owner_name="forgejo-backup"}', values: '1x60'}
+      - {series: 'kube_job_created{namespace="forgejo", job_name="forgejo-backup-1"}', values: '600x60'}
+      - {series: 'kube_job_failed{namespace="forgejo", job_name="forgejo-backup-1", condition="true"}', values: '1x60'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"}', values: '0x60'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x60'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x60'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x60'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x60'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x60'}
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {namespace: forgejo, cronjob: forgejo-backup, job_name: forgejo-backup-1, severity: critical}
+            exp_annotations: {summary: "forgejo-backup failed: kubectl -n forgejo logs job/forgejo-backup-1"}
+      - eval_time: 40m
+        alertname: BackupCronJobMissing
+        exp_alerts:
+          - exp_labels: {namespace: forgejo, cronjob: forgejo-backup, severity: critical}
+            exp_annotations: {summary: "The CronJob forgejo-backup does not exist or is suspended"}
+
   - name: no backup runs any more
     interval: 1m
     input_series:
@@ -135,8 +170,11 @@ tests:
       - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
@@ -172,6 +210,8 @@ tests:
             exp_annotations: {summary: "vault-backup has had no successful run for 1d 2h 20m 0s"}
           - exp_labels: {namespace: netbird-server, cronjob: netbird-backup, severity: critical}
             exp_annotations: {summary: "netbird-backup has had no successful run for 1d 2h 20m 0s"}
+          - exp_labels: {namespace: forgejo, cronjob: forgejo-backup, severity: critical}
+            exp_annotations: {summary: "forgejo-backup has had no successful run for 1d 2h 20m 0s"}
           - exp_labels: {namespace: storage, cronjob: check-backup, severity: critical}
             exp_annotations: {summary: "check-backup has had no successful run for 1d 2h 20m 0s"}
 
@@ -185,7 +225,9 @@ tests:
       - {series: 'kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"}', values: '0x2000'}
@@ -210,6 +252,8 @@ tests:
             exp_annotations: {summary: "vault-backup exists longer than its interval and never had a successful run"}
           - exp_labels: {namespace: netbird-server, cronjob: netbird-backup, severity: critical}
             exp_annotations: {summary: "netbird-backup exists longer than its interval and never had a successful run"}
+          - exp_labels: {namespace: forgejo, cronjob: forgejo-backup, severity: critical}
+            exp_annotations: {summary: "forgejo-backup exists longer than its interval and never had a successful run"}
           - exp_labels: {namespace: storage, cronjob: check-backup, severity: critical}
             exp_annotations: {summary: "check-backup exists longer than its interval and never had a successful run"}
       - {eval_time: 26h20m, alertname: BackupTooOld, exp_alerts: []}
@@ -224,8 +268,11 @@ tests:
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="offsite-sync-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="offsite-sync-backup"}', values: '0+60x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="forgejo", cronjob="forgejo-backup"}', values: '0+60x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '1x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0+60x2000'}
@@ -255,8 +302,11 @@ tests:
       - {series: 'kube_cronjob_created{namespace="vault", cronjob="vault-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="vault", cronjob="vault-backup"}', values: '0+60x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="netbird-server", cronjob="netbird-backup"}', values: '0x2000'}
+      - {series: 'kube_cronjob_created{namespace="forgejo", cronjob="forgejo-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="netbird-server", cronjob="netbird-backup"}', values: '0+60x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="forgejo", cronjob="forgejo-backup"}', values: '0+60x2000'}
       - {series: 'kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_created{namespace="storage", cronjob="check-backup"}', values: '0x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="storage", cronjob="check-backup"}', values: '0+60x2000'}

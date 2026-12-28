@@ -137,8 +137,8 @@ NetBird separates access per destination, not per hostname, so every app has its
 | Grafana | `grafana.pcloud.rjst.de` | `grafana.prometheus:80` | 8445 |
 | Developer Portal (not deployed yet) | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
 | Prometheus | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
-| Forgejo (not deployed yet) | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
-| Forgejo SSH (not deployed yet) | `forgejo.pcloud.rjst.de:22` | `forgejo-ssh.forgejo:22` | 8455 (TCP, same Service `gw-forgejo`) |
+| Forgejo | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
+| Forgejo SSH | `forgejo.pcloud.rjst.de:22` | `forgejo-ssh.forgejo:22` | 8455 (TCP, same Service `gw-forgejo`) |
 | RustFS console | `s3-admin.pcloud.rjst.de` | `rustfs.storage:9001` | 8447 |
 | Keycloak | `auth.pcloud.rjst.de` | `keycloak-http.keycloak:80` | 8454 |
 

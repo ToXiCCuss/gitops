@@ -16,11 +16,12 @@ manifests() { (cd "$REPOSITORY_ROOT" && grep -rl "git clone" kubernetes --includ
 # The jobs that keep their script in a ConfigMap
 script_manifests() { (cd "$REPOSITORY_ROOT" && grep -rl "apk add" kubernetes --include='*.yaml' | grep -v '^kubernetes/parked/' | xargs grep -L "git clone"); }
 
-# print_script <manifest>: the script backup.sh of the ConfigMap, with a short time limit
+# print_script <manifest>: the script backup.sh of the ConfigMap with the file it reads, and with a short time limit
 print_script() {
   python -I -c 'import re, sys, yaml
 sys.stdout.reconfigure(newline="\n")
-script = next(o["data"]["backup.sh"] for o in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if o and o["kind"] == "ConfigMap")
+scripts = next(o["data"] for o in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if o and o["kind"] == "ConfigMap")
+script = scripts["backup.sh"].replace(". /scripts/common.sh", scripts.get("common.sh", ""))
 print(re.sub(r"INSTALL_TIMEOUT_SECONDS=\d+", "INSTALL_TIMEOUT_SECONDS=1", script))' "$(native_path "$REPOSITORY_ROOT/$1")"
 }
 

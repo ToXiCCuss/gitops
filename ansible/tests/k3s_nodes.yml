@@ -14,7 +14,7 @@
       nodecw02: { public_address: 192.0.2.12, cluster_address: 10.254.0.12 }
       nodecw03: { public_address: 192.0.2.13, cluster_address: 10.254.0.13 }
     token_file: /etc/rancher/k3s/cluster-token
-    registry_manifest: kubernetes/parked/cicd/kubectl/forgejo.yaml
+    registry_manifest: kubernetes/cicd/kubectl/forgejo.yaml
     open_rules: "{{ firewall_rules | rejectattr('from_ip', 'defined') | rejectattr('interface', 'defined') | list }}"
     public_ports: "{{ open_rules | map(attribute='port') | map('int') | sort | list }}"
     tunnel_rules: "{{ firewall_rules | selectattr('interface', 'defined') | list }}"

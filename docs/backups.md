@@ -10,6 +10,7 @@ flowchart LR
     pg[("PostgreSQL")] -->|"postgresql-backup, every 6 h"| s3[("RustFS")]
     vault[("Vault")] -->|"vault-backup, nightly"| s3
     netbird[("NetBird")] -->|"netbird-backup, nightly"| s3
+    forgejo[("Forgejo")] -->|"forgejo-backup, nightly"| s3
     s3 -->|"check-backup, nightly"| check["restic check"]
     s3 -->|read-only identity| sync["offsite-sync-backup, every 6 h"]
   end
@@ -18,6 +19,7 @@ flowchart LR
 
 | CronJob | UTC | Task | Repository, retention |
 |---|---|---|---|
+| `forgejo/forgejo-backup` | 02:00 | database and data volume of Forgejo, which stands still for 1 to 2 minutes | `forgejo/restic`: 14 daily, 8 weekly, 6 monthly |
 | `vault/vault-backup` | 02:30 | Raft snapshot of Vault | `vault/raft`: 14 daily, 8 weekly, 12 monthly |
 | `netbird-server/netbird-backup` | 02:45 | databases and keys of the NetBird server | `netbird/restic`: 14 daily, 8 weekly, 6 monthly |
 | `storage/check-backup` | 03:00 | `restic check` with 10 % of the data | `databases`, `vault`, `forgejo`, `netbird` |
@@ -30,8 +32,9 @@ flowchart LR
   - `BackupFailed`: a run failed and none succeeded since. Resolves with the next successful run
   - `BackupTooOld`, `BackupNeverSucceeded`: no success for 8 h (databases, offsite sync), 26 h (the nightly ones) or 3 h (`rustfs-setup`)
   - `BackupCronJobMissing`: a CronJob is gone or suspended
+  - `ForgejoStopped`: Forgejo is stopped for 15 minutes, the start after its backup failed
   - `JobRunsTooLong`: any job that runs for more than 45 minutes, for example because it hangs
-- **Not covered:** etcd (the cluster is built from Git), metrics, logs and traces. Forgejo follows with its service
+- **Not covered:** etcd (the cluster is built from Git), metrics, logs and traces
 - Restorable: by hand once per quarter, from **pCloud**
 
 ## Test the restore

@@ -1,0 +1,23 @@
+# Unit tests of alert-rules-forgejo.yaml, run by alerts-test.sh.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: the backup stops Forgejo for a few minutes
+    interval: 1m
+    input_series:
+      - {series: 'kube_deployment_spec_replicas{namespace="forgejo", deployment="forgejo"}', values: '1x9 0x4 1x30'}
+    alert_rule_test:
+      - {eval_time: 14m, alertname: ForgejoStopped, exp_alerts: []}
+      - {eval_time: 40m, alertname: ForgejoStopped, exp_alerts: []}
+
+  - name: Forgejo stays stopped after the backup
+    interval: 1m
+    input_series:
+      - {series: 'kube_deployment_spec_replicas{namespace="forgejo", deployment="forgejo"}', values: '1x9 0x60'}
+    alert_rule_test:
+      - {eval_time: 24m, alertname: ForgejoStopped, exp_alerts: []}
+      - eval_time: 26m
+        alertname: ForgejoStopped
+        exp_alerts:
+          - exp_labels: {namespace: forgejo, deployment: forgejo, severity: critical}
+            exp_annotations: {summary: "Forgejo is scaled to 0 replicas for 15 minutes: the start after the backup failed (kubectl -n forgejo scale deployment forgejo --replicas=1)"}

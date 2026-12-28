@@ -1,7 +1,7 @@
 # Nightly backup of Forgejo after its official guide (forgejo.org/docs/latest/admin/setup/backup): Forgejo is stopped,
 # the database (pg_dump) and the data volume go into one restic snapshot, then Forgejo is started again (1-2 minutes).
-# Repository forgejo/restic on the RustFS S3 of docker01, the offsite sync copies it to pCloud. restic-backup on docker01
-# checks the repository every night. app.ini is not backed up: the chart builds it from Git and Vault at every start.
+# Repository forgejo/restic on RustFS, check-backup reads a part of it every night and the offsite sync copies it to pCloud
+# (docs/backup-services.md). Tests: tests/cicd/forgejo-backup-test.sh. app.ini is not backed up: the chart builds it from Git and Vault at every start.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -66,18 +66,36 @@ data:
     readonly STOP_TIMEOUT=180s
     readonly DUMP_DIR=/dump
     readonly DUMP_FILE=/dump/forgejo.sql
-    # The nightly restic check of restic-backup on docker01 may hold the lock for a while
+    # The CronJob check-backup may hold the lock for a while
     readonly RETRY_LOCK=30m
+    # On the volume while a restore is not finished. The backup would start a half restored Forgejo and make it the newest
+    # snapshot, so it ends with an error until a restore succeeded
+    readonly RESTORE_MARKER=/data/.restore-incomplete
+    readonly REQUEST_TIMEOUT=10s
+    readonly START_ATTEMPTS=12
+    readonly START_RETRY_SECONDS=5
+    readonly INSTALL_TIMEOUT_SECONDS=60
 
     log() { echo "$*" >&2; }
 
+    # apk waits forever for a connection that stands still
     install_tools() {
-        apk add --no-cache restic postgresql-client kubectl >/dev/null
+        for attempt in 1 2 3; do
+            timeout "$INSTALL_TIMEOUT_SECONDS" apk add --no-cache restic postgresql-client kubectl >/dev/null && return
+            log "install $attempt of 3 failed"
+        done
+        exit 1
     }
 
+    # The API server may not answer for a moment, and nobody else starts Forgejo again
     start_forgejo() {
         log "== start Forgejo"
-        kubectl scale deployment "$DEPLOYMENT" --replicas="$REPLICAS"
+        for attempt in $(seq "$START_ATTEMPTS"); do
+            kubectl scale deployment "$DEPLOYMENT" --replicas="$REPLICAS" --request-timeout="$REQUEST_TIMEOUT" && return
+            log "start $attempt of $START_ATTEMPTS failed"
+            sleep "$START_RETRY_SECONDS"
+        done
+        return 1
     }
 
     stop_forgejo() {
@@ -101,28 +119,53 @@ data:
     readonly KEEP_WEEKLY=8
     readonly KEEP_MONTHLY=6
     readonly MAX_UNUSED=10%
+    # Forgejo stands still while the backup waits for the lock
+    readonly BACKUP_RETRY_LOCK=5m
+
+    # The shell runs a trap only between two commands, but not while it waits for one in the background. Without this a
+    # long dump or upload would outlast the 30 s that Kubernetes gives a stopped pod, and Forgejo would stay stopped
+    run_stoppable() {
+        "$@" &
+        running_command=$!
+        wait "$running_command"
+    }
+
+    stop_backup() {
+        kill "$running_command" 2>/dev/null || true
+        exit 1
+    }
 
     main() {
-        install_tools
-        restic cat config >/dev/null 2>&1 || restic init
-
-        trap start_forgejo EXIT
+        # The shell is process 1 of the container, which ignores TERM without a trap
         trap 'exit 1' TERM INT
-        stop_forgejo
+        install_tools
+        if [ -e "$RESTORE_MARKER" ]; then
+            log "the last restore did not finish, run it again (docs/apps.md)"
+            exit 1
+        fi
+        # Only removes the locks of jobs that were killed. A missing repository ends the job here, before Forgejo stops: a
+        # new one would hide that the old one is lost
+        restic unlock
+
+        running_command=""
+        trap start_forgejo EXIT
+        trap stop_backup TERM INT
+        run_stoppable stop_forgejo
 
         log "== dump the database"
         # --clean: the restore loads the dump into the existing database. Objects and data only: the owner and the
         # privileges come from the role model of db_create.sh (the login works as forgejo_role_owner)
-        pg_dump --clean --if-exists --no-owner --no-privileges --file "$DUMP_FILE"
+        run_stoppable pg_dump --clean --if-exists --no-owner --no-privileges --file "$DUMP_FILE"
         log "== back up the database dump and the data volume"
-        restic backup /data "$DUMP_DIR" --host forgejo --tag forgejo --retry-lock "$RETRY_LOCK"
+        run_stoppable restic backup /data "$DUMP_DIR" --host forgejo --tag forgejo --retry-lock "$BACKUP_RETRY_LOCK"
         rm -f "$DUMP_FILE"
 
-        trap - EXIT TERM INT
         start_forgejo
+        trap - EXIT TERM INT
 
         log "== thin out and prune"
-        restic forget --host forgejo --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY"             --keep-monthly "$KEEP_MONTHLY" --prune --max-unused "$MAX_UNUSED" --retry-lock "$RETRY_LOCK"
+        restic forget --host forgejo --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY" \
+            --keep-monthly "$KEEP_MONTHLY" --prune --max-unused "$MAX_UNUSED" --retry-lock "$RETRY_LOCK"
         log "Backup finished"
     }
 
@@ -138,21 +181,36 @@ data:
 
     readonly SNAPSHOT="${SNAPSHOT:-latest}"
 
+    # Before anything is deleted. An unknown SNAPSHOT is also the way to only list them
+    check_snapshot() {
+        log "== snapshots"
+        restic snapshots --host forgejo --compact
+        content=$(restic ls "$SNAPSHOT" --host forgejo "$DUMP_DIR")
+        if ! echo "$content" | grep -qx "$DUMP_FILE"; then
+            log "the snapshot $SNAPSHOT has no database dump"
+            exit 1
+        fi
+    }
+
     main() {
         install_tools
+        check_snapshot
+        touch "$RESTORE_MARKER"
         stop_forgejo
 
         log "== restore the snapshot $SNAPSHOT over the data volume"
-        find /data -mindepth 1 -delete
-        restic restore "$SNAPSHOT" --host forgejo --target / --include /data --include "$DUMP_DIR"             --retry-lock "$RETRY_LOCK"
+        find /data -mindepth 1 ! -path "$RESTORE_MARKER" -delete
+        restic restore "$SNAPSHOT" --host forgejo --target / --include /data --include "$DUMP_DIR" \
+            --retry-lock "$RETRY_LOCK"
         log "== load the database dump"
         # The login works as forgejo_role_owner, so the restored objects belong to the role and get the privileges of
         # ro and rw from its default privileges. Snapshots made before the dump left out owners and privileges
         # (2026-12) still hold them: owners of forgejo_owner and default privileges of other roles, which this
         # session may not set. The lines are left out; remove the filter once those snapshots expired (6 months).
-        sed -i -E -e '/^ALTER DEFAULT PRIVILEGES FOR ROLE .* (GRANT|REVOKE) .*;$/d'             -e '/^ALTER [A-Z ]+ .* OWNER TO .*;$/d' "$DUMP_FILE"
+        sed -i -E -e '/^ALTER DEFAULT PRIVILEGES FOR ROLE .* (GRANT|REVOKE) .*;$/d' \
+            -e '/^ALTER [A-Z ]+ .* OWNER TO .*;$/d' "$DUMP_FILE"
         psql --set ON_ERROR_STOP=on --single-transaction --file "$DUMP_FILE"
-        rm -f "$DUMP_FILE"
+        rm -f "$DUMP_FILE" "$RESTORE_MARKER"
 
         start_forgejo
         log "Restore of $SNAPSHOT finished"
@@ -170,7 +228,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "4"
 spec:
-  # Before restic-backup on docker01 (03:00 UTC, checks this repository) and the offsite sync (05:00 UTC)
+  # Before check-backup (03:00 UTC, checks this repository) and the offsite sync (05:00 UTC)
   schedule: "0 2 * * *"
   timeZone: Etc/UTC
   # A run missed by more than this is dropped: hours later it would stop Forgejo during the day
@@ -180,7 +238,7 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      # No second try: every try stops Forgejo again. The alert CronJobBackupFailed reports a failed night
+      # No second try: every try stops Forgejo again. The alert BackupFailed reports a failed night
       backoffLimit: 0
       activeDeadlineSeconds: 3600
       template:
@@ -189,16 +247,15 @@ spec:
           restartPolicy: Never
           containers:
             - name: backup
-              # The same image as restic-backup on docker01
               image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
               command: ["/bin/sh", "/scripts/backup.sh"]
               env:
                 - name: RESTIC_REPOSITORY
-                  value: s3:http://docker01.server.lan:9000/forgejo/restic
+                  value: s3:http://rustfs.storage.svc.cluster.local:9000/forgejo/restic
                 - name: RESTIC_CACHE_DIR
                   value: /cache
                 - name: PGHOST
-                  value: docker01.server.lan
+                  value: postgresql-rw.postgresql.svc.cluster.local
                 - name: PGDATABASE
                   value: forgejo
               # RESTIC_PASSWORD, the S3 keys and PGUSER/PGPASSWORD (kubernetes/secrets/forgejo-backup.yaml)
@@ -268,11 +325,11 @@ spec:
               command: ["/bin/sh", "/scripts/restore.sh"]
               env:
                 - name: RESTIC_REPOSITORY
-                  value: s3:http://docker01.server.lan:9000/forgejo/restic
+                  value: s3:http://rustfs.storage.svc.cluster.local:9000/forgejo/restic
                 - name: RESTIC_CACHE_DIR
                   value: /cache
                 - name: PGHOST
-                  value: docker01.server.lan
+                  value: postgresql-rw.postgresql.svc.cluster.local
                 - name: PGDATABASE
                   value: forgejo
               envFrom:

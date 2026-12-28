@@ -108,7 +108,7 @@ Schedule, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Databases: scripts, audit log, declared access | [docs/databases.md](docs/databases.md) |
 | NetBird: server, access, internal apps, `kubectl` | [docs/netbird.md](docs/netbird.md) |
 | Keycloak and OIDC logins | [docs/keycloak.md](docs/keycloak.md) |
-| Forgejo, Developer Portal (before the rebuild) | [docs/apps.md](docs/apps.md) |
+| Forgejo, Developer Portal | [docs/apps.md](docs/apps.md) |
 | Renovate | [docs/updates.md](docs/updates.md) |
 
 ## Quick commands

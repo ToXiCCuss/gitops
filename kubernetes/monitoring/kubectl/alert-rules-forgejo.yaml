@@ -1,5 +1,4 @@
-# Moves to kubernetes/monitoring/kubectl/ together with Forgejo. forgejo-backup then also belongs into the rules of
-# alert-rules-backups.yaml
+# The alerts for the backup itself are in alert-rules-backups.yaml. Tests: tests/monitoring/alerts-test.sh
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

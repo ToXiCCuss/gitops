@@ -57,7 +57,7 @@ spec:
                   START_SSH_SERVER: true
                 database:
                   DB_TYPE: postgres
-                  HOST: docker01.server.lan:5432
+                  HOST: postgresql-rw.postgresql.svc.cluster.local:5432
                   NAME: forgejo
                   USER: <path:argocd/data/forgejo#database.username>
                   PASSWD: <path:argocd/data/forgejo#database.password>
@@ -100,6 +100,10 @@ spec:
                   DISABLE_GRAVATAR: true
                 packages:
                   ENABLED: true
+            # Neither the node of RustFS, which holds the backup, nor the one of the NetBird server: a lost node takes only one
+            # of them. The volume is on the disk of this node, so a change needs a restore (docs/apps.md)
+            nodeSelector:
+              kubernetes.io/hostname: nodecw01
             # The packages live on this volume, the CronJob forgejo-backup (kubectl/forgejo-backup.yaml) backs it up
             persistence:
               size: 10Gi
@@ -117,7 +121,7 @@ spec:
             test:
               enabled: false
   # The nightly backup (kubernetes/cicd/kubectl/forgejo-backup.yaml) scales Forgejo to 0 for a few minutes: selfHeal and a
-  # sync in that time must not start it again. If it stays at 0, the alert ForgejoStopped (monitoring/kubectl/alert-rules.yaml)
+  # sync in that time must not start it again. If it stays at 0, the alert ForgejoStopped (monitoring/kubectl/alert-rules-forgejo.yaml)
   # fires after 15 minutes: scale it back up by hand.
   ignoreDifferences:
     - group: apps
