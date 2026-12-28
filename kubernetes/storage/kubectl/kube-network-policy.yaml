@@ -12,11 +12,11 @@ spec:
   ingress:
     - from:
         - podSelector: {}
-    # S3: the backups
+    # S3: the backups. istio-system: the files of the launcher (kube-public-launcher-files.yaml)
     - from:
         - namespaceSelector:
             matchExpressions:
-              - {key: kubernetes.io/metadata.name, operator: In, values: [postgresql, vault, netbird-server, forgejo]}
+              - {key: kubernetes.io/metadata.name, operator: In, values: [postgresql, vault, netbird-server, forgejo, istio-system]}
       ports:
         - {protocol: TCP, port: 9000}
     # Console through the internal gateway (kube-gw-rustfs.yaml)

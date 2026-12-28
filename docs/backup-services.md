@@ -60,6 +60,7 @@ kubectl -n storage logs -f job/rustfs-setup-now
 - **New bucket or identity:** `storage/identities.json`. With `vaultCopy` (`path`, `accessKey`, `secretKey`) the keys are merged into the secret of the app; the policy `rustfs-setup` (`kube-vault-config.yaml`) needs the same path
 - **Delete:** a bucket under `removedBuckets` is deleted with all objects (irreversible), a name under `removedIdentities` loses its user and policy
 - **Access:** NetworkPolicy `kubernetes/storage/kubectl/kube-network-policy.yaml`: only the listed namespaces connect, a new app with a bucket needs its namespace there
+- **Public:** `https://s3.cloud.rjst.de` serves the buckets `er-launcher` and `er-launcher-dev` to the Internet (`kube-public-launcher-files.yaml`), for the presigned links of `er-launcher-service`. Every request still needs a signature; other paths get a 404 from the gateway. A new public bucket needs its path there
 - **Root key:** Vault `argocd/rustfs` (`RUSTFS_ACCESS_KEY` only letters and digits, `RUSTFS_SECRET_KEY`), restart `rustfs-0` after a change.
 - **CORS:** `RUSTFS_CORS_ALLOWED_ORIGINS` lists the origins whose pages may call the S3 from a browser. It grants no access, every request still needs a signature
 

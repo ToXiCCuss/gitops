@@ -4,7 +4,7 @@ Infrastructure as code for a k3s cluster of three nodes (`nodecw01` to `nodecw03
 
 > **A merge to `master` is a live deployment.** Prepare changes on a branch. Agent rules: [AGENTS.md](AGENTS.md).
 
-> **The cluster is being rebuilt** since 2026-12-27. Running: Argo CD, Vault, RustFS, PostgreSQL, backups, certificates, public gateways, NetBird, Keycloak, monitoring. What follows is in `kubernetes/parked/`, in the order of the [roadmap](docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md).
+> **The cluster is being rebuilt** since 2026-12-27. Running: Argo CD, Vault, RustFS, PostgreSQL, backups, certificates, public gateways, NetBird, Keycloak, monitoring, Forgejo with its runners, Spring apps, Developer Portal. What follows is in `kubernetes/parked/`, in the order of the [roadmap](docs/superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md).
 
 ## Contents
 

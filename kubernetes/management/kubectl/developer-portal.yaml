@@ -9,7 +9,7 @@
 # set, so the values of the pipeline set fullnameOverride: developer-portal.
 #
 # The Secret developer-portal (kubernetes/secrets/developer-portal.yaml) holds the database login, the OIDC client
-# secret and the backend secret. The database developer_portal lives on docker01 (see scripts/postgresql).
+# secret and the backend secret. The database developer_portal is declared in databases/postgresql.yaml.
 #
 # Access runs through the shared groups (policy k8s-users -> kubernetes-services), no group per app.
 

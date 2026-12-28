@@ -135,7 +135,7 @@ NetBird separates access per destination, not per hostname, so every app has its
 | Argo CD | `argocd.pcloud.rjst.de` | `argocd-server.argocd:80` | 8444 |
 | Vault | `vault.pcloud.rjst.de` | `vault.vault:8200` | 8443 |
 | Grafana | `grafana.pcloud.rjst.de` | `grafana.prometheus:80` | 8445 |
-| Developer Portal (not deployed yet) | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
+| Developer Portal | `developer-portal.pcloud.rjst.de` | `developer-portal.developer-portal:7007` | 8448 |
 | Prometheus | `prometheus.pcloud.rjst.de` | `prometheus-prometheus.prometheus:9090` | 8452 |
 | Forgejo | `forgejo.pcloud.rjst.de` | `forgejo-http.forgejo:3000` | 8453 |
 | Forgejo SSH | `forgejo.pcloud.rjst.de:22` | `forgejo-ssh.forgejo:22` | 8455 (TCP, same Service `gw-forgejo`) |

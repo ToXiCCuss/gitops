@@ -1,6 +1,6 @@
 # Apps
 
-> The Developer Portal and Renovate are not deployed in the new cluster yet, their manifests are in `kubernetes/parked/` ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
+> Renovate is not deployed in the new cluster yet, its manifests are in `kubernetes/parked/` ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
 
 Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak login and a database:
 
@@ -124,7 +124,7 @@ kubectl -n forgejo create job forgejo-restore-now --from=cronjob/forgejo-restore
 
 ## Developer Portal
 
-Backstage as our own build (repository `developer-portal` of `RJST` in Forgejo), deployed by Forgejo Actions like the Spring apps, on every push to `master`: build image, push to Forgejo, `helm upgrade --install developer-portal` of chart `ghcr.io/backstage/charts/backstage` into namespace `developer-portal`. Replaces the Portal step by step (both run side by side). This repo holds only the frame:
+Backstage as our own build (repository `developer-portal` of `RJST` in Forgejo), deployed by Forgejo Actions like the Spring apps, on every push to `master`: build image, push to Forgejo, `helm upgrade --install developer-portal` of chart `ghcr.io/backstage/charts/backstage` into namespace `developer-portal`. This repo holds only the frame:
 
 | File | Content |
 |---|---|

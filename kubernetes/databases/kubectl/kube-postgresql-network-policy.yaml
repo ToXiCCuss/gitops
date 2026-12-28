@@ -17,7 +17,7 @@ spec:
     - from:
         - namespaceSelector:
             matchExpressions:
-              - {key: kubernetes.io/metadata.name, operator: In, values: [keycloak, forgejo, netbird]}
+              - {key: kubernetes.io/metadata.name, operator: In, values: [keycloak, forgejo, netbird, dev, prod, developer-portal]}
       ports:
         - {protocol: TCP, port: 5432}
     # Without it the operator does not see the state of the instances and chooses no new primary

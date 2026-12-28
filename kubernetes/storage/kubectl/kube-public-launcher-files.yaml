@@ -1,0 +1,27 @@
+# https://s3.cloud.rjst.de: the launchers of the testers load their files with presigned links of er-launcher-service, which
+# uses the same address. Only the two buckets of the launcher: every other path (backups, list of buckets, administration)
+# has no route and gets a 404 from the gateway. Certificate, listener and allowed host come from the shared Gateway
+# (kubernetes/infra/kubectl/kube-istio-public.yaml).
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: launcher-files
+  namespace: istio-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  hosts:
+    - s3.cloud.rjst.de
+  gateways:
+    - public
+  http:
+    - match:
+        - uri:
+            prefix: /er-launcher/
+        - uri:
+            prefix: /er-launcher-dev/
+      route:
+        - destination:
+            host: rustfs.storage.svc.cluster.local
+            port:
+              number: 9000
