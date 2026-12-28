@@ -126,7 +126,7 @@
 - [x] **Step 4:** Change `dns_failover.py`. The majority replaces the rule "no healthy node", the metric and the alert `DnsFailoverNoHealthyNode` become `dns_failover_no_majority` and `DnsFailoverNoMajority`. Liveness limit: `max(interval * 3, 120)`. Expected: all tests pass
 - [x] **Step 5:** Manifests: `RECORDS` as above, `INTERVAL_SECONDS` `10`, `NODE_ADDRESSES` with the three `public_address` of `k3s_nodes`, `REQUEST_TIMEOUT_SECONDS` stays 5. Three records every 10 s are 1080 requests per hour, the limit of Hetzner is 3600 per project. A promtool case in `tests/monitoring/` for `DnsFailoverStalled`, `DnsFailoverNoMajority` and `DnsFailoverDegraded`. `kustomize build`, `kubeconform`, `istioctl analyze`, `yamllint`
 - [x] **Step 6:** Docs: `docs/dns-failover.md` from the README of `gitops-prod`, token in `vault.md`. Commit `feat(infra): take dead nodes out of the public DNS records`
-- [ ] **Step 7 [operator]:** In the Hetzner console create an API token (read and write) in the project that holds **both** zones, only for this job, and store it in Vault as `argocd/dns-failover`, key `token`, typed. Two projects: stop, the job then needs two tokens
+- [x] **Step 7:** The job uses the token of cert-manager, `argocd/hetzner` (operator, 2026-12-28)
 - [ ] **Step 8 [operator]:** Push. Expected: `dns_failover_node_healthy` is 1 for three addresses, `dns_failover_record_addresses` is 3 for three records, no `WARNING record` in the log, no change in the DNS
 
 ### Task 5: Failure test of each node

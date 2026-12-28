@@ -181,8 +181,7 @@ kv_set -mount=argocd developer-portal database.username=developer_portal_owner "
 
 | Vault path | Keys |
 |---|---|
-| `argocd/data/hetzner` | `token` (Hetzner Cloud API token, DNS read/write) |
-| `argocd/data/dns-failover` | `token` (its own Hetzner Cloud API token, DNS read/write, typed, see [dns-failover.md](dns-failover.md)) |
+| `argocd/data/hetzner` | `token` (Hetzner Cloud API token, DNS read/write, for cert-manager and the [DNS failover](dns-failover.md)) |
 | `argocd/data/netbird` | `api_key` (NetBird Management API token) |
 | `argocd/data/netbird-server` | `auth_secret`, `store_encryption_key`, `session_cookie_key` |
 | `argocd/data/prometheus` | `password` (Grafana admin), `oidc.client_secret` (Keycloak client `grafana`), `discord_webhook_url` (Alertmanager) |
