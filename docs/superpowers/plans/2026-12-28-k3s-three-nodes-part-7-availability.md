@@ -127,13 +127,13 @@
 - [x] **Step 5:** Manifests: `RECORDS` as above, `INTERVAL_SECONDS` `10`, `NODE_ADDRESSES` with the three `public_address` of `k3s_nodes`, `REQUEST_TIMEOUT_SECONDS` stays 5. Three records every 10 s are 1080 requests per hour, the limit of Hetzner is 3600 per project. A promtool case in `tests/monitoring/` for `DnsFailoverStalled`, `DnsFailoverNoMajority` and `DnsFailoverDegraded`. `kustomize build`, `kubeconform`, `istioctl analyze`, `yamllint`
 - [x] **Step 6:** Docs: `docs/dns-failover.md` from the README of `gitops-prod`, token in `vault.md`. Commit `feat(infra): take dead nodes out of the public DNS records`
 - [x] **Step 7:** The job uses the token of cert-manager, `argocd/hetzner` (operator, 2026-12-28)
-- [ ] **Step 8 [operator]:** Push. Expected: `dns_failover_node_healthy` is 1 for three addresses, `dns_failover_record_addresses` is 3 for three records, no `WARNING record` in the log, no change in the DNS
+- [x] **Step 8 [operator]:** Push. Expected: `dns_failover_node_healthy` is 1 for three addresses, `dns_failover_record_addresses` is 3 for three records, no `WARNING record` in the log, no change in the DNS
 
 ### Task 5: Failure test of each node
 
 **Files:** Create `tests/availability/probe.sh`; Modify `docs/concepts/k3s-three-nodes.md`, the roadmap
 
-- [ ] **Step 1:** Write `probe.sh <seconds> <url>...`: once per second and URL one request with a new connection and a limit of 5 s, in two ways: `any` (curl tries all addresses, like a browser) and `first` (only the first address of the DNS answer). It prints per URL and way: requests, failures, longest time without success. Test it against a local server that is stopped for 10 s. Expected: longest gap 10 to 12 s
+- [x] **Step 1:** Write `probe.sh <seconds> <url>...`: once per second and URL one request with a new connection and a limit of 5 s, in two ways: `any` (curl tries all addresses, like a browser) and `first` (only the first address of the DNS answer). It prints per URL and way: requests, failures, longest time without success. Test it against a local server that is stopped for 10 s. Expected: longest gap 10 to 12 s
 - [ ] **Step 2 [operator]:** Before each round: constraints above fulfilled, a fresh `postgresql-backup` and `forgejo-backup`, `kubectl` and the VPN connected
 - [ ] **Step 3 [operator]:** Rounds in this order: `nodecw03` (RustFS), `nodecw01` (Forgejo, Loki, Argo CD), `nodecw02` (NetBird server). Start the probe for 15 minutes with `https://rt-games.de/`, `https://edgerunner-service-prod.cloud.rjst.de/`, `https://er-launcher-service-prod.cloud.rjst.de/` and `https://auth.pcloud.rjst.de/realms/rjst`, switch the node off hard in the panel of ZAP after 1 minute, on again after 10. Next round only when everything is healthy again
 
