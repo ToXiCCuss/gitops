@@ -85,7 +85,7 @@ subjects:
 
 # developer-portal: the release of the chart ghcr.io/backstage/charts/backstage (pipeline of the repository
 # developer-portal). The namespace and the Secret developer-portal come from kubernetes/secrets, the Gateway and the
-# VirtualService from kubernetes/management/kubectl/developer-portal.yaml. The chart's PostgreSQL subchart stays off, the database is on docker01.
+# VirtualService from kubernetes/management/kubectl/developer-portal.yaml. The chart's PostgreSQL subchart stays off.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
