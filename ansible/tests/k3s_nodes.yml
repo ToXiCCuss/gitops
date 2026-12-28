@@ -14,6 +14,7 @@
       nodecw02: { public_address: 192.0.2.12, cluster_address: 10.254.0.12 }
       nodecw03: { public_address: 192.0.2.13, cluster_address: 10.254.0.13 }
     token_file: /etc/rancher/k3s/cluster-token
+    registry_manifest: kubernetes/parked/cicd/kubectl/forgejo.yaml
     open_rules: "{{ firewall_rules | rejectattr('from_ip', 'defined') | rejectattr('interface', 'defined') | list }}"
     public_ports: "{{ open_rules | map(attribute='port') | map('int') | sort | list }}"
     tunnel_rules: "{{ firewall_rules | selectattr('interface', 'defined') | list }}"
@@ -44,6 +45,18 @@
           - k3s_config['disable'] == ['traefik', 'servicelb']
           - k3s_config['tls-san'] == ['10.254.0.11', '10.254.0.12', '10.254.0.13']
           - "'cluster-init' not in k3s_config"
+
+    # The nodes and the Service must name the same address, and only 10.43.0.16 to 10.43.0.255 is never given to another Service
+    - name: The nodes know the address of the registry
+      ansible.builtin.assert:
+        that:
+          - k3s_registry_host == 'forgejo.pcloud.rjst.de'
+          - gateway_service.spec.clusterIP == k3s_registry_address
+          - k3s_registry_address is match('^10\\.43\\.0\\.[0-9]+$')
+          - k3s_registry_address.split('.')[3] | int >= 16
+      vars:
+        manifest: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../' ~ registry_manifest) }}"
+        gateway_service: "{{ manifest | from_yaml_all | selectattr('kind', 'equalto', 'Service') | first }}"
 
     # A sender address can be forged from outside, the interface cannot
     - name: The nodes reach each other through the tunnel only

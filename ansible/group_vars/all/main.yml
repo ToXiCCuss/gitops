@@ -75,6 +75,11 @@ _k3s_leader_election_args:
   - "leader-elect-renew-deadline={{ k3s_leader_election.renew_deadline }}"
   - "leader-elect-retry-period={{ k3s_leader_election.retry_period }}"
 
+# Forgejo holds images that the nodes pull, but they take no DNS from NetBird. The address is the fixed clusterIP of the
+# Service gw-forgejo (kubernetes, forgejo.yaml)
+k3s_registry_host: forgejo.pcloud.rjst.de
+k3s_registry_address: 10.43.0.53
+
 # k3s flags of every node. k3s expects the same values on all servers
 k3s_config:
   disable:

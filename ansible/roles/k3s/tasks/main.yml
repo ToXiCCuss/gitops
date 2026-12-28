@@ -125,6 +125,20 @@
     mode: "0600"
   notify: restart k3s
 
+# cloud-init writes /etc/hosts again from the template at every boot. A setting of our own cannot stop it, the one of the
+# hoster (user data) wins
+- name: Let the node find the registry
+  ansible.builtin.lineinfile:
+    path: "{{ item }}"
+    regexp: '\s{{ k3s_registry_host | regex_escape }}$'
+    line: "{{ k3s_registry_address }} {{ k3s_registry_host }}"
+  loop:
+    - /etc/hosts
+    - /etc/cloud/templates/hosts.debian.tmpl
+  # A host without cloud-init has no template. The host is the one this runs on (inventory.ini only knows localhost)
+  when: item is exists
+  tags: [k3s, k3s_registry]
+
 # Before the start: on a new node the restart is its first start. Started first and restarted right after, it would leave
 # etcd in the middle of the join, and a cluster of two members loses its majority with that
 - name: Restart k3s now if something changed

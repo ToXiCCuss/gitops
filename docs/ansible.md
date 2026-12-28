@@ -86,7 +86,7 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Install | pinned `k3s_version`, official install script, `/etc/rancher/k3s/config.yaml` |
 | Flags | `k3s_config`, the same on every node (VXLAN in the tunnel, longer etcd timers, `tls-san`). `node-ip` and the join come from `k3s_nodes` |
 | Nodes | `k3s_nodes`: decides `node-ip`, the tunnel, the join (`k3s_first_server` starts the cluster) and the firewall rules, see the [concept](concepts/k3s-three-nodes.md) |
-| Image pulls | k3s pulls from the registry named in each image reference |
+| Image pulls | k3s pulls from the registry named in each image reference. The nodes take no DNS from NetBird, so `/etc/hosts` holds `forgejo.pcloud.rjst.de` with the fixed address of the Service `gw-forgejo` (`k3s_registry_address`). The line is also in `/etc/cloud/templates/hosts.debian.tmpl`, because cloud-init rewrites `/etc/hosts` at every boot. Alone with `--tags k3s_registry` |
 | Node address | `cluster_address` in the tunnel. **Never change it**: etcd knows the node by it, so the role refuses to change an existing `node-ip` |
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |
 | Kernel for PostgreSQL | `/etc/sysctl.d/70-kubernetes-postgresql.conf` (`k3s_database_sysctls`) and THP `madvise`, see [Database tuning](#database-tuning). Alone with `--tags k3s_database_tuning` |
