@@ -103,7 +103,7 @@ spec:
               mountPath: /data
       containers:
         - name: netbird-server
-          image: netbirdio/netbird-server:0.85.2@sha256:b23f76820c34ca604f2c940096dacae626b0a5237d02ede671eac1789a6ab736
+          image: netbirdio/netbird-server:0.86.1@sha256:f120af4a588bd4e7eb7531af9a92c510b8e98f18eda168bbf3d01e2818186479
           args: ["--config", "/etc/netbird/config.yaml"]
           envFrom:
             - secretRef:
@@ -190,7 +190,7 @@ spec:
     spec:
       containers:
         - name: netbird-dashboard
-          image: netbirdio/dashboard:v2.103.1@sha256:ce099074c41c54e79bb60f46f34f711c588cabf42f8b56b3e10b5e8f38826319
+          image: netbirdio/dashboard:v2.104.0@sha256:45b05550f40e9c77843fd5c9d17f33a64274f0e89072296a078b9ebb6655b26c
           env:
             - {name: NETBIRD_MGMT_API_ENDPOINT, value: "https://vpn.rjst.de"}
             - {name: NETBIRD_MGMT_GRPC_API_ENDPOINT, value: "https://vpn.rjst.de"}
