@@ -93,14 +93,14 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 |---|---|---|
 | Public Spring apps in `prod` | two replicas, spread over nodes | keep answering |
 | Public gateway | one per node (`hostPort` 80/443) | DNS failover removes the address, see [below](#what-visitors-notice) |
-| Internal gateway, `istiod`, CoreDNS, Vault injector, NetBird router | two replicas, spread | keep working |
+| Internal gateway, `istiod`, CoreDNS, Vault injector, NetBird router | two replicas, spread | keep working. Exception: without the NetBird server (`nodecw02`) a device cannot change to the other router, see NetBird server |
 | Vault | three Raft members, unsealed by `vault-unsealer` | keeps working |
 | PostgreSQL | three instances | no writes for 70 to 80 s (measured in a local cluster), about 2.5 minutes if the lost server also watched the nodes, then the failover is done |
 | RustFS | one replica, local disk | no backups, and `er-launcher` has no file storage until the node is back |
 | Grafana | one replica, state in PostgreSQL or Git | restarts on another node, about 2 to 3 minutes with the shorter toleration below |
 | Keycloak | one replica (StatefulSet of the chart), state in PostgreSQL | no login until the node is back or the pod is removed by hand ([how](../keycloak.md)): Kubernetes does not replace a pod of a StatefulSet on an unreachable node. Accepted, only internal apps use it (operator, 2026-12-28) |
 | Argo CD | one replica, state in Git | its controller is a pod of a StatefulSet too: no syncs until the node is back. Apps keep running |
-| NetBird server | one replica, SQLite on the local disk | direct connections stay up, no new ones until the node is back or the backup is restored on another node |
+| NetBird server | one replica, SQLite on the local disk | direct connections that are open stay up, no new ones. So **no internal app and no Keycloak login can be reached**, although they run, until the node is back or the backup is restored on another node ([how](../netbird.md#move-to-another-node)) |
 | Prometheus, Alertmanager | two instances each | alerts keep working, one Prometheus has a gap |
 | Forgejo | one replica, local disk | no Git, CI or deployments until the node is back |
 | Loki, Tempo | one replica, local disk | down until the node is back |
@@ -108,19 +108,19 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 - **CoreDNS:** k3s starts only one pod. If its node is lost, no app finds a Service by name for about six minutes, seen in the failover test on 2026-12-26. `kubernetes/infra/kubectl/kube-coredns-replicas.yaml` sets two
 - **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. The API server is set to 60 s for every pod without its own value (`k3s_config`). It does not help pods with a `local-path` volume, they cannot start elsewhere, and pods of a StatefulSet, which Kubernetes does not replace while their node is unreachable
 - **Spring apps:** `topologySpread` and `podDisruptionBudget` of `spring-boot-chart` are off by default. The public apps switch both on in `prod` and run twice. `dev` and `rt-games-admin-frontend` (keeps its login session in memory) run once and are back after 2 to 3 minutes
-- While Forgejo is down, a pod only starts on a node that already has its image
+- While Forgejo is down, a pod only starts on a node that already has its image. The Developer Portal does not start at all then: its tag never changes, so it pulls the image at every start (`Always`). Accepted, it is internal
 - All apps must fit on two nodes. Many requests are set to 0 today, so this is checked against measured usage, not requests
 - An external watchdog (for example healthchecks.io) reports when the whole cluster is silent
 
 ### What visitors notice
 
-Calculated, except for PostgreSQL. Part 7 measures it from outside.
+Checked from outside by switching off every node once (`tests/availability/probe.sh`). Calculated only: the DNS failover on the lost node, and a frozen server.
 
 | Case | Effect |
 |---|---|
 | Planned restart, one node after the other | apps with two replicas keep answering, single requests and the change of the primary may stall for a moment |
 | Node lost, browser | about every third request tries the dead address first, most browsers then take the next one: slower, not down |
-| Node lost, clients that only use the first address | fail for about 85 s: two checks 10 s apart and a TTL of 60 s. About 3 minutes if the DNS failover itself ran on the lost node |
+| Node lost, clients that only use the first address | single requests fail for up to about 2 minutes, until the address has left the DNS. About 3.5 minutes if the DNS failover itself ran on the lost node |
 | Node of the PostgreSQL primary lost | everything that needs the database stops for 70 to 80 s, about 2.5 minutes if that server also watched the nodes, about 3 minutes if it is frozen instead of off. Reads as well (the apps use `postgresql-rw`) |
 | Node of RustFS lost | `er-launcher` has no file storage until the node is back |
 | Whole location lost | everything is down (non-goal). ZAP had two such outages: about 12 minutes on 2026-10-25, about 4 hours on 2026-12-10 ([k3s-ha-cluster.md](k3s-ha-cluster.md)) |

@@ -7,7 +7,7 @@ Takes the address of a dead node out of the public A records at Hetzner and puts
 | Records | `*.cloud.rjst.de`, `rt-games.de`, `www.rt-games.de` (`RECORDS`). Not `vpn.rjst.de`: it belongs to the node of the NetBird server |
 | Check | every 10 s HTTPS to every node address, host `node-health.cloud.rjst.de`, path `/healthz`. The public gateway answers itself, so a broken app does not count as a broken node |
 | Thresholds | out after 2 failed checks, back after 3 good ones |
-| Time | about 85 s until a dead address is gone, 60 s of it is the TTL. About 3 minutes if the pod ran on the dead node |
+| Time | up to about 2 minutes until a dead address is gone: two failed checks with their timeouts, the records one after the other, the name servers of Hetzner, 60 s TTL. About 3.5 minutes if the pod ran on the dead node (calculated) |
 | Token | Vault `argocd/hetzner`, key `token`, shared with cert-manager. After a replacement restart the pod, it reads the token only at the start. 3600 requests per hour are allowed per project, the job uses 1080 |
 
 ## Safety

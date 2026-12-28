@@ -10,7 +10,7 @@ Concept: [k3s-three-nodes.md](../../concepts/k3s-three-nodes.md). Changed on 202
 | **3** (done) | [Access](2026-12-27-k3s-three-nodes-part-3.md): certificates, public gateways and DNS records, new NetBird server `vpn.rjst.de`, operator, internal gateway, all devices join | Vault opens on a device by its name |
 | **4** (built, first nightly backup of Forgejo open) | In this order: [Keycloak](2026-12-27-k3s-three-nodes-part-4-keycloak.md), [monitoring with alerts](2026-12-28-k3s-three-nodes-part-4-monitoring.md), [Forgejo with runners](2026-12-28-k3s-three-nodes-part-4-forgejo.md). `gw-forgejo` gets a fixed ClusterIP and an entry in `/etc/hosts` of the nodes, which take no DNS from NetBird, for the image pulls. RustFS gets its Keycloak login back (old settings: `git show 4d8b6c7:docker/rustfs/default.env`). `forgejo-backup` gets `restic unlock` instead of `restic init` and the time limit for `apk add` of the other jobs. NetworkPolicies for `storage` and `postgresql` before the runners start. Before the first build `cicd-library` needs the new Vault path `forgejo/data/pipeline` (default in `actions/vault-secrets/action.yml`), also the README of `release-train` | login through Keycloak and a build in Forgejo work, a test alert arrives |
 | **5** (done) | [Spring apps, Developer Portal, Renovate](2026-12-28-k3s-three-nodes-part-5.md) through Forgejo Actions | `rt-games.de` answers from outside |
-| **7** (planned) | [Availability](2026-12-28-k3s-three-nodes-part-7-availability.md): spread the apps ([details](#part-7-availability)), DNS failover, failure test of each node, cleanup | every node was off once and the measured times match the concept |
+| **7** (failure test done, cleanup open) | [Availability](2026-12-28-k3s-three-nodes-part-7-availability.md): spread the apps ([details](#part-7-availability)), DNS failover, failure test of each node, cleanup | every node was off once and the measured times match the concept |
 
 ## Part 7: availability
 
@@ -24,7 +24,7 @@ Reasons and expected times: concept, sections [What happens when a node is lost]
 | Toleration of 60 s for all pods without a volume (setting of the API server) | the pod runs on another node about 2 to 3 minutes after its node was switched off |
 | `topologySpread` and `podDisruptionBudget` in `spring-boot-chart` (own repo) | the replicas of every `prod` app are on different nodes |
 | DNS failover for a second zone: `rt-games.de` and `www.rt-games.de` | a gateway that is switched off leaves the records of both zones |
-| DNS failover checks every 10 s instead of 30 s (repo `gitops-prod`) | a dead address leaves the records after about 80 s instead of 2 minutes, TTL included |
+| DNS failover checks every 10 s instead of 30 s (repo `gitops-prod`) | a dead address is gone after up to about 2 minutes, TTL included |
 | Failure test: each node switched off once, a request per second to every public address from outside the cluster | the calculated times in the concept hold, wrong ones are corrected |
 
 ## Rules for all parts

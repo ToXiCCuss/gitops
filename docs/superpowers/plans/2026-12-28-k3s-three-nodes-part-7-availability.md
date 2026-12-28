@@ -116,21 +116,21 @@ Built, tested and live on 2026-12-28 (`584238f`, `a21793a`), taken back on the s
 **Files:** Create `tests/availability/probe.sh`; Modify `docs/concepts/k3s-three-nodes.md`, the roadmap
 
 - [x] **Step 1:** Write `probe.sh <seconds> <url>...`: once per second and URL one request with a new connection and a limit of 5 s, in two ways: `any` (curl tries all addresses, like a browser) and `first` (only the first address of the DNS answer). It prints per URL and way: requests, failures, longest time without success. Test it against a local server that is stopped for 10 s. Expected: longest gap 10 to 12 s
-- [ ] **Step 2 [operator]:** Before each round: constraints above fulfilled, a fresh `postgresql-backup` and `forgejo-backup`, `kubectl` and the VPN connected
-- [ ] **Step 3 [operator]:** Rounds in this order: `nodecw03` (RustFS), `nodecw01` (Forgejo, Loki, Argo CD), `nodecw02` (NetBird server). Start the probe for 15 minutes with `https://rt-games.de/`, `https://edgerunner-service-prod.cloud.rjst.de/`, `https://er-launcher-service-prod.cloud.rjst.de/` and `https://auth.pcloud.rjst.de/realms/rjst`, switch the node off hard in the panel of ZAP after 1 minute, on again after 10. Next round only when everything is healthy again
+- [x] **Step 2 [operator]:** Before each round: constraints above fulfilled, a fresh `postgresql-backup` and `forgejo-backup`, `kubectl` and the VPN connected
+- [x] **Step 3 [operator]:** Rounds in this order: `nodecw03` (RustFS), `nodecw01` (Forgejo, Loki, Argo CD), `nodecw02` (NetBird server). Start the probe for 15 minutes with `https://rt-games.de/`, `https://edgerunner-service-prod.cloud.rjst.de/`, `https://er-launcher-service-prod.cloud.rjst.de/` and `https://auth.pcloud.rjst.de/realms/rjst`, switch the node off hard in the panel of ZAP after 1 minute, on again after 10. Next round only when everything is healthy again
 
   | Expected while the node is off | Limit |
   |---|---|
   | public apps, way `any` | single slow or failed requests, no gap above 30 s. Up to about 50 s after the loss the gateways still send requests to the dead pod: if the gap is longer, that is the reason |
-  | public apps, way `first` | about 85 s, about 3 minutes if the DNS failover ran on that node |
+  | public apps, way `first` | up to about 2 minutes (corrected), about 3.5 minutes if the DNS failover ran on that node |
   | login at Keycloak | keeps working, unless its node is off: then no login until the pod is removed by hand or the node is back |
   | new primary of PostgreSQL (`status.currentPrimaryTimestamp`) | 80 s, or 2.5 minutes |
   | Developer Portal, Argo CD server, admin frontend | on another node after 2 to 3 minutes |
   | Discord | the alert about the lost node arrives. While `nodecw02` is off, open VPN connections stay up |
 
-- [ ] **Step 4:** After every round: the address is back in the three records, 3 of 3 etcd members, PostgreSQL and Vault complete, no pod stuck in `Terminating`, no open alert
-- [ ] **Step 5:** Document in `docs/kubernetes.md`, section "A node is lost for longer": first make sure that the server is really off, then `kubectl taint node <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`. It frees the pods of StatefulSets (Keycloak, Argo CD controller). Pods with a `local-path` volume wait for their node anyway. Remove the taint with a `-` at the end when the node is back
-- [ ] **Step 6:** Correct a time in the concept only where the calculation was wrong, no test log (operator: measurements do not belong into the docs). Set the roadmap to done. Commit `docs: finish the failure test`
+- [x] **Step 4:** After every round: the address is back in the three records, 3 of 3 etcd members, PostgreSQL and Vault complete, no pod stuck in `Terminating`, no open alert
+- [x] **Step 5:** Document in `docs/kubernetes.md`, section "A node is lost for longer": first make sure that the server is really off, then remove the pods of Keycloak and the Argo CD controller with `--force` (done with Keycloak in the test, not with the controller; planned was the taint `kubectl taint node <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`). Pods with a `local-path` volume wait for their node anyway.
+- [x] **Step 6:** Correct a time in the concept only where the calculation was wrong, no test log (operator: measurements do not belong into the docs). Set the roadmap to done. Commit `docs: finish the failure test`
 
 ### Task 6: Cleanup
 

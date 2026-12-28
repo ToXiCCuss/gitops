@@ -47,6 +47,23 @@ Rules:
 
 `kubectl` reaches the cluster through NetBird ([netbird.md](netbird.md#kubectl-through-netbird)). Without the API proxy: an SSH tunnel through NetBird, `ssh -N -L 16443:127.0.0.1:6443 root@nodecw01.rjst.internal`, then `kubectl --kubeconfig ~/.kube/nodecw.yaml`. Without NetBird: the console in the panel of the hoster and `k3s kubectl` there. On a new node SSH is public until it has joined NetBird.
 
+## A node is lost for longer
+
+Most pods move to another node by themselves after about 2 minutes ([what happens to each app](concepts/k3s-three-nodes.md#what-happens-when-a-node-is-lost)). Pods of a StatefulSet do not. Two of them can run elsewhere, Keycloak and the controller of Argo CD:
+
+1. **Make sure in the panel of the hoster that the node is off.** `NotReady` is not enough: a node that is only cut off still runs its pods, and they would run twice
+2. Remove the pods that were on this node. If `nodecw02` is lost, `kubectl` does not work through NetBird: run it as `k3s kubectl` on another node, by SSH or in the console of the hoster
+
+```bash
+kubectl get pods -A -o wide --field-selector spec.nodeName=<node>
+kubectl -n keycloak delete pod keycloak-0 --force
+kubectl -n argocd delete pod argocd-application-controller-0 --force
+```
+
+Never do this with PostgreSQL, Vault, RustFS, Forgejo, Loki, Tempo or Prometheus: their data is on the disk of the lost node, they wait for it. The NetBird server can be restored from its backup on another node ([netbird.md](netbird.md#move-to-another-node)).
+
+When the node is back, everything on it starts by itself. Check that all Applications are `Healthy`, PostgreSQL has three instances and the public records have three addresses.
+
 ## Public ingress gateway
 
 The public `istio-ingressgateway` (installed by hand, see [Istio installation](#istio-installation)) is the only way into the cluster from the Internet. Everything else stays on the internal gateway. The former public status page (Gatus at `status.rjst.de`) is gone.
