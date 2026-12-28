@@ -17,7 +17,6 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 - `kubernetes/kube-app-<domain>.yaml`: one Argo Application per domain (`cicd`, `databases`, `infra`, `management`, `monitoring`, `secrets`, `spring`, `storage`); it points to `kubernetes/<domain>/apps.yaml`.
 - `kubernetes/<domain>/apps.yaml`: two Applications, `<domain>-helm` (sync wave 0) and `<domain>-kubectl` (sync wave 1). Helm charts come before the plain manifests.
 - `<domain>/helm/<app>.yaml`: one Application per third-party chart (`repoURL` = chart repo, `targetRevision` = chart version, values inline via `plugin.env: HELM_VALUES`). `<domain>/kubectl/*.yaml`: plain manifests (CRDs, gateways, RBAC, network rules).
-- The cluster is being rebuilt: `kubernetes/parked/` holds what is not deployed yet, no Application reads it. A file moves to `kubernetes/<domain>/` when its part is built (`docs/kubernetes.md`, "Parked manifests").
 - Naming: file and Application names in lowercase `kebab-case`; Helm apps are named after the chart (`cert-manager.yaml`). Follow the neighboring files in the folder (e.g. `infra/kubectl` uses `kube-<topic>.yaml`).
 - New domain = new `kube-app-<domain>.yaml` plus a folder with `apps.yaml`, `helm/`, `kubectl/`. Order of commissioning: section "Deployment guide" in `docs/kubernetes.md`.
 - Internal gateway ports 8443–8455 belong to the platform apps here; 9000–9999 are Spring apps (`kubernetes-values/PORTS.md`). No overlap.

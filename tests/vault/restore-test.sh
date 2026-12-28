@@ -24,11 +24,7 @@ SOURCE_TOKEN=""
 
 vault_pod() { kubectl -n vault exec -i "$1" -c vault -- "${@:2}"; }
 
-unsealer_file() {
-  local file="$REPOSITORY_ROOT/kubernetes/infra/helm/vault-unsealer.yaml"
-  [[ -f $file ]] || file="$REPOSITORY_ROOT/kubernetes/parked/infra/helm/vault-unsealer.yaml"
-  echo "$file"
-}
+unsealer_file() { echo "$REPOSITORY_ROOT/kubernetes/infra/helm/vault-unsealer.yaml"; }
 
 wait_until() {
   local description=$1 end=$((SECONDS + WAIT_SECONDS))

@@ -20,8 +20,6 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 
 ## Repositories in Forgejo
 
-> Not deployed in the new cluster yet, it comes with the Spring apps: Renovate merges by itself, and every merge would deploy.
-
 CronJob `renovate` (`cicd/kubectl/renovate.yaml`, every day at 8:00 and 12:00, Europe/Berlin). It only works on the repositories listed in its ConfigMap and opens the pull requests as `cicd`. The push starts the normal build. No access to the API of github.com: pull requests contain no release notes.
 
 - **Add a repository:** `renovate/**` in the branches of its `.forgejo/workflows/build.yml` (otherwise the pull requests are not built), then the name in `repositories` of the ConfigMap. It needs no `renovate.json`

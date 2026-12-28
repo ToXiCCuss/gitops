@@ -213,7 +213,6 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 ### Repository
 
 - The folders stay as they are, the cluster follows `master`
-- What must not be deployed yet is in `kubernetes/parked/<domain>/`. No Application reads this folder. A file moves to its place in `kubernetes/<domain>/` when its part is built
 - `gitops-prod` is dropped. Taken over: the DNS failover (step 7) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
 
 ### What the backups do not bring back

@@ -42,7 +42,7 @@
 
 ### Task 4: Renovate
 
-- [ ] **Step 1:** Move `renovate.yaml`, its Secret and namespace, remove `kubernetes/parked`, docs
+- [x] **Step 1:** Move `renovate.yaml`, its Secret and namespace, remove `kubernetes/parked`, docs
 - [ ] **Step 2 [operator]:** Push, then one run by hand. Expected: `Complete`, no error in the log
 
 ## Gate

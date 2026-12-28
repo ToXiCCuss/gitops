@@ -1,7 +1,5 @@
 # Apps
 
-> Renovate is not deployed in the new cluster yet, its manifests are in `kubernetes/parked/` ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)).
-
 Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak login and a database:
 
 | Step | Where |

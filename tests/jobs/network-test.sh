@@ -11,10 +11,10 @@ readonly TEST_LIMIT_SECONDS=15
 
 native_path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
-manifests() { (cd "$REPOSITORY_ROOT" && grep -rl "git clone" kubernetes --include='*.yaml' | grep -v '^kubernetes/parked/'); }
+manifests() { (cd "$REPOSITORY_ROOT" && grep -rl "git clone" kubernetes --include='*.yaml'); }
 
 # The jobs that keep their script in a ConfigMap
-script_manifests() { (cd "$REPOSITORY_ROOT" && grep -rl "apk add" kubernetes --include='*.yaml' | grep -v '^kubernetes/parked/' | xargs grep -L "git clone"); }
+script_manifests() { (cd "$REPOSITORY_ROOT" && grep -rl "apk add" kubernetes --include='*.yaml' | xargs grep -L "git clone"); }
 
 # print_script <manifest>: the script backup.sh of the ConfigMap with the file it reads, and with a short time limit
 print_script() {

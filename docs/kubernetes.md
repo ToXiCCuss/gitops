@@ -30,7 +30,7 @@ flowchart TD
 | (top level) | `kube-vault.yaml` (Vault), `kube-app-secrets.yaml` (every raw Secret that AVP fills from Vault), `argocd-values.yaml` (Argo CD itself, helm by hand) |
 | `infra` | cert-manager, ClusterIssuer, Hetzner webhook, Istio internal gateway + security policies + telemetry, NetBird operator/router/access/API proxy, CoreDNS custom, Vault Config Operator, vault-unsealer |
 | `monitoring` | Prometheus/Grafana, Alloy, Loki, Tempo, alert rules, dashboards |
-| `cicd` | Forgejo (+ backup), KEDA and the runners of Forgejo Actions (`forgejo-runner`), Renovate for the repositories in Forgejo (still parked), `helm-deployer` role, namespace `testcontainers` (kubedock) |
+| `cicd` | Forgejo (+ backup), KEDA and the runners of Forgejo Actions (`forgejo-runner`), Renovate for the repositories in Forgejo, `helm-deployer` role, namespace `testcontainers` (kubedock) |
 | `management` | frame of the Developer Portal |
 | `spring` | namespaces `dev`, `prod`, `helm-deployer` role (Spring apps themselves are deployed by Forgejo Actions) |
 
@@ -42,11 +42,8 @@ Rules:
 - Istio and Argo CD's own installation stay outside GitOps on purpose (too much blast radius)
 - Secrets: **every** Secret filled from Vault lives in `secrets/`, the only place running the AVP plugin. Never put the plugin on a `helm/` app (it would write resolved passwords in plain text into the Application objects) or on an app whose files have no `<path` / `avp.kubernetes.io` marker (fails with "could not find cmp-server plugin")
 - **No `$` in `HELM_VALUES`:** Argo CD replaces `$NAME`/`${NAME}` in plugin env values, and an unknown name becomes an empty string
-- `kubernetes/parked/` holds everything that is not deployed (yet), no Application reads it, see [below](#parked-manifests)
 
-### Parked manifests
-
-The cluster is being rebuilt from the backups ([roadmap](superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). What is not deployed yet is in `kubernetes/parked/<domain>/` with the same path below it, no Application reads this folder. A file moves back to `kubernetes/<domain>/` when its part is built.
+### Access with kubectl
 
 `kubectl` reaches the cluster through NetBird ([netbird.md](netbird.md#kubectl-through-netbird)). Without the API proxy: an SSH tunnel through NetBird, `ssh -N -L 16443:127.0.0.1:6443 root@nodecw01.rjst.internal`, then `kubectl --kubeconfig ~/.kube/nodecw.yaml`. Without NetBird: the console in the panel of the hoster and `k3s kubectl` there. On a new node SSH is public until it has joined NetBird.
 
@@ -62,7 +59,7 @@ The public `istio-ingressgateway` (installed by hand, see [Istio installation](#
 
 ## Deployment guide
 
-Order for a fresh cluster. After a total loss follow [backups.md](backups.md#restore) for the data; NetBird comes after them, `kubectl` works through the SSH tunnel until then ([above](#parked-manifests)):
+Order for a fresh cluster. After a total loss follow [backups.md](backups.md#restore) for the data; NetBird comes after them, `kubectl` works through the SSH tunnel until then ([above](#access-with-kubectl)):
 
 ```mermaid
 flowchart LR
