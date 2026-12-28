@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # backup.sh and restore.sh of kubernetes/cicd/kubectl/forgejo-backup.yaml with a real PostgreSQL and RustFS: the way there and
-# back, and that Forgejo runs again after every failed backup. kubectl only notes its calls, there is no cluster.
+# back, and that Forgejo runs again after every failed backup. There is no cluster: kubectl only notes its calls, and one test
+# checks with the real one that it asks the API server of the cluster.
 # Needs Docker and python with PyYAML. Usage: forgejo-backup-test.sh
 set -euo pipefail
 
@@ -54,7 +55,7 @@ for d in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")):
 
 build_images() {
   docker build -q -t "$STORAGE_IMAGE" - <"$REPOSITORY_ROOT/tests/storage/client.Dockerfile" >/dev/null &
-  printf 'FROM %s\nRUN apk add --no-cache restic postgresql-client\n' "$(manifest_image "$MANIFEST" alpine)" | docker build -q -t "$JOB_IMAGE" - >/dev/null &
+  printf 'FROM %s\nRUN apk add --no-cache restic postgresql-client kubectl\n' "$(manifest_image "$MANIFEST" alpine)" | docker build -q -t "$JOB_IMAGE" - >/dev/null &
   wait
 }
 
@@ -127,9 +128,23 @@ replace_command() {
 
 broken() { echo "$(native_path "$SCRIPT_DIRECTORY/$1"):/broken:ro"; }
 
-calls() { grep '^scale' "$SCRIPT_DIRECTORY/calls/kubectl" 2>/dev/null | sed 's/ --request-timeout=[0-9]*s//' | xargs -d '\n' || true; }
+calls() { grep '^scale' "$SCRIPT_DIRECTORY/calls/kubectl" 2>/dev/null | xargs -d '\n' || true; }
 
 snapshots() { docker exec "$CLIENT" restic snapshots --json | python -I -c 'import json, sys; print(len(json.load(sys.stdin)))' | tr -d '\r'; }
+
+# Some options make kubectl ignore the service account of the pod and ask localhost:8080. Nothing listens on the address
+# here, so the error names the server that was asked
+test_real_kubectl() {
+  local call output
+  for call in stop_forgejo start_forgejo; do
+    # shellcheck disable=SC2016 # the variables belong to the container
+    output=$(docker run --rm --init -v "$(native_path "$SCRIPT_DIRECTORY/scripts"):/scripts:ro" -e KUBERNETES_SERVICE_HOST=127.0.0.9 \
+      -e KUBERNETES_SERVICE_PORT=443 "$JOB_IMAGE" sh -c 'account=/var/run/secrets/kubernetes.io/serviceaccount
+        mkdir -p "$account"; echo token >"$account/token"; echo forgejo >"$account/namespace"
+        timeout 4 sh -euc ". /scripts/common.sh; $1"' sh "$call" 2>&1 || true)
+    assert_contains "$call asks the API server of the cluster" "server 127.0.0.9:443 was refused" "$output"
+  done
+}
 
 test_missing_repository() {
   assert_equals "a missing repository fails the backup" 1 "$(($(run_job backup.sh) != 0))"
@@ -227,6 +242,7 @@ main() {
   build_images
   start_services
   create_content
+  test_real_kubectl
   test_missing_repository
   test_backup
   test_failed_backup

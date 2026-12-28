@@ -71,7 +71,7 @@ data:
     # On the volume while a restore is not finished. The backup would start a half restored Forgejo and make it the newest
     # snapshot, so it ends with an error until a restore succeeded
     readonly RESTORE_MARKER=/data/.restore-incomplete
-    readonly REQUEST_TIMEOUT=10s
+    readonly START_TIMEOUT_SECONDS=10
     readonly START_ATTEMPTS=12
     readonly START_RETRY_SECONDS=5
     readonly INSTALL_TIMEOUT_SECONDS=60
@@ -87,11 +87,12 @@ data:
         exit 1
     }
 
-    # The API server may not answer for a moment, and nobody else starts Forgejo again
+    # The API server may not answer for a moment, and nobody else starts Forgejo again. Not with --request-timeout: with it
+    # kubectl ignores the service account of the pod and asks localhost:8080
     start_forgejo() {
         log "== start Forgejo"
         for attempt in $(seq "$START_ATTEMPTS"); do
-            kubectl scale deployment "$DEPLOYMENT" --replicas="$REPLICAS" --request-timeout="$REQUEST_TIMEOUT" && return
+            timeout "$START_TIMEOUT_SECONDS" kubectl scale deployment "$DEPLOYMENT" --replicas="$REPLICAS" && return
             log "start $attempt of $START_ATTEMPTS failed"
             sleep "$START_RETRY_SECONDS"
         done
