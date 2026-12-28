@@ -91,7 +91,7 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 
 | App | Setup | Effect |
 |---|---|---|
-| Spring apps | two replicas, spread over nodes | keep answering |
+| Public Spring apps in `prod` | two replicas, spread over nodes | keep answering |
 | Public gateway | one per node (`hostPort` 80/443) | DNS failover removes the address, see [below](#what-visitors-notice) |
 | Internal gateway, `istiod`, CoreDNS, Vault injector, NetBird router | two replicas, spread | keep working |
 | Vault | three Raft members, unsealed by `vault-unsealer` | keeps working |
@@ -106,8 +106,8 @@ Not tested: the network cards of ZAP. Some combinations of kernel and virtual ca
 | Loki, Tempo | one replica, local disk | down until the node is back |
 
 - **CoreDNS:** k3s starts only one pod. If its node is lost, no app finds a Service by name for about six minutes, seen in the failover test on 2026-12-26. `kubernetes/infra/kubectl/kube-coredns-replicas.yaml` sets two
-- **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. Grafana and Argo CD get 60 s for `not-ready` and `unreachable`. Not for pods with a `local-path` volume: they cannot start elsewhere
-- **Spring apps:** `topologySpread` and `podDisruptionBudget` of `spring-boot-chart` are off by default because of the single node. Both are switched on in part 7, otherwise both replicas may be on the same node
+- **Shorter toleration:** Kubernetes notices a dead node after about 50 s and replaces its pods only 300 s later. The API server is set to 60 s for every pod without its own value (`k3s_config`). It does not help pods with a `local-path` volume, they cannot start elsewhere, and pods of a StatefulSet, which Kubernetes does not replace while their node is unreachable
+- **Spring apps:** `topologySpread` and `podDisruptionBudget` of `spring-boot-chart` are off by default. The public apps switch both on in `prod` and run twice. `dev` and `rt-games-admin-frontend` (keeps its login session in memory) run once and are back after 2 to 3 minutes
 - While Forgejo is down, a pod only starts on a node that already has its image
 - All apps must fit on two nodes. Many requests are set to 0 today, so this is checked against measured usage, not requests
 - An external watchdog (for example healthchecks.io) reports when the whole cluster is silent

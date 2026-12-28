@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Starts only after `forgejo-backup` ran by itself and reached pCloud (gate of part 4)
+- Task 5 starts only after `forgejo-backup` ran by itself and reached pCloud (gate of part 4). Tasks 1 to 4 touch no data and may run before (operator, 2026-12-28)
 - A push to `master` needs the yes of the operator, one per push. Order: Task 1, 2, 3, 4, then 5
 - Before every restart or switch-off of a node: three etcd members healthy, three PostgreSQL instances ready, `vault-0` to `vault-2` ready. Never two nodes at once
 - Images and charts pinned. No secret in Git, the Hetzner token only in Vault

@@ -89,7 +89,8 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Node address | `cluster_address` in the tunnel. **Never change it**: etcd knows the node by it, so the role refuses to change an existing `node-ip` |
 | Kernel | `/etc/sysctl.d/90-kubelet.conf` (`k3s_kernel_sysctls`): the parameters the kubelet expects (without `protect-kernel-defaults` it would set them itself, the file makes them persistent) |
 | Kernel for PostgreSQL | `/etc/sysctl.d/70-kubernetes-postgresql.conf` (`k3s_database_sysctls`) and THP `madvise`, see [Database tuning](#database-tuning). Alone with `--tags k3s_database_tuning` |
-| Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots`, **not backed up** |
+| Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots` of every node, twice a day, on purpose **not backed up** ([concept](concepts/k3s-three-nodes.md#backups)) |
+| Lost node | pods without a local volume start on another node 60 s after the node counts as dead, not 300 s (`kube-apiserver-arg`). Applies to pods created after the change: restart older ones once |
 | Leader election | `k3s_leader_election`: 60 s lease, 45 s renew deadline, 5 s retry for `kube-scheduler`, `kube-controller-manager`, the cloud controller manager (flags, default 15/10/2) and the k3s controllers `k3s` and `k3s-etcd` (`/etc/default/k3s`, default 45/30/2), see [below](#k3s-restarts-by-itself) |
 | Istio | installed by hand, see [kubernetes.md](kubernetes.md#istio-installation) |
 | Disabled | `traefik` (Istio is the ingress) and `servicelb`: a Service of type `LoadBalancer` stays `<pending>` instead of being published on the public IP past UFW. All servers need the same `disable` list |

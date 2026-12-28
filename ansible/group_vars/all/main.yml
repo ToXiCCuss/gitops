@@ -90,6 +90,11 @@ k3s_config:
     # A Service of type LoadBalancer would be published on the node's public IP, past UFW. Nothing uses it:
     # the public Istio gateway binds 80/443 by hostPort, the internal one is a ClusterIP (docs/kubernetes.md)
     - servicelb
+  # Kubernetes notices a dead node after about 50 s and replaces its pods this long after that (default 300). Only for pods
+  # created afterwards and without a toleration of their own
+  kube-apiserver-arg:
+    - default-not-ready-toleration-seconds=60
+    - default-unreachable-toleration-seconds=60
   kube-controller-manager-arg: "{{ ['bind-address=0.0.0.0'] + _k3s_leader_election_args }}"
   kube-proxy-arg:
     - metrics-bind-address=0.0.0.0
