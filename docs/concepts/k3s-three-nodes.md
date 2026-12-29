@@ -1,6 +1,6 @@
 # Concept: three-node k3s cluster without Docker
 
-Status: approved (2026-12-24), implemented (2026-12-29). **Changed on 2026-12-27 (operator): no parallel operation, both old servers were reinstalled after a last backup.** All parts are done ([roadmap](../superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). It replaces the plan of the former repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
+Status: approved (2026-12-24), implemented (2026-12-29). **Changed on 2026-12-27 (operator): no parallel operation, both old servers were reinstalled after a last backup.** All parts are done, their plans are only in the Git history. It replaces the plan of the former repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
 
 ## Context
 
