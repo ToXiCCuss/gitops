@@ -9,10 +9,6 @@
 # "Public ingress gateway"). A wildcard covers one label only: shop-prod.cloud.rjst.de, not shop.prod.cloud.rjst.de.
 #
 # vpn.rjst.de is the NetBird server and has one A record only, the node it runs on (docs/netbird.md).
-#
-# rjst.de and www.rjst.de are listed for the move of the app rjst-frontend. As long as its chart release still has
-# its own Gateway and Certificate (values without `istio.public`), these two hosts are defined twice: move that app
-# in the same step (docs/kubernetes.md).
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -23,8 +19,6 @@ metadata:
 spec:
   secretName: public-tls
   dnsNames:
-    - "rjst.de"
-    - "www.rjst.de"
     - "*.cloud.rjst.de"
     - "vpn.rjst.de"
   issuerRef:
@@ -51,8 +45,6 @@ spec:
         name: http
         protocol: HTTP
       hosts:
-        - "rjst.de"
-        - "www.rjst.de"
         - "*.cloud.rjst.de"
         - "vpn.rjst.de"
       tls:
@@ -62,8 +54,6 @@ spec:
         name: https
         protocol: HTTPS
       hosts:
-        - "rjst.de"
-        - "www.rjst.de"
         - "*.cloud.rjst.de"
         - "vpn.rjst.de"
       tls:
