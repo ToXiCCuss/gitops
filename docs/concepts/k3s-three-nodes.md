@@ -1,6 +1,6 @@
 # Concept: three-node k3s cluster without Docker
 
-Status: approved (2026-12-24), in progress. **Changed on 2026-12-27 (operator): no parallel operation, both old servers were reinstalled after a last backup.** The three nodes run, the services follow ([roadmap](../superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). It replaces the plan of the repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
+Status: approved (2026-12-24), implemented (2026-12-29). **Changed on 2026-12-27 (operator): no parallel operation, both old servers were reinstalled after a last backup.** All parts are done ([roadmap](../superpowers/plans/2026-12-24-k3s-three-nodes-roadmap.md)). It replaces the plan of the former repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
 
 ## Context
 
@@ -213,7 +213,7 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 ### Repository
 
 - The folders stay as they are, the cluster follows `master`
-- `gitops-prod` is dropped. Taken over: the DNS failover (step 7) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
+- `gitops-prod` is dropped and deleted (2026-12-29). Taken over: the DNS failover (step 7) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
 
 ### What the backups do not bring back
 
@@ -242,11 +242,11 @@ k3s nodes prove with a shared token that they belong to the cluster. Whoever has
 1. **Prepare** (done): full backup with a frozen copy in pCloud (`/Backups/before-wipe`), restore of every repository tested
 2. **Three nodes** (done): `nodecw01` new, then `k8sdev01` as `nodecw02` and `docker01` as `nodecw03`
 3. **Data services** (done): Vault, RustFS, PostgreSQL, backups
-4. **Access** (built): certificates, public gateways, DNS records, the new NetBird server, all devices join
-5. **Platform:** Keycloak, Forgejo, monitoring
-6. **Spring apps** and the Developer Portal through Forgejo Actions
-7. **Spread** Prometheus and the Spring apps, switch on the DNS failover for `rjst.de` and `rt-games.de`, then switch off each node once and measure from outside how long each public address is gone
-8. **Clean up:** docs, archive of `gitops-prod`
+4. **Access** (done): certificates, public gateways, DNS records, the new NetBird server, all devices join
+5. **Platform** (done): Keycloak, Forgejo, monitoring
+6. **Spring apps** and the Developer Portal (done) through Forgejo Actions
+7. **Spread** (done): Prometheus and the Spring apps, switch on the DNS failover for `rjst.de` and `rt-games.de`, then switch off each node once and measure from outside how long each public address is gone
+8. **Clean up** (done): docs, `gitops-prod` deleted
 
 Never run two instances against one database or one restic repository.
 

@@ -1,5 +1,5 @@
 <!-- Copied from the repo gitops-prod on 2026-12-24 -->
-> **Kept for reference, not the current plan.** The cluster is built as described in [k3s-three-nodes.md](k3s-three-nodes.md). Still of interest here: [Host layout after the move](#host-layout-after-the-move) (dedicated server with Proxmox and VMs), [Variant: three dedicated servers](#variant-three-dedicated-servers), [DNS failover](#dns-failover) and the disk measurements. Paths in this file refer to the repo `gitops-prod`, except where it names `gitops`.
+> **Kept for reference, not the current plan.** The cluster is built as described in [k3s-three-nodes.md](k3s-three-nodes.md). Still of interest here: [Host layout after the move](#host-layout-after-the-move) (dedicated server with Proxmox and VMs), [Variant: three dedicated servers](#variant-three-dedicated-servers), [DNS failover](#dns-failover) and the disk measurements. Paths in this file refer to the repo `gitops-prod` (deleted on 2026-12-29), except where it names `gitops`.
 
 # Concept: three-node k3s cluster for highly available Spring services
 

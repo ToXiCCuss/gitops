@@ -73,7 +73,7 @@
 
   Merge it into the existing key `spring-boot`. Expected with `helm template`: two replicas in `prod`, one in `dev`. Commit and push
 - [x] **Step 5 [operator]:** Start `deploy.yml` for `prod` with the running versions (`rt-games-frontend` 1.0.3, `er-launcher-service` 1.2.4, `edgerunner-service` 0.3.4). Expected: green, `kubectl --context nodecw -n prod get pods -o wide` shows the two pods of every app on different nodes. If not: delete one of the two
-- [ ] **Step 6 [operator]:** Log in with the launcher twice and download once. Expected: works, no `ERROR` in the logs of both pods
+- [x] **Step 6 [operator]:** Log in with the launcher twice and download once. Expected: works, no `ERROR` in the logs of both pods
 
 ### Task 3: Keycloak with two instances (taken back)
 
@@ -134,8 +134,8 @@ Built, tested and live on 2026-12-28 (`584238f`, `a21793a`), taken back on the s
 
 ### Task 6: Cleanup
 
-- [ ] **Step 1 [operator]:** Delete the Vault entry `argocd/valkey`, the engine `jenkins/`, the NetBird setup key `nodes`, the root token on the PC
-- [ ] **Step 2 [operator, own decision]:** Archive the repository `gitops-prod` on GitHub: its DNS failover has moved, nothing is deleted
+- [x] **Step 1 [operator]:** Delete the Vault entry `argocd/valkey`, the engine `jenkins/`, the NetBird setup key `nodes`, the root token on the PC
+- [x] **Step 2 [operator, own decision]:** Delete the repository `gitops-prod` (operator, 2026-12-29, instead of the planned archive): its DNS failover has moved
 - [ ] **Step 3 [operator, own decision]:** `pCloud:/Backups/before-wipe`: list the content first and keep it until the first quarterly restore test has passed
 
 ## Gate

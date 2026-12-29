@@ -18,7 +18,7 @@ State before the migration:
 
 ## Non-goals
 
-- Moving `gitops` and `gitops-prod`: they stay on GitHub. Argo CD would otherwise need Forgejo to repair Forgejo
+- Moving `gitops`: it stays on GitHub. Argo CD would otherwise need Forgejo to repair Forgejo
 - Deploying the Spring applications with Argo CD
 - Porting pipelines nobody uses (see [Consumers](#consumers))
 - Changing the build itself (Buildpacks, BuildKit, kubedock stay)

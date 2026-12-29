@@ -52,7 +52,7 @@ From GitHub (`RJST-DEVELOP`) to Forgejo (`RJST`). There is no mirror: the reposi
 5. Every checkout: `git remote set-url origin ssh://git@forgejo.pcloud.rjst.de/RJST/<repo>.git`
 6. Updates: add the repository to Renovate ([updates.md](updates.md#repositories-in-forgejo))
 
-- All repositories in use have moved (2026-12-22), except `gitops` and `gitops-prod`, which stay on GitHub. `kubernetes-values` is only pushed to Forgejo
+- All repositories in use have moved (2026-12-22), except `gitops`, which stays on GitHub. `kubernetes-values` is only pushed to Forgejo
 
 ### Bot `cicd`
 
