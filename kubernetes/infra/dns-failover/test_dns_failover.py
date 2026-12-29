@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import unittest
@@ -84,10 +85,11 @@ class FakeDns:
         self.records = {record: tuple(addresses) for record in records}
         self.writes = []
         self.broken_zone = None
+        self.error = OSError("no answer")
 
     def record_addresses(self, record):
         if record.zone == self.broken_zone:
-            raise OSError("no answer")
+            raise self.error
         return self.records[record]
 
     def set_record_addresses(self, record, addresses):
@@ -158,6 +160,15 @@ class FailoverTest(unittest.TestCase):
     def test_an_error_in_one_zone_does_not_stop_the_other(self):
         self.down.add(NODE_B)
         self.dns.broken_zone = APPS.zone
+        for _ in range(2):
+            with self.assertRaises(DnsUpdateError):
+                self.failover.run_once()
+        self.assertEqual([(SITE, (NODE_A, NODE_C))], self.dns.writes)
+
+    def test_a_truncated_answer_in_one_zone_does_not_stop_the_other(self):
+        self.down.add(NODE_B)
+        self.dns.broken_zone = APPS.zone
+        self.dns.error = http.client.IncompleteRead(b"")
         for _ in range(2):
             with self.assertRaises(DnsUpdateError):
                 self.failover.run_once()

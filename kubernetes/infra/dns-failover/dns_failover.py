@@ -55,6 +55,10 @@ class ConfigurationError(Exception):
     """A required setting is missing or invalid."""
 
 
+# Errors of one run that the next run may not have. A truncated answer is an HTTPException, not an OSError
+RETRYABLE_ERRORS = (OSError, http.client.HTTPException, ValueError, KeyError, DnsUpdateError)
+
+
 @dataclass(frozen=True)
 class Thresholds:
     failures_to_remove: int
@@ -334,7 +338,7 @@ class Failover:
         try:
             self._sync_record(record, healthy)
             has_succeeded = True
-        except (OSError, ValueError, KeyError, DnsUpdateError):
+        except RETRYABLE_ERRORS:
             LOG.exception("record %s failed", record)
             has_succeeded = False
         return has_succeeded
@@ -368,7 +372,7 @@ def run_forever(failover: Failover, metrics: Metrics, interval_seconds: int) -> 
         try:
             failover.run_once()
             has_succeeded = True
-        except (OSError, ValueError, KeyError, DnsUpdateError) as error:
+        except RETRYABLE_ERRORS as error:
             LOG.exception("run failed, retrying in %s s: %s", interval_seconds, error)
             has_succeeded = False
         metrics.mark_loop(has_succeeded)
