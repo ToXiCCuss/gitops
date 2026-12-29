@@ -30,6 +30,8 @@ kubectl -n dns-failover logs deploy/dns-failover
 curl --resolve node-health.cloud.rjst.de:443:<address of the node> https://node-health.cloud.rjst.de/healthz
 ```
 
+Dashboard **Status** (folder Infrastructure), last row: healthy nodes, addresses per record, last run and the history of every node.
+
 Alerts to Discord: `DnsFailoverAddressRemoved`, `DnsFailoverStalled` (no complete run for 5 min), `DnsFailoverNoMajority` (critical), `DnsFailoverDegraded` (30 min with fewer than three addresses).
 
 Tests: `python -m unittest` in the folder of the job, the alerts with `tests/monitoring/alerts-test.sh`.
