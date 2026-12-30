@@ -44,7 +44,36 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: testcontainers}
-    # The release of the launcher registers its setup here (actions/launcher-register of cicd-library)
+    # The Internet, without the private networks and without the public addresses of the nodes: their firewall trusts the pods
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 89.106.75.197/32
+              - 5.231.252.35/32
+              - 5.249.161.53/32
+
+---
+
+# The release of the launcher, which only runs on the runner helm. The other runners build foreign code and stay outside
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forgejo-runner-launcher
+  namespace: forgejo-runner
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector:
+    matchLabels: {runner: helm}
+  policyTypes: [Egress]
+  egress:
+    # It registers its setup here (actions/launcher-register of cicd-library)
     - to:
         - namespaceSelector:
             matchExpressions:
@@ -61,19 +90,6 @@ spec:
             matchLabels: {app: istio-ingressgateway}
       ports:
         - {protocol: TCP, port: 8443}
-    # The Internet, without the private networks and without the public addresses of the nodes: their firewall trusts the pods
-    - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 10.0.0.0/8
-              - 100.64.0.0/10
-              - 169.254.0.0/16
-              - 172.16.0.0/12
-              - 192.168.0.0/16
-              - 89.106.75.197/32
-              - 5.231.252.35/32
-              - 5.249.161.53/32
 
 ---
 

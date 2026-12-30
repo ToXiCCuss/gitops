@@ -62,10 +62,11 @@ declare -A APP_LABELS=(
 )
 readonly NODE_PORTS=(6443 10250)
 
-# What the builds reach: registry and Git behind the internal gateway, Vault, the API, their test containers, the launcher
-# service, the public gateway, the Internet
+# What the builds reach: registry and Git behind the internal gateway, Vault, the API, their test containers, the
+# Internet. Only the runner helm also reaches the launcher service and the public gateway
 declare -A EXPECTED_OF_BUILDS=(
-  [forgejo-runner]="$API $INTERNET server.dev:8080 server.istio-internal:8453 server.istio-system:8443 server.prod:8080 server.testcontainers:5432 server.vault:8200"
+  [forgejo-runner]="$API $INTERNET server.istio-internal:8453 server.testcontainers:5432 server.vault:8200"
+  [forgejo-runner/helm]="$API $INTERNET server.dev:8080 server.istio-internal:8453 server.istio-system:8443 server.prod:8080 server.testcontainers:5432 server.vault:8200"
   [testcontainers]="$INTERNET server.testcontainers:5432"
 )
 
@@ -107,14 +108,16 @@ spec:
 YAML
 }
 
+# start_client <namespace> [name]: the label runner is what the runners of Forgejo Actions carry
 start_client() {
+  local name="${2:-client}"
   kubectl -n "$1" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
-metadata: {name: client}
+metadata: {name: $name, labels: {runner: $name}}
 spec:
   terminationGracePeriodSeconds: 1
-  containers: [{name: client, image: $TOOLS_IMAGE, command: [sleep, infinity]}]
+  containers: [{name: $name, image: $TOOLS_IMAGE, command: [sleep, infinity]}]
 YAML
 }
 
@@ -127,18 +130,21 @@ start_pods() {
     start_server "$name" "${ports[@]}"
   done
   for name in "${!EXPECTED[@]}"; do start_client "$name"; done
+  start_client forgejo-runner helm
   for name in postgresql storage "${!OTHER_SERVERS[@]}"; do
     kubectl -n "$name" wait pod/server --for=condition=Ready --timeout=120s >/dev/null
   done
   for name in "${!EXPECTED[@]}"; do kubectl -n "$name" wait pod/client --for=condition=Ready --timeout=60s >/dev/null; done
+  kubectl -n forgejo-runner wait pod/helm --for=condition=Ready --timeout=60s >/dev/null
 }
 
-# reachable <namespace> <address>...: the addresses that answer, sorted
+# reachable <namespace>[/<pod>] <address>...: the addresses that answer, sorted
 reachable() {
-  local namespace="$1"
+  local namespace="${1%%/*}" pod=client
+  [[ $1 != */* ]] || pod="${1#*/}"
   shift
   # shellcheck disable=SC2016
-  kubectl -n "$namespace" exec client -- sh -c 'for target in "$@"; do
+  kubectl -n "$namespace" exec "$pod" -- sh -c 'for target in "$@"; do
       (nc -z -w 3 "${target%:*}" "${target##*:}" 2>/dev/null && echo "$target") &
     done; wait' sh "$@" | LC_ALL=C sort | xargs
 }
@@ -199,10 +205,10 @@ test_every_namespace() {
 test_builds() {
   local name expected api_address
   api_address=$(kubectl get endpointslices -n default kubernetes -o jsonpath='{.endpoints[0].addresses[0]}')
-  for name in forgejo-runner testcontainers; do
+  for name in forgejo-runner forgejo-runner/helm testcontainers; do
     expected="${EXPECTED_OF_BUILDS[$name]}"
     # Behind the Service of the API is the port 6443 of the node
-    [[ $name != forgejo-runner ]] || expected="$api_address:6443 $expected"
+    [[ $name != forgejo-runner* ]] || expected="$api_address:6443 $expected"
     assert_equals "a build in $name reaches nothing else of the cluster" \
       "$(tr ' ' '\n' <<<"$expected" | LC_ALL=C sort | xargs)" "$(reachable_by_builds "$name")"
   done

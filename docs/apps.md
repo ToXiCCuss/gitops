@@ -37,7 +37,7 @@ Builds and deploys all own applications, see [forgejo-actions.md](concepts/forge
 
 - Check after the sync: `kubectl -n forgejo-runner get scaledjob` shows `READY True`. `False`: token or address wrong, see `kubectl -n keda logs deploy/keda-operator`
 - The Application `cicd-kubectl` stays `Progressing` until the first `maven` job has bound the volume `maven-repo` and the first `tauri` job the volume `tauri-cache`
-- **Network:** the builds run foreign code, so NetworkPolicy `cicd/kubectl/forgejo-runner-network-policy.yaml` limits what they reach: Forgejo, Vault, the API server, their test containers, `rt-games-launcher-service` and the public gateway (release of the launcher) and the Internet, nothing else in the cluster and no node. A job that needs another service of the cluster needs a rule there, without it the connection runs into a timeout. New public address of a node: change it there too
+- **Network:** the builds run foreign code, so NetworkPolicy `cicd/kubectl/forgejo-runner-network-policy.yaml` limits what they reach: Forgejo, Vault, the API server, their test containers and the Internet, only the runner `helm` also `rt-games-launcher-service` and the public gateway (release of the launcher), nothing else in the cluster and no node. A job that needs another service of the cluster needs a rule there, without it the connection runs into a timeout. New public address of a node: change it there too
 - A new image gets a new tag here, the pods do not pull an existing tag again
 - Replace the token: write the new one to Vault, Hard Refresh of the Application `secrets`, delete the old one in Forgejo
 
@@ -79,6 +79,7 @@ One user for all automation, one token per purpose with only the scopes it needs
 
 - The pipelines need `repository` read to check out the private `kubernetes-values`, and write only for the release train
 - **Accepted risk:** every job that logs in to Vault can read the token of the pipelines. With write access it can push to every repository of `RJST`, also to `cicd-library`, whose `master` all pipelines run
+- **Accepted risk:** the same jobs can read the signing key and the CI tokens of the launcher (`forgejo/rt-games-launcher`). Whoever takes the key can sign a setup that every installed launcher accepts, and the key cannot be revoked. Decided on 2026-12-30: no separate login and no separate token for the release
 - Replace the token of the pipelines: write the new one to Vault, run one build that publishes and deploys, then delete the old one in Forgejo
 
 ### Release train
