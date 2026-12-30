@@ -67,7 +67,8 @@ One user for all automation, one token per purpose with only the scopes it needs
 | Pull requests | write | Renovate, developer-portal |
 | Packages | write | pipelines |
 | Actions | write | release train (starts workflows) |
-| Releases, Wiki, Projects, external wiki and issues | none | |
+| Releases | read | pipelines (the setup of the launcher, the token of a job may not download it) |
+| Wiki, Projects, external wiki and issues | none | |
 
 **Tokens:**
 
