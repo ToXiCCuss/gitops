@@ -49,12 +49,23 @@ declare -A OTHER_SERVERS=(
   [istio-internal]="8443 8453 8455"
   [prometheus]="9090"
   [testcontainers]="5432"
+  [dev]="8080 8081"
+  [prod]="8080 8081"
+  [istio-system]="8443 15021"
+)
+
+# The policies pick these pods by their label, every other server is called "server"
+declare -A APP_LABELS=(
+  [dev]="rt-games-launcher-service"
+  [prod]="rt-games-launcher-service"
+  [istio-system]="istio-ingressgateway"
 )
 readonly NODE_PORTS=(6443 10250)
 
-# What the builds reach: registry and Git behind the internal gateway, Vault, the API, their test containers, the Internet
+# What the builds reach: registry and Git behind the internal gateway, Vault, the API, their test containers, the launcher
+# service, the public gateway, the Internet
 declare -A EXPECTED_OF_BUILDS=(
-  [forgejo-runner]="$API $INTERNET server.istio-internal:8453 server.testcontainers:5432 server.vault:8200"
+  [forgejo-runner]="$API $INTERNET server.dev:8080 server.istio-internal:8453 server.istio-system:8443 server.prod:8080 server.testcontainers:5432 server.vault:8200"
   [testcontainers]="$INTERNET server.testcontainers:5432"
 )
 
@@ -67,7 +78,7 @@ create_namespaces() {
 
 # start_server <namespace> <port>...: one pod that listens on all ports, behind the Service "server"
 start_server() {
-  local namespace="$1" port ports="" command="wait"
+  local namespace="$1" port ports="" command="wait" app="${APP_LABELS[$1]:-server}"
   shift
   for port in "$@"; do
     ports+="{name: port-$port, port: $port}, "
@@ -76,7 +87,7 @@ start_server() {
   kubectl -n "$namespace" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
-metadata: {name: server, labels: {app: server}}
+metadata: {name: server, labels: {app: $app}}
 spec:
   terminationGracePeriodSeconds: 1
   containers:
@@ -91,7 +102,7 @@ apiVersion: v1
 kind: Service
 metadata: {name: server}
 spec:
-  selector: {app: server}
+  selector: {app: $app}
   ports: [${ports%, }]
 YAML
 }

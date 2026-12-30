@@ -44,6 +44,23 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: testcontainers}
+    # The release of the launcher registers its setup here (actions/launcher-register of cicd-library)
+    - to:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [dev, prod]}
+          podSelector:
+            matchLabels: {app: rt-games-launcher-service}
+      ports:
+        - {protocol: TCP, port: 8080}
+    # And uploads it with a presigned link of s3.cloud.rjst.de. Behind the public gateway is nothing the Internet does not reach
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-system}
+          podSelector:
+            matchLabels: {app: istio-ingressgateway}
+      ports:
+        - {protocol: TCP, port: 8443}
     # The Internet, without the private networks and without the public addresses of the nodes: their firewall trusts the pods
     - to:
         - ipBlock:

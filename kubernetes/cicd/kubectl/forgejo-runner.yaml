@@ -368,7 +368,7 @@ spec:
                 mountPath: /runner
         containers:
           - name: runner
-            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.0.0
+            image: forgejo.pcloud.rjst.de/rjst/ci-helm:1.1.0
             command: ["sh", "/scripts/run.sh"]
             env:
               - name: RUNNER_LABEL
@@ -675,7 +675,7 @@ spec:
                 mountPath: /runner
         containers:
           - name: runner
-            image: forgejo.pcloud.rjst.de/rjst/ci-tauri:1.0.0
+            image: forgejo.pcloud.rjst.de/rjst/ci-tauri:1.1.0
             command: ["sh", "/scripts/run.sh"]
             env:
               - name: RUNNER_LABEL
