@@ -11,7 +11,7 @@ spec:
   sources:
     - repoURL: https://redhat-cop.github.io/vault-config-operator/
       chart: vault-config-operator
-      targetRevision: v1.0.7
+      targetRevision: v1.0.8
       plugin:
         name: argocd-vault-plugin-helm
         env:
