@@ -31,15 +31,6 @@ k3s_hosts: "{{ k3s_nodes.keys() | list }}"
 # over the one under "all".
 host_config:
   all: {}
-  # The node of the Valheim server (kubernetes/games/kubectl/kube-valheim.yaml)
-  nodecw01:
-    firewall_rules:
-      - { port: 2456, proto: udp, comment: "Valheim: game" }
-      - { port: 2457, proto: udp, comment: "Valheim: server browser" }
-  # The node of the NetBird server (kubernetes/infra/kubectl/kube-netbird-server.yaml)
-  nodecw02:
-    firewall_rules:
-      - { port: 3478, proto: udp, comment: "STUN of the NetBird server" }
 
 # ── k3s nodes ────────────────────────────────────────────────────────────────
 # The nodes of the cluster (docs/concepts/k3s-three-nodes.md). A host in this map gets k3s, the WireGuard tunnel to the
@@ -132,8 +123,6 @@ _k3s_node_firewall_rules:
   - { port: 22,  proto: tcp, interface: "{{ netbird_interface }}", comment: "SSH with key, through NetBird only" }
   - { from_ip: 10.42.0.0/16, comment: "k3s pod CIDR" }
   - { from_ip: 10.43.0.0/16, comment: "k3s service CIDR" }
-  - { port: 80,  proto: tcp, comment: "Public ingress gateway (HTTP, redirects to HTTPS)" }
-  - { port: 443, proto: tcp, comment: "Public ingress gateway (HTTPS)" }
   - { port: "{{ wireguard_port }}", proto: udp, comment: "WireGuard between the k3s nodes" }
   - { interface: "{{ wireguard_interface }}", comment: "Everything from the other k3s nodes" }
 firewall_rules: "{{ _k3s_node_firewall_rules + (_config['firewall_rules'] | default([])) }}"

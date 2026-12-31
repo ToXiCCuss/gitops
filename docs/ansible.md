@@ -32,7 +32,7 @@ Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets 
 
 ## Firewall
 
-- Rules of every node: `_k3s_node_firewall_rules` (everything on the interface `wg0`, from outside only 80, 443 and the WireGuard port, SSH only on the interface `wt0` of NetBird). More for a single host: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip`/`interface` optional (no port = all ports for `from_ip`)
+- Rules of every node: `_k3s_node_firewall_rules` (everything on the interface `wg0`, from outside only the WireGuard port, SSH only on the interface `wt0` of NetBird). More for a single host: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip`/`interface` optional (no port = all ports for `from_ip`)
 - Default: deny incoming
 - SSH (22) is open for NetBird only (`ssh root@nodecw01.rjst.internal`), with a key only. The key comes from the hoster, Ansible does not manage SSH: on a new node check with `sshd -T | grep -i passwordauthentication` that the password login is off. **When NetBird is down:** the console in the panel of the hoster, login `root` with its password
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
@@ -42,6 +42,8 @@ Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets 
 ### Firewall of the hoster
 
 Second layer in front of UFW, **maintained by hand** in the panel of the hoster. UFW stays active, it is versioned here.
+
+**Not configured yet (2026-12-31).** Until then nothing filters the `hostPort` of a pod. The nodes have public IPv6 addresses, so the rules are needed for both.
 
 Incoming on every node, source any, everything else dropped; outgoing all allowed:
 
@@ -54,7 +56,9 @@ Incoming on every node, source any, everything else dropped; outgoing all allowe
 | 2456, 2457 | UDP | Valheim server, only on its node `nodecw01` ([valheim.md](valheim.md)) |
 | - | ICMP | ping, path MTU |
 
-- A public port needs an entry in both places: the rules here and the panel. Rules with `from_ip` (pod and service networks) stay out of the panel, that traffic never leaves the host
+- A public port of a program on the host needs an entry in both places: the rules here and the panel
+- **UFW does not filter the `hostPort` of a pod**: the traffic is forwarded to the pod and never reaches the rules for the host (checked on 2026-12-31 for the gateway, STUN and Valheim: thousands of forwarded connections, none counted by UFW). From outside only the panel and a NetworkPolicy limit such a port, so it needs an entry in the panel only
+- Rules with `from_ip` (pod and service networks) stay out of the panel, that traffic never leaves the host
 - Before enabling: check that the firewall is stateful (a stateless one also drops the replies to outgoing connections: DNS, image pulls, Let's Encrypt), that it covers IPv6 if the host has a public IPv6 address, and that the console of the hoster works
 - One node after the other. Check after each: `wg show wg0` (handshakes of both peers), `curl -I https://github.com`
 

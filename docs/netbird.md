@@ -24,7 +24,7 @@ NetBird is the VPN: internal apps, `kubectl` and SSH to the nodes are reached th
 ## Server
 
 - One pod with management, signal, relay and STUN, SQLite on the local disk of `nodecw02`. Community has no second instance
-- 443 goes through the public Istio gateway, STUN (3478/udp) directly to the pod. So `vpn.rjst.de` has **one** A record, the address of that node, and only that node has 3478/udp open (UFW in `host_config`, panel of the hoster)
+- 443 goes through the public Istio gateway, STUN (3478/udp) directly to the pod. So `vpn.rjst.de` has **one** A record, the address of that node, and only that node has 3478/udp open in the panel of the hoster (UFW does not filter it: [ansible.md](ansible.md#firewall-of-the-hoster))
 - The dashboard and `/api` are public on purpose: behind NetBird a broken NetBird would lock you out. The login asks for a second factor (`Settings > Authentication > Local MFA`)
 - `/api/setup` answers 403 from outside for good (`kube-istio-security.yaml`): it needs no login, whoever calls an empty server first owns it. The first owner is created through `kubectl -n netbird-server port-forward svc/netbird-server 8080:80`
 - The DNS domain of the devices is `rjst.internal`, set in the settings of the dashboard. It is part of the address of the API proxy
@@ -72,7 +72,7 @@ k3s kubectl -n netbird-server logs deploy/netbird-server -c restore    # restore
 
 When `nodecw02` is lost for longer. Take `nodecw01`: `nodecw03` has RustFS with the backups. If the old node still runs, make a backup first.
 
-1. Open 3478/udp for the new node: move the rule in `host_config` (`ansible/group_vars/all/main.yml`; if the old node lives on, close the port there with `firewall_rules_removed`), run the role `firewall`, open it in the panel of the hoster
+1. Open 3478/udp for the new node in the panel of the hoster, and close it for the old one if it lives on
 2. Commit: `nodeSelector` in `kube-netbird-server.yaml`. Merge
 3. Delete the old volume, it is tied to the old node. The pod on a lost node never ends by itself, so it needs `--force`. **Only when that node is switched off:** two servers must not run at the same time
 

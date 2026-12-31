@@ -6,7 +6,7 @@ Public game server `valheim.rjst.de`, reached over the Internet without NetBird.
 |---|---|
 | Server, world name, volumes | `kubernetes/games/kubectl/kube-valheim.yaml`, namespace `valheim`, one pod on `nodecw01` |
 | Password | Vault `argocd/valheim#server_password` |
-| Ports | 2456/udp (game) and 2457/udp (server list) directly to the pod: UFW in `host_config`, panel of the hoster ([ansible.md](ansible.md#firewall-of-the-hoster)) |
+| Ports | 2456/udp (game) and 2457/udp (server list) directly to the pod: open in the panel of the hoster, UFW does not filter them ([ansible.md](ansible.md#firewall-of-the-hoster)) |
 | DNS | A record `valheim.rjst.de` to `nodecw01` only, by hand at Hetzner. The DNS failover does not touch it |
 | Network | `kube-valheim-network-policy.yaml`: the server reaches DNS and the Internet, nothing in the cluster |
 | Files for other people | SFTP through NetBird, [below](#files-over-sftp) |
@@ -67,7 +67,7 @@ Remove a person: delete the line, and the user in NetBird.
 The commands are for PowerShell. Do steps 3 to 6 in one go and not around 05:00, 11:00, 17:00 or 23:00 UTC: between them the offsite sync refuses to run, because a declared repository does not exist yet.
 
 1. **Before the merge:** `scripts/vault/Generate-Secrets.ps1 -Mount argocd` creates the password of the players and of the restic repository. Put the restic password into the password manager. Without these values the whole Application `secrets` cannot render
-2. A record, ports in the panel of the hoster, UFW with Ansible (`--limit nodecw01 --tags firewall`, dry run first)
+2. A record, ports in the panel of the hoster
 3. Merge, then create the bucket and its keys. Until the refresh `secrets` shows an error and keeps its state:
 
    ```powershell
