@@ -698,7 +698,7 @@ data:
         {
           "id": 15,
           "type": "table",
-          "title": "OS updates per host (no alerts)",
+          "title": "OS updates per host",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

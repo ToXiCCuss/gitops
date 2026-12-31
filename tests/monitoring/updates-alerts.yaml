@@ -1,0 +1,57 @@
+# Unit tests of the group updates of alert-rules.yaml, run by alerts-test.sh. The time starts at 0, so the series grow with it.
+rule_files: [rules.yaml]
+evaluation_interval: 1h
+tests:
+  - name: everything is up to date
+    interval: 1h
+    input_series:
+      - {series: 'node_reboot_required_since_timestamp_seconds{instance="nodecw01"}', values: '0x240'}
+      - {series: 'node_pending_updates{instance="nodecw01", type="security"}', values: '0x240'}
+      - {series: 'node_unattended_upgrades_last_run_timestamp_seconds{instance="nodecw01"}', values: '0+3600x240'}
+      - {series: 'istio_build{component="pilot", tag="1.32.2"}', values: '1x240'}
+      - {series: 'kubernetes_build_info{job="apiserver", git_version="v1.37.4+k3s1"}', values: '1x240'}
+    alert_rule_test:
+      - {eval_time: 240h, alertname: NodeRebootPending, exp_alerts: []}
+      - {eval_time: 240h, alertname: SecurityUpdatesPending, exp_alerts: []}
+      - {eval_time: 240h, alertname: UnattendedUpgradesStale, exp_alerts: []}
+      - {eval_time: 240h, alertname: IstioOutdated, exp_alerts: []}
+      - {eval_time: 240h, alertname: K3sOutdated, exp_alerts: []}
+
+  - name: nothing was updated
+    interval: 1h
+    input_series:
+      - {series: 'node_reboot_required_since_timestamp_seconds{instance="nodecw01"}', values: '3600x240'}
+      - {series: 'node_pending_updates{instance="nodecw01", type="security"}', values: '2x240'}
+      - {series: 'node_unattended_upgrades_last_run_timestamp_seconds{instance="nodecw01"}', values: '3600x240'}
+      - {series: 'istio_build{component="pilot", tag="1.32.1", instance="a"}', values: '1x240'}
+      - {series: 'istio_build{component="pilot", tag="1.32.1", instance="b"}', values: '1x240'}
+      - {series: 'kubernetes_build_info{job="apiserver", git_version="v1.37.3+k3s1"}', values: '1x240'}
+    alert_rule_test:
+      - {eval_time: 160h, alertname: NodeRebootPending, exp_alerts: []}
+      - {eval_time: 70h, alertname: SecurityUpdatesPending, exp_alerts: []}
+      - {eval_time: 70h, alertname: UnattendedUpgradesStale, exp_alerts: []}
+      - eval_time: 193h
+        alertname: NodeRebootPending
+        exp_alerts:
+          - exp_labels: {instance: nodecw01, severity: warning}
+            exp_annotations: {summary: "nodecw01 waits for a reboot since 8d 0h 0m 0s, its kernel is outdated (docs/ansible.md)"}
+      - eval_time: 80h
+        alertname: SecurityUpdatesPending
+        exp_alerts:
+          - exp_labels: {instance: nodecw01, type: security, severity: warning}
+            exp_annotations: {summary: "nodecw01 has 2 security updates that are not installed for 3 days"}
+      - eval_time: 80h
+        alertname: UnattendedUpgradesStale
+        exp_alerts:
+          - exp_labels: {instance: nodecw01, severity: warning}
+            exp_annotations: {summary: "unattended-upgrades did not run on nodecw01 for 3 days"}
+      - eval_time: 2h
+        alertname: IstioOutdated
+        exp_alerts:
+          - exp_labels: {tag: "1.32.1", severity: warning}
+            exp_annotations: {summary: "Istio runs 1.32.1, Git has a newer version: istioctl install (docs/kubernetes.md: Istio installation)"}
+      - eval_time: 2h
+        alertname: K3sOutdated
+        exp_alerts:
+          - exp_labels: {git_version: "v1.37.3+k3s1", severity: warning}
+            exp_annotations: {summary: "k3s v1.37.3+k3s1 still runs on 1 of the nodes, Git has a newer version: run the playbook (docs/ansible.md: k3s)"}

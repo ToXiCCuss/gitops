@@ -73,6 +73,29 @@ The public `istio-ingressgateway` (installed by hand, see [Istio installation](#
 - Ports 80/443 are open on every node: the gateway's `hostPort` is a DNAT by the CNI portmap, which UFW does not filter ([ansible.md](ansible.md#firewall-of-the-hoster)). Check from outside with `curl -I https://<host>`
 - DNS records are created by hand at Hetzner, TTL 60, the [DNS failover](dns-failover.md) then keeps only the addresses of healthy nodes in them: `*.cloud.rjst.de`, `rt-games.de` and `www.rt-games.de` with one A record per node, `vpn.rjst.de` only with the node of the NetBird server, `valheim.rjst.de` only with the node of the game server. `rjst.de` and `www.rjst.de` have none on purpose. After an IP change update them, see [ansible.md](ansible.md#network-between-the-nodes)
 
+## Network policies
+
+A pod only accepts connections that its namespace lists. A new caller needs a rule in the namespace it calls, without one the connection is refused.
+
+| Namespace | File | Limits |
+|---|---|---|
+| `argocd`, `vault`, `keycloak`, `netbird-server` | `infra/kubectl/kube-network-policies.yaml` | incoming |
+| `prometheus`, `loki`, `tempo`, `alloy` | `monitoring/kubectl/network-policies.yaml` | incoming |
+| `forgejo` | `cicd/kubectl/forgejo-network-policy.yaml` | incoming |
+| `developer-portal` | `management/kubectl/developer-portal-network-policy.yaml` | incoming |
+| `postgresql` | `databases/kubectl/kube-postgresql-network-policy.yaml` | incoming |
+| `postgresql-dev` | `databases/kubectl/kube-postgresql-dev-network-policy.yaml` | incoming |
+| `storage` | `storage/kubectl/kube-network-policy.yaml` | incoming |
+| `dev`, `prod` | `spring/kubectl/network-policies.yaml` | both: PostgreSQL, Vault, Tempo, Keycloak, the public gateway and port 443 of the Internet |
+| `forgejo-runner`, `testcontainers` | `cicd/kubectl/forgejo-runner-network-policy.yaml` | outgoing |
+| `valheim` | `games/kubectl/kube-valheim-network-policy.yaml` | both |
+
+- **Without a policy:** the operators (`cert-manager`, `cnpg-system`, `keda`, `netbird`, `vault-config-operator`), the gateways, `kube-system`, `renovate` and `dns-failover`
+- Policies add up: the ones of the Argo CD chart stay off (`argocd-values.yaml`), its policy for `argocd-server` allows every pod
+- The API server calls webhooks from the nodes, so their ports are open for every source
+- A new public address of a node: change it in `dev`, `prod`, the runners and Valheim too
+- Tests: `tests/network/platform-policies-test.sh` and `tests/network/policies-test.sh`, in a local cluster
+
 ## Deployment guide
 
 Order for a fresh cluster. After a total loss follow [backups.md](backups.md#restore) for the data; NetBird comes after them, `kubectl` works through the SSH tunnel until then ([above](#access-with-kubectl)):
@@ -102,7 +125,7 @@ istioctl verify-install -f istio/istio-operator.yaml
 - Check: `kubectl -n kube-system get pods | grep svclb-istio` prints nothing, and a request from outside shows the client's public address in the gateway log (`kubectl -n istio-system logs deploy/istio-ingressgateway`)
 - One gateway pod per node (`hpaSpec` 3/3, the `hostPort` allows no second one) and rollouts replace one pod after the other (`maxSurge: 0`): during a restart one of the addresses does not answer for a few seconds. With another number of nodes change `hpaSpec`. `istiod` runs twice on different nodes
 - The internal gateway (`istio-internal-gateway`) is an Argo CD Application in `kubernetes/infra/helm`, not part of this file
-- Not tracked by Renovate (version is passed to the scripts)
+- Renovate tracks the version in the alert `IstioOutdated` (`alert-rules.yaml`): after the merge it reminds of the upgrade until it is done
 
 #### Metrics and alerts (Prometheus, Alertmanager)
 
@@ -161,7 +184,7 @@ The PodMonitor `monitoring/kubectl/argocd-metrics.yaml` keeps only `argocd_app_i
 
 Both AVP plugins fail the whole render as soon as one step fails (sealed Vault after a reboot, missing Vault key), so Argo CD keeps the live state and syncs nothing. A partial render would be pruned against: that deleted the namespaces of `secrets/namespaces.yaml` on 2026-12-05, which therefore also carry `Prune=false`.
 
-More alerts to Discord: the backups ([backups.md](backups.md)), PostgreSQL ([databases.md](databases.md#monitoring)), the hosts and etcd ([ansible.md](ansible.md)) and these of `alert-rules.yaml`: `NodeNotReady` (3 min). Group `kubernetes-workloads`: `PodCrashLooping` (CrashLoopBackOff for 10 min), `ContainerOOMKilled` (at once, on the restart after an OOM kill), `PodNotReady` (15 min not ready, Ready unknown, or stuck in phase Pending/Unknown, one alert per pod; not for Job pods and finished pods, not in `vault` and `keycloak`), `VaultNotReady` (5 min; the readiness probe of `vault-N` also fails while Vault is sealed, so this catches a sealed Vault), `VaultNoLeader` (2 min, [vault.md](vault.md#metrics)), `NetBirdServerNotReady` (5 min, [netbird.md](netbird.md#metrics)), `WorkloadIncomplete` (Deployment or StatefulSet below its replicas for 15 min). Group `keycloak`: `KeycloakNotReady` (critical, no ready pod for 5 min: a pod that is not ready, a missing pod or failing kube-state-metrics; no SSO login meanwhile), `KeycloakClusterSplit` (warning, both ready but alone for 10 min), `KeycloakRealmImportFailed` (warning, the Job `keycloak-config` has failed pods and is not complete for 10 min) and `KeycloakNearMemoryLimit` (warning, above 90 % of the memory limit for 15 min). Group `cert-manager`: `CertificateExpiresSoon` (less than 14 days left for 1 h; renewal normally happens at 30 days; a certificate that was never issued reports expiry 0 and only triggers `CertificateNotReady`) and `CertificateNotReady` (1 h). Dashboard **Certificates** in folder Infrastructure (`dashboard-certificates.yaml`), fed by the ServiceMonitor of the cert-manager chart (`infra/helm/cert-manager.yaml`).
+More alerts to Discord: the backups ([backups.md](backups.md)), PostgreSQL ([databases.md](databases.md#monitoring)), the hosts and etcd ([ansible.md](ansible.md)), the updates by hand (group `updates`: the hosts in [ansible.md](ansible.md), `IstioOutdated` and `K3sOutdated` in [updates.md](updates.md)) and these of `alert-rules.yaml`: `NodeNotReady` (3 min). Group `kubernetes-workloads`: `PodCrashLooping` (CrashLoopBackOff for 10 min), `ContainerOOMKilled` (at once, on the restart after an OOM kill), `PodNotReady` (15 min not ready, Ready unknown, or stuck in phase Pending/Unknown, one alert per pod; not for Job pods and finished pods, not in `vault` and `keycloak`), `VaultNotReady` (5 min; the readiness probe of `vault-N` also fails while Vault is sealed, so this catches a sealed Vault), `VaultNoLeader` (2 min, [vault.md](vault.md#metrics)), `NetBirdServerNotReady` (5 min, [netbird.md](netbird.md#metrics)), `WorkloadIncomplete` (Deployment or StatefulSet below its replicas for 15 min). Group `keycloak`: `KeycloakNotReady` (critical, no ready pod for 5 min: a pod that is not ready, a missing pod or failing kube-state-metrics; no SSO login meanwhile), `KeycloakClusterSplit` (warning, both ready but alone for 10 min), `KeycloakRealmImportFailed` (warning, the Job `keycloak-config` has failed pods and is not complete for 10 min) and `KeycloakNearMemoryLimit` (warning, above 90 % of the memory limit for 15 min). Group `cert-manager`: `CertificateExpiresSoon` (less than 14 days left for 1 h; renewal normally happens at 30 days; a certificate that was never issued reports expiry 0 and only triggers `CertificateNotReady`) and `CertificateNotReady` (1 h). Dashboard **Certificates** in folder Infrastructure (`dashboard-certificates.yaml`), fed by the ServiceMonitor of the cert-manager chart (`infra/helm/cert-manager.yaml`).
 
 ### 2. Deploy Vault standalone
 
