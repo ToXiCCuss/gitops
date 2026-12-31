@@ -19,6 +19,22 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 - Digest updates are merged for everything else, patch updates are reviewed by hand, minor and major updates come as single PRs; the exceptions are the groups for monitoring, netbird, valheim and postgresql-dev
 - kube-prometheus-stack and prometheus-operator-crds come in one PR "monitoring", major updates included; compare the prometheus-operator appVersion of both before merging
 
+### Major version of PostgreSQL
+
+First the server of dev, at least one week later the one of prod. Renovate opens a pull request for each. The one for prod stays open until then. For each server:
+
+1. In the same pull request, raise `postgresql<version>-client` in its three jobs (`kube-postgresql[-dev]-{apply,backup,restore}.yaml`): an older `pg_dump` refuses a newer server. For dev `tests/postgresql/dev-manifests-test.sh` fails without it
+2. Directly before the merge, run a backup ([backup-services.md](backup-services.md#database-dumps)). After the conversion it is the only way back
+3. Merge, not at the time of a backup. The operator stops all instances, converts the data and builds the replicas again: 54 s without an answer with a tiny database (`tests/postgresql/major-upgrade-test.sh`), longer with more data. If the image is missing or `pg_upgrade` refuses the server, `git revert` brings the old version back
+4. On the primary, run `ANALYZE` in every database, and `update_extensions.sql` in the data folder if it exists:
+
+```bash
+kubectl -n <namespace> exec <primary> -c postgres -- vacuumdb --all --analyze-only
+kubectl -n <namespace> exec <primary> -c postgres -- sh -c 'cd "$PGDATA" && if [ -f update_extensions.sql ]; then psql -f update_extensions.sql; fi'
+```
+
+5. Run `postgresql-apply` (nothing `created` or `stored`) and a backup by hand. For dev also test a restore of one database ([databases.md](databases.md#restore-into-the-cluster)), then check the apps and the alerts for the week
+
 ## Repositories in Forgejo
 
 CronJob `renovate` (`cicd/kubectl/renovate.yaml`, every day at 8:00 and 12:00, Europe/Berlin). It only works on the repositories listed in its ConfigMap and opens the pull requests as `cicd`. The push starts the normal build. No access to the API of github.com: pull requests contain no release notes.

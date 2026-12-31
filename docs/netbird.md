@@ -100,7 +100,7 @@ In Git (via the operator), `kubernetes/infra/kubectl/kube-netbird-access.yaml` a
 
 No group per app: the policy `k8s-users` -> `kubernetes-services` decides.
 
-The names people use (`<app>.pcloud.rjst.de`) have **no records in NetBird**: a nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`, the address of that app's `NetworkResource`. A new app needs nothing by hand in the dashboard. One exception: `postgresql-rw.pcloud.rjst.de` leads to the Service of the database itself ([databases.md](databases.md#from-your-device)).
+The names people use (`<app>.pcloud.rjst.de`) have **no records in NetBird**: a nameserver group sends the whole domain to the cluster DNS, whose rewrite (`kube-coredns-custom.yaml`) answers `<app>.pcloud.rjst.de` with the ClusterIP of `gw-<app>`, the address of that app's `NetworkResource`. A new app needs nothing by hand in the dashboard. Two exceptions: `postgresql-rw.pcloud.rjst.de` and `postgresql-dev-rw.pcloud.rjst.de` lead to the Services of the databases themselves ([databases.md](databases.md#from-your-device)).
 
 By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/route-to-a-kubernetes-service)), once:
 

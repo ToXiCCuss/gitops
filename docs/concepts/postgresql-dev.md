@@ -1,6 +1,6 @@
 # Concept: Own PostgreSQL for dev
 
-Status: decided (2026-12-31), the empty server is built, the jobs and the move are not. The running server: [databases.md](../databases.md#postgresql-in-the-cluster).
+Status: decided (2026-12-31). The server, its jobs, alerts and access are built. Open: the move of the three databases and the deletion of the old copies. The running servers: [databases.md](../databases.md#the-server-of-dev).
 
 ## Context
 

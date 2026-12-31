@@ -25,7 +25,7 @@ flowchart TB
   subgraph cluster["k3s: nodecw01, nodecw02, nodecw03"]
     argocd["Argo CD"]
     vault[("Vault, 3 members")]
-    db[("PostgreSQL, 3 instances")]
+    db[("PostgreSQL for prod and for dev, 3 instances each")]
     s3[("RustFS, 1 replica")]
     netbird["NetBird, 1 server"]
     jobs["CronJobs: databases, S3 users, backups"]
@@ -58,7 +58,7 @@ flowchart LR
 |---|---|---|---|
 | Kubernetes (`kubernetes/`) | merge to `master`, Argo CD syncs at once | `git revert` | [kubernetes.md](docs/kubernetes.md) |
 | Hosts (`ansible/`) | by hand: dry run (`--check --diff`), then apply, on explicit request | `git revert` + re-run | [ansible.md](docs/ansible.md) |
-| Databases (`databases/`) | CronJob `postgresql-apply`, every 30 minutes 08:00-20:30 (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
+| Databases (`databases/`) | CronJob `postgresql-apply` of each server (prod, dev), every 30 minutes 08:00-20:30 (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
 | Buckets, S3 users (`storage/`) | CronJob `rustfs-setup`, hourly | `git revert` | [backup-services.md](docs/backup-services.md#rustfs) |
 | Scripts of the CronJobs (`scripts/`) | live with the next run | `git revert` | |
 | Versions | Renovate PRs; image digests auto-merge except PostgreSQL, RustFS and the Valheim server | `git revert` | [updates.md](docs/updates.md) |
@@ -116,8 +116,8 @@ Schedule, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Task | Command |
 |---|---|
 | Ansible dry run | `cd ansible && ansible-playbook -i inventory.ini site.yml --check --diff` |
-| Databases backup now | `kubectl -n postgresql create job --from=cronjob/postgresql-backup postgresql-backup-now` |
-| Apply declared databases now | `kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-apply-now` |
+| Databases backup now | `kubectl -n postgresql create job --from=cronjob/postgresql-backup postgresql-backup-now` (dev: `-n postgresql-dev`) |
+| Apply declared databases now | `kubectl -n postgresql create job --from=cronjob/postgresql-apply postgresql-apply-now` (dev: `-n postgresql-dev`) |
 | State of the backups | `kubectl get jobs -A \| grep backup` |
 | Argo CD apps | `kubectl get applications -n argocd` |
 

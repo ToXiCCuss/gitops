@@ -6,6 +6,8 @@ Setup details per service. Overview, schedule and restore: [backups.md](backups.
 
 CronJob `postgresql-backup` in the namespace `postgresql` (`kubernetes/databases/kubectl/kube-postgresql-backup.yaml`), every six hours, runs `scripts/postgresql/backup_databases.sh`. Repository `databases/restic`. Tested by `tests/postgresql/backup-test.sh`.
 
+The server of dev has the same CronJob in the namespace `postgresql-dev` (`kube-postgresql-dev-backup.yaml`), 15 minutes earlier, with the repository `databases/restic-dev` and the same password: a restore loads the newest snapshot of its repository, so two servers must not share one.
+
 | Snapshot (tag) | Content |
 |---|---|
 | `postgresql-roles` | `/roles/roles.sql`: all roles with the hashes of their passwords |
@@ -26,7 +28,7 @@ kubectl -n postgresql logs -f job/postgresql-backup-now        # ends with "back
 
 ## Repository check
 
-CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `vault/raft`, `forgejo/restic`, `netbird/restic` and `valheim/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
+CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `databases/restic-dev`, `vault/raft`, `forgejo/restic`, `netbird/restic` and `valheim/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
 
 ## Offsite sync
 
