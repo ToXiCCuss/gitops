@@ -1,7 +1,6 @@
-Unattended-Upgrade::Allowed-Origins {
-    "${distro_id}:${distro_codename}-security";
-    "${distro_id}ESMApps:${distro_codename}-apps-security";
-    "${distro_id}ESM:${distro_codename}-infra-security";
+// By codename: the suite of the Debian archive is "stable-security", so Allowed-Origins with the codename never matches
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
 };
 
 Unattended-Upgrade::Remove-Unused-Dependencies "true";
