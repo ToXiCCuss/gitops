@@ -84,6 +84,7 @@ A pod only accepts connections that its namespace lists. A new caller needs a ru
 | `forgejo` | `cicd/kubectl/forgejo-network-policy.yaml` | incoming |
 | `developer-portal` | `management/kubectl/developer-portal-network-policy.yaml` | incoming |
 | `postgresql` | `databases/kubectl/kube-postgresql-network-policy.yaml` | incoming |
+| `postgresql-dev` | `databases/kubectl/kube-postgresql-dev-network-policy.yaml` | incoming |
 | `storage` | `storage/kubectl/kube-network-policy.yaml` | incoming |
 | `dev`, `prod` | `spring/kubectl/network-policies.yaml` | both: PostgreSQL, Vault, Tempo, Keycloak, the public gateway and port 443 of the Internet |
 | `forgejo-runner`, `testcontainers` | `cicd/kubectl/forgejo-runner-network-policy.yaml` | outgoing |
