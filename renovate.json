@@ -113,6 +113,17 @@
         "digest"
       ],
       "automerge": false
+    },
+    {
+      "description": "A new image restarts the Valheim server and disconnects the players: merged by hand. The group gives the file a PR of its own, otherwise its alpine would block the automerge of alpine everywhere else.",
+      "matchFileNames": [
+        "kubernetes/games/kubectl/kube-valheim.yaml"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "groupName": "valheim",
+      "automerge": false
     }
   ]
 }
