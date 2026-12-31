@@ -49,14 +49,13 @@ Rules:
 
 ## A node is lost for longer
 
-Most pods move to another node by themselves after about 2 minutes ([what happens to each app](concepts/k3s-three-nodes.md#what-happens-when-a-node-is-lost)). Pods of a StatefulSet do not. Two of them can run elsewhere, Keycloak and the controller of Argo CD:
+Most pods move to another node by themselves after about 2 minutes ([what happens to each app](concepts/k3s-three-nodes.md#what-happens-when-a-node-is-lost)). Pods of a StatefulSet do not. One of them can run elsewhere and is needed, the controller of Argo CD (Keycloak has a second instance):
 
 1. **Make sure in the panel of the hoster that the node is off.** `NotReady` is not enough: a node that is only cut off still runs its pods, and they would run twice
 2. Remove the pods that were on this node. If `nodecw02` is lost, `kubectl` does not work through NetBird: run it as `k3s kubectl` on another node, by SSH or in the console of the hoster
 
 ```bash
 kubectl get pods -A -o wide --field-selector spec.nodeName=<node>
-kubectl -n keycloak delete pod keycloak-0 --force
 kubectl -n argocd delete pod argocd-application-controller-0 --force
 ```
 
