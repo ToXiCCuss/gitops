@@ -1,7 +1,7 @@
 # Grafana picks this up through the dashboard sidecar (label grafana_dashboard, all namespaces).
-# Overview of the targets (details: dashboard Prometheus), PostgreSQL, the firing alerts (details: dashboard
-# Alertmanager), the backup age (details: dashboard Backups), the disk usage,
-# the apply of the declared databases, the OS updates of the hosts, see alert-rules*.yaml, and the DNS failover, see
+# Overview, a click on a number opens the dashboard with the details: targets (Prometheus), firing alerts (Alertmanager),
+# PostgreSQL, backup age (Backups), nodes, state of the Argo CD Applications, certificates, disk usage (Volumes), the apply
+# of the declared databases and the OS updates of the hosts, see alert-rules*.yaml, and the DNS failover, see
 # infra/dns-failover/monitoring.yaml.
 apiVersion: v1
 kind: ConfigMap
@@ -216,7 +216,13 @@ data:
                     "value": 1
                   }
                 ]
-              }
+              },
+              "links": [
+                {
+                  "title": "Details in the dashboard PostgreSQL",
+                  "url": "/d/postgresql/postgresql"
+                }
+              ]
             },
             "overrides": []
           },
@@ -280,7 +286,13 @@ data:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "links": [
+                {
+                  "title": "Details in the dashboard Backups",
+                  "url": "/d/backups/backups"
+                }
+              ]
             },
             "overrides": []
           },
@@ -295,6 +307,263 @@ data:
           }
         },
         {
+          "id": 24,
+          "type": "stat",
+          "title": "Nodes ready",
+          "description": "Nodes of the cluster that are ready, three are expected.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 4,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(kube_node_status_condition{condition=\"Ready\", status=\"true\"})",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "No data",
+              "links": [
+                {
+                  "title": "Nodes in the dashboard Kubernetes / Views / Nodes",
+                  "url": "/d/k8s_views_nodes/kubernetes-views-nodes"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 3
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 25,
+          "type": "stat",
+          "title": "Argo CD apps with a deviation",
+          "description": "Applications that are not synced or not healthy right now, also for a short time during a sync.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 4,
+            "y": 4,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "count(argocd_app_info{sync_status!=\"Synced\"} or argocd_app_info{health_status!~\"Healthy|Suspended\"}) or (count(argocd_app_info) * 0)",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "No data",
+              "links": [
+                {
+                  "title": "Open Argo CD",
+                  "url": "https://argocd.pcloud.rjst.de/applications"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 26,
+          "type": "stat",
+          "title": "Next certificate expires",
+          "description": "Days until the first certificate expires (alert below 14 days).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 4,
+            "w": 4,
+            "h": 4
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "min((certmanager_certificate_expiration_timestamp_seconds > 0) - time()) / 86400",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "time_series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "d",
+              "decimals": 0,
+              "noValue": "No data",
+              "links": [
+                {
+                  "title": "Certificates in the dashboard Certificates",
+                  "url": "/d/certificates/certificates"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 14
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            }
+          }
+        },
+        {
+          "id": 27,
+          "type": "table",
+          "title": "Argo CD apps that are not synced or not healthy",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 4,
+            "w": 12,
+            "h": 4
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "max by (name, sync_status, health_status) (argocd_app_info{sync_status!=\"Synced\"} or argocd_app_info{health_status!~\"Healthy|Suspended\"})",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "table",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "All apps are synced and healthy"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true
+          },
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true
+                },
+                "indexByName": {
+                  "name": 0,
+                  "sync_status": 1,
+                  "health_status": 2
+                },
+                "renameByName": {
+                  "name": "Application",
+                  "sync_status": "Sync",
+                  "health_status": "Health"
+                }
+              }
+            }
+          ]
+        },
+        {
           "id": 10,
           "type": "bargauge",
           "title": "Disk usage (alert above 90 %)",
@@ -304,7 +573,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 4,
+            "y": 8,
             "w": 24,
             "h": 8
           },
@@ -343,7 +612,13 @@ data:
                     "value": 90
                   }
                 ]
-              }
+              },
+              "links": [
+                {
+                  "title": "Details in the dashboard Volumes",
+                  "url": "/d/volumes/volumes"
+                }
+              ]
             },
             "overrides": []
           },
@@ -367,7 +642,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 12,
+            "y": 16,
             "w": 24,
             "h": 4
           },
@@ -430,7 +705,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 16,
+            "y": 20,
             "w": 24,
             "h": 5
           },
@@ -678,7 +953,7 @@ data:
           },
           "gridPos": {
             "x": 0,
-            "y": 21,
+            "y": 25,
             "w": 4,
             "h": 6
           },
@@ -741,7 +1016,7 @@ data:
           },
           "gridPos": {
             "x": 4,
-            "y": 21,
+            "y": 25,
             "w": 8,
             "h": 6
           },
@@ -804,7 +1079,7 @@ data:
           },
           "gridPos": {
             "x": 12,
-            "y": 21,
+            "y": 25,
             "w": 4,
             "h": 6
           },
@@ -867,7 +1142,7 @@ data:
           },
           "gridPos": {
             "x": 16,
-            "y": 21,
+            "y": 25,
             "w": 8,
             "h": 6
           },

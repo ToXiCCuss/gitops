@@ -112,7 +112,7 @@ istioctl verify-install -f istio/istio-operator.yaml
 - kube-state-metrics and Grafana leave a lost node after 60 s instead of 300 s. The loss of a node is therefore reported after five to six minutes (`NodeNotReady`)
 - Nobody inside reports that the whole cluster or its internet access is gone, that comes from the hoster
 - `https://prometheus.pcloud.rjst.de` (targets, alerts) and `https://grafana.pcloud.rjst.de`. Alertmanager has no address: `kubectl -n prometheus port-forward svc/prometheus-alertmanager 9093`
-- Dashboards: **Status** (folder Infrastructure) shows only the numbers, a click on them leads to **Alertmanager** (firing and pending alerts, history, messages to Discord) and **Prometheus** (targets), both in the folder Observability
+- Dashboards: **Status** (folder Infrastructure) shows only the numbers (also nodes, Argo CD and certificates), a click on them opens the details, e.g. **Alertmanager** (firing and pending alerts, history, messages to Discord) and **Prometheus** (targets), both in the folder Observability
 - Tests: `tests/monitoring/alerts-test.sh` (every rule with its cases) and `tests/monitoring/stack-test.sh` (the whole stack in a local cluster, one node is switched off)
 
 #### Distributed tracing (Tempo)
