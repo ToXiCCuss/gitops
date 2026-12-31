@@ -66,15 +66,13 @@ data:
 ---
 
 apiVersion: apps/v1
-kind: Deployment
+# Not a Deployment: two servers must never write the same world, and a StatefulSet starts a pod only when the old one is gone
+kind: StatefulSet
 metadata:
   name: valheim
   namespace: valheim
 spec:
   replicas: 1
-  # Two servers must never write the same world
-  strategy:
-    type: Recreate
   selector:
     matchLabels:
       app: valheim

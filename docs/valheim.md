@@ -12,6 +12,7 @@ Public game server `valheim.rjst.de`, reached over the Internet without NetBird.
 | Files for other people | SFTP through NetBird, [below](#files-over-sftp) |
 | Backup | [backup-services.md](backup-services.md#valheim-backup) |
 
+- The pod is always `valheim-0`. A pod that never gets ready blocks later changes from Git: after the correction delete it by hand
 - The image is pinned, the game is not: the server updates it every 15 minutes while nobody plays, because clients can only join the same version
 - A stop saves the world and takes up to 150 seconds
 - `nodecw01` is down: the server is gone until the node is back. Its address is known to all players, so a flood of packets against the game also hits the node
@@ -19,7 +20,7 @@ Public game server `valheim.rjst.de`, reached over the Internet without NetBird.
 
 ## Configuration
 
-Settings are variables of the Deployment in `kube-valheim.yaml`. A merge restarts the server, which saves the world first.
+Settings are variables of the StatefulSet in `kube-valheim.yaml`. A merge restarts the server, which saves the world first.
 
 | Setting | Variable |
 |---|---|
@@ -56,7 +57,7 @@ For people without access to the cluster: `kube-valheim-sftp.yaml`, an own pod w
 
 Remove a person: delete the line, and the user in NetBird.
 
-- Changed lists and mods take effect after a restart. Nobody can do that over SFTP: it happens daily at 05:10 UTC if nobody plays, or with `kubectl --context nodecw -n valheim delete pod -l app=valheim`
+- Changed lists and mods take effect after a restart. Nobody can do that over SFTP: it happens daily at 05:10 UTC if nobody plays, or with `kubectl --context nodecw -n valheim delete pod valheim-0`
 - Never replace the world while the server runs, it writes its own state over it: [Back to an older state](#back-to-an-older-state)
 - Whoever writes here can delete the world with its hourly copies; the nightly backup is out of reach. With mods they can also run code in the pod of the game, which reaches nothing in the cluster
 - You do not need it yourself: SFTP to `root@nodecw01.rjst.internal`, folder `/var/lib/rancher/k3s/storage/pvc-<id>_valheim_valheim-config`
@@ -112,15 +113,13 @@ The commands are for PowerShell. Do steps 3 to 6 in one go and not around 05:00,
 - The name must match `WORLD_NAME` in `kube-valheim.yaml` (`world1`): the file name without its extension, or the name of the directory of a 1.0 world
 - On a PC the worlds are in `%USERPROFILE%\AppData\LocalLow\IronGate\Valheim\worlds_local`
 
-Put the files into an empty folder `incoming` and run this next to it. `kubectl cp` does not understand paths with a drive letter:
+Put the two files, or the whole directory of a 1.0 world, into an empty folder `incoming` outside of this repository. Run this in the folder that holds `incoming`. `kubectl cp` does not understand paths with a drive letter:
 
 ```powershell
-$pod = kubectl --context nodecw -n valheim get pod -l app=valheim -o name
-$pod = $pod -replace '^pod/', ''
-kubectl --context nodecw -n valheim cp incoming "${pod}:/config/incoming" -c wait-for-world
-kubectl --context nodecw -n valheim exec $pod -c wait-for-world -- ls -l /config/incoming     # compare the sizes
-kubectl --context nodecw -n valheim exec $pod -c wait-for-world -- mv /config/incoming /config/worlds_local
-kubectl --context nodecw -n valheim logs -f $pod -c valheim
+kubectl --context nodecw -n valheim cp incoming valheim-0:/config/incoming -c wait-for-world
+kubectl --context nodecw -n valheim exec valheim-0 -c wait-for-world -- ls -lR /config/incoming     # compare with the original
+kubectl --context nodecw -n valheim exec valheim-0 -c wait-for-world -- mv /config/incoming /config/worlds_local
+kubectl --context nodecw -n valheim logs -f valheim-0 -c valheim
 ```
 
 The server only finds the world after the `mv`, so an incomplete copy is never loaded. The first start also downloads the game.

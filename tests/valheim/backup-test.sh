@@ -72,7 +72,7 @@ run_backup() {
     sh /scripts/backup.sh 2>&1
 }
 
-# copy_with_image: one copy of the world by the real image, with the settings of the Deployment that matter for it
+# copy_with_image: one copy of the world by the real image, with the settings of the server that matter for it
 copy_with_image() {
   docker run --rm --network none -e WORLD_NAME="$WORLD" -e BACKUPS_ZIP=false -v "$CONFIG_VOLUME:/config" --entrypoint bash \
     "$(manifest_image games/kubectl/kube-valheim.yaml ghcr.io/community-valheim-tools/valheim-server)" \

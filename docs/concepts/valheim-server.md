@@ -36,7 +36,7 @@ Valheim ran as a Docker container (LinuxGSM) until the move to three nodes and w
 
 ### Pod
 
-- Deployment with one replica and `Recreate`: two servers must never write the same world
+- StatefulSet with one replica: two servers must never write the same world, and it starts a pod only when the old one is gone
 - Grace period of 150 s: the server saves the world when it stops, the image allows 120 s for that
 - Two volumes: `/config` (world, its copies, admin list) with `Delete=false,Prune=false`, and `/opt/valheim` (the downloaded game, can be lost)
 - An init container waits until the world `WORLD_NAME` exists in `/config/worlds_local`. Otherwise the server would silently create a new, empty world after the loss of a volume. The old world is copied in through this container
