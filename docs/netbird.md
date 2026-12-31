@@ -39,6 +39,12 @@ What happens while the server is down (tested with 0.85.2 by `tests/netbird/serv
 
 Afterwards every client connects by itself. **Way in without NetBird:** the console in the panel of the hoster, there `k3s kubectl`. For the steps below, which cut the VPN, open an SSH connection to a node before and keep it.
 
+### Metrics
+
+Dashboard **NetBird** (folder Infrastructure): connected devices, relayed traffic, API, response times. Prometheus reads port 9090 of the pod (`monitoring/kubectl/netbird-metrics.yaml`), which no Service and no route names. The metrics hold no names of devices, those are in the dashboard of NetBird.
+
+`NetBirdServerNotReady` (critical, 5 min) goes to Discord, which works without NetBird. Then use the way in without NetBird above.
+
 ### Update
 
 Renovate opens one PR for server and dashboard. Read the release notes first.

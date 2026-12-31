@@ -1,0 +1,24 @@
+# Metrics of the NetBird server (management, signal and relay). The pod does not declare their port 9090, and declaring it would
+# restart the server and cut the VPN. So the declared port only finds the pod and the address is changed to 9090.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: netbird-server
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  namespaceSelector:
+    matchNames:
+      - netbird-server
+  selector:
+    matchLabels:
+      app: netbird-server
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_ip]
+          targetLabel: __address__
+          replacement: "$1:9090"

@@ -141,6 +141,14 @@ spec:
             severity: critical
           annotations:
             summary: "Vault has no leader for 2 minutes: no secret can be read or written (docs/vault.md: Metrics)"
+        # One instance only, and every internal app is behind it: WorkloadIncomplete with its 15 minutes is too late
+        - alert: NetBirdServerNotReady
+          expr: (sum(kube_pod_status_ready{namespace="netbird-server", pod=~"netbird-server-.*", condition="true"}) or vector(0)) < 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "The NetBird server is not ready for 5 minutes: no internal app can be reached (docs/netbird.md: Server)"
         - alert: WorkloadIncomplete
           expr: kube_deployment_status_replicas_available < kube_deployment_spec_replicas
           for: 15m
