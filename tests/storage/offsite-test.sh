@@ -33,7 +33,7 @@ start_services() {
   docker run -d --init --name "$CLIENT" --network "$TEST_NETWORK" -e S3_ENDPOINT="http://$RUSTFS:9000" \
     -e AWS_ACCESS_KEY_ID="$ACCESS_KEY" -e AWS_SECRET_ACCESS_KEY="$SECRET_KEY" \
     -e OFFSITE_TARGET="$TARGET" -e OFFSITE_DELETED="$DELETED" \
-    -e RESTIC_PASSWORD_DATABASES=databases-test -e RESTIC_PASSWORD_VAULT=vault-test -e RESTIC_PASSWORD_FORGEJO=forgejo-test -e RESTIC_PASSWORD_NETBIRD=netbird-test \
+    -e RESTIC_PASSWORD_DATABASES=databases-test -e RESTIC_PASSWORD_VAULT=vault-test -e RESTIC_PASSWORD_FORGEJO=forgejo-test -e RESTIC_PASSWORD_NETBIRD=netbird-test -e RESTIC_PASSWORD_VALHEIM=valheim-test \
     -e RCLONE_CONFIG_S3_TYPE=s3 -e RCLONE_CONFIG_S3_PROVIDER=Other -e RCLONE_CONFIG_S3_ENDPOINT="http://$RUSTFS:9000" \
     -e RCLONE_CONFIG_S3_ACCESS_KEY_ID="$ACCESS_KEY" -e RCLONE_CONFIG_S3_SECRET_ACCESS_KEY="$SECRET_KEY" \
     "$STORAGE_IMAGE" sleep infinity >/dev/null
@@ -46,7 +46,7 @@ start_services() {
 
 fill_s3() {
   in_client "echo one >/tmp/file
-    for name in databases/restic vault/raft forgejo/restic netbird/restic; do
+    for name in databases/restic vault/raft forgejo/restic netbird/restic valheim/restic; do
       RESTIC_PASSWORD=\${name%%/*}-test restic -q -r s3:http://$RUSTFS:9000/\$name init
       RESTIC_PASSWORD=\${name%%/*}-test restic -q -r s3:http://$RUSTFS:9000/\$name backup /tmp/file
     done

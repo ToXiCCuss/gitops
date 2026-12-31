@@ -1,0 +1,167 @@
+# The Valheim server valheim.rjst.de (docs/valheim.md). One replica with the world on the local disk of nodecw01, so the A record
+# is the address of this node only. The players connect directly to the pod: Istio does not route UDP.
+# Password: kubernetes/secrets/valheim.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: valheim-config
+  namespace: valheim
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+
+# The game itself. Can be lost, the server downloads it again
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: valheim-game
+  namespace: valheim
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: valheim
+  namespace: valheim
+data:
+  # The name of the directory in worlds_local, before version 1.0 the file name without .db and .fwl
+  WORLD_NAME: world1
+  wait-for-world.sh: |
+    #!/bin/sh
+    # Without its world the server would silently create a new one. So it waits until the world was copied in (docs/valheim.md)
+    set -eu
+
+    readonly WORLDS_DIRECTORY=/config/worlds_local
+    readonly POLL_SECONDS=5
+
+    log() { echo "$*" >&2; }
+
+    isWorldPresent() {
+        [ -d "$WORLDS_DIRECTORY/$WORLD_NAME" ] ||
+            { [ -s "$WORLDS_DIRECTORY/$WORLD_NAME.db" ] && [ -s "$WORLDS_DIRECTORY/$WORLD_NAME.fwl" ]; }
+    }
+
+    main() {
+        isWorldPresent || log "the world $WORLD_NAME is missing in $WORLDS_DIRECTORY, waiting for it"
+        until isWorldPresent; do sleep "$POLL_SECONDS"; done
+        log "found the world $WORLD_NAME"
+    }
+
+    main "$@"
+
+---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valheim
+  namespace: valheim
+spec:
+  replicas: 1
+  # Two servers must never write the same world
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: valheim
+  template:
+    metadata:
+      labels:
+        app: valheim
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: nodecw01
+      automountServiceAccountToken: false
+      # The server saves the world when it stops, the image gives it up to 120 s
+      terminationGracePeriodSeconds: 150
+      initContainers:
+        - name: wait-for-world
+          image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+          command: ["/bin/sh", "/scripts/wait-for-world.sh"]
+          env:
+            - name: WORLD_NAME
+              valueFrom:
+                configMapKeyRef: {name: valheim, key: WORLD_NAME}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: config
+              mountPath: /config
+      containers:
+        - name: valheim
+          # Pins the tools around the game. The game updates itself while nobody plays: a client can only join the same version
+          image: ghcr.io/community-valheim-tools/valheim-server:1.4.1@sha256:f34d67ba8023e343b10ffda0144759a8c8d986f276510460315a01051bed8a6d
+          env:
+            - {name: SERVER_NAME, value: RJST Valheim}
+            - name: WORLD_NAME
+              valueFrom:
+                configMapKeyRef: {name: valheim, key: WORLD_NAME}
+            - name: SERVER_PASS
+              valueFrom:
+                secretKeyRef: {name: valheim, key: SERVER_PASS}
+            # Listed in the server browser of the game, the password is still needed
+            - {name: SERVER_PUBLIC, value: "true"}
+            # The user of the game. Only the supervisor of the image runs as root
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            # Hourly copies in /config/backups, kept for 3 days. As directories, which restic stores without duplicates
+            - {name: BACKUPS_ZIP, value: "false"}
+          ports:
+            - name: game
+              containerPort: 2456
+              hostPort: 2456
+              protocol: UDP
+            - name: query
+              containerPort: 2457
+              hostPort: 2457
+              protocol: UDP
+          # Ready when the game listens on 2456 (0998 in hex), after the download and the loading of the world. UDP has no probe
+          # of its own. No liveness probe: a restart in the middle of an update or a conversion only does harm
+          readinessProbe:
+            exec:
+              command: ["grep", "-qhE", "^ *[0-9]+: [0-9A-F]+:0998 ", "/proc/net/udp", "/proc/net/udp6"]
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {cpu: "4", memory: 6Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              # What the supervisor needs to hand the files to the user of the game and to switch to it
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: game
+              mountPath: /opt/valheim
+      volumes:
+        - name: scripts
+          configMap:
+            name: valheim
+        - name: config
+          persistentVolumeClaim:
+            claimName: valheim-config
+        - name: game
+          persistentVolumeClaim:
+            claimName: valheim-game

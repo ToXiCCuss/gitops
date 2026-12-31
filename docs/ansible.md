@@ -51,6 +51,7 @@ Incoming on every node, source any, everything else dropped; outgoing all allowe
 | 51820 | UDP | WireGuard between the nodes |
 | 51821 | UDP | NetBird client of the node, for direct connections |
 | 3478 | UDP | STUN of the NetBird server, only on its node `nodecw02` ([netbird.md](netbird.md)) |
+| 2456, 2457 | UDP | Valheim server, only on its node `nodecw01` ([valheim.md](valheim.md)) |
 | - | ICMP | ping, path MTU |
 
 - A public port needs an entry in both places: the rules here and the panel. Rules with `from_ip` (pod and service networks) stay out of the panel, that traffic never leaves the host

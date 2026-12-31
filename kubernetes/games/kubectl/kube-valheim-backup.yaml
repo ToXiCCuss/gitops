@@ -1,0 +1,136 @@
+# Nightly copy of the world into the restic repository valheim/restic on RustFS (docs/backup-services.md, "Valheim backup").
+# Restic password and S3 keys: kubernetes/secrets/valheim.yaml.
+# Run it now: kubectl -n valheim create job --from=cronjob/valheim-backup valheim-backup-now
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: valheim-backup
+  namespace: valheim
+data:
+  backup.sh: |
+    #!/bin/sh
+    # Stores the newest hourly copy of the server, not the world itself: a running server replaces its files
+    set -eu
+
+    readonly INSTALL_TIMEOUT_SECONDS=60
+    readonly COPIES_DIRECTORY=/config/backups
+    # The server makes a copy every hour and at its start
+    readonly MAX_AGE_MINUTES=130
+    readonly KEEP_DAILY=14
+    readonly KEEP_WEEKLY=8
+    readonly KEEP_MONTHLY=6
+    # The CronJob check-backup may hold the lock for a while
+    readonly RETRY_LOCK=30m
+    # A fixed host name instead of the pod name, and forget groups by tag: otherwise every snapshot is its own group
+    readonly SNAPSHOT_HOST=valheim-backup
+
+    log() { echo "$*" >&2; }
+
+    # apk waits forever for a connection that stands still
+    installPackages() {
+        for attempt in 1 2 3; do
+            timeout "$INSTALL_TIMEOUT_SECONDS" apk add --no-cache "$@" >/dev/null && return
+            log "install $attempt of 3 failed"
+        done
+        exit 1
+    }
+
+    # The time is part of the name
+    newestCopy() {
+        find "$COPIES_DIRECTORY" -mindepth 1 -maxdepth 1 -type d -name "AUTOBACKUP-$WORLD_NAME-*" -mmin "-$MAX_AGE_MINUTES" | sort | tail -n 1
+    }
+
+    main() {
+        installPackages restic
+        copy=$(newestCopy)
+        if [ -z "$copy" ]; then
+            log "there is no copy of the world $WORLD_NAME from the last $MAX_AGE_MINUTES minutes"
+            exit 1
+        fi
+        # The server writes this file last, when a save is complete
+        if [ -z "$(find "$copy" -maxdepth 1 -name '_main.*.ok')" ]; then
+            log "the copy $copy has no complete save"
+            exit 1
+        fi
+        # Only removes the locks of jobs that were killed. A missing repository ends the job: a new one would hide that the
+        # old one is lost
+        restic unlock
+        log "== back up $copy"
+        cd "$copy"
+        restic backup --host "$SNAPSHOT_HOST" --tag valheim --retry-lock "$RETRY_LOCK" .
+        log "== thin out and prune"
+        restic forget --tag valheim --group-by tags --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY" \
+            --keep-monthly "$KEEP_MONTHLY" --prune --retry-lock "$RETRY_LOCK"
+        log "Backup finished"
+    }
+
+    main "$@"
+
+---
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: valheim-backup
+  namespace: valheim
+spec:
+  # Before check-backup (03:00 UTC, checks this repository) and the offsite sync (05:00 UTC). Not at minute 5, when the server
+  # makes its copy
+  schedule: "20 2 * * *"
+  timeZone: Etc/UTC
+  # A run missed by more than this is dropped: the next night takes a new copy anyway
+  startingDeadlineSeconds: 600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No second try in a loop: the alert BackupFailed reports a failed night
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: valheim-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: backup
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "/scripts/backup.sh"]
+              env:
+                - name: WORLD_NAME
+                  valueFrom:
+                    configMapKeyRef: {name: valheim, key: WORLD_NAME}
+                - name: RESTIC_REPOSITORY
+                  value: s3:http://rustfs.storage.svc.cluster.local:9000/valheim/restic
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+              envFrom:
+                - secretRef:
+                    name: valheim-backup
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "1", memory: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                # The volume of the running server: it is on one node, so the job runs there too
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: cache
+                  mountPath: /cache
+          volumes:
+            - name: scripts
+              configMap:
+                name: valheim-backup
+            - name: config
+              persistentVolumeClaim:
+                claimName: valheim-config
+            - name: cache
+              emptyDir: {}

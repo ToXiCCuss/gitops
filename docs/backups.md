@@ -11,6 +11,7 @@ flowchart LR
     vault[("Vault")] -->|"vault-backup, nightly"| s3
     netbird[("NetBird")] -->|"netbird-backup, nightly"| s3
     forgejo[("Forgejo")] -->|"forgejo-backup, nightly"| s3
+    valheim[("Valheim")] -->|"valheim-backup, nightly"| s3
     s3 -->|"check-backup, nightly"| check["restic check"]
     s3 -->|read-only identity| sync["offsite-sync-backup, every 6 h"]
   end
@@ -20,9 +21,10 @@ flowchart LR
 | CronJob | UTC | Task | Repository, retention |
 |---|---|---|---|
 | `forgejo/forgejo-backup` | 02:00 | database and data volume of Forgejo, which stands still for 1 to 2 minutes | `forgejo/restic`: 14 daily, 8 weekly, 6 monthly |
+| `valheim/valheim-backup` | 02:20 | newest hourly copy of the Valheim world | `valheim/restic`: 14 daily, 8 weekly, 6 monthly |
 | `vault/vault-backup` | 02:30 | Raft snapshot of Vault | `vault/raft`: 14 daily, 8 weekly, 12 monthly |
 | `netbird-server/netbird-backup` | 02:45 | databases and keys of the NetBird server | `netbird/restic`: 14 daily, 8 weekly, 6 monthly |
-| `storage/check-backup` | 03:00 | `restic check` with 10 % of the data | `databases`, `vault`, `forgejo`, `netbird` |
+| `storage/check-backup` | 03:00 | `restic check` with 10 % of the data | `databases`, `vault`, `forgejo`, `netbird`, `valheim` |
 | `postgresql/postgresql-backup` | 04:30, 10:30, 16:30, 22:30 | roles and all databases | `databases/restic`: last 8, 14 daily, 8 weekly, 6 monthly |
 | `storage/offsite-sync-backup` | 05:00, 11:00, 17:00, 23:00 | all buckets to `pCloud:/Backups/nodecw` | deleted files stay 30 days |
 
@@ -49,7 +51,7 @@ The dumps hold all data in plain text: delete the folder afterwards.
 
 ## Rotate restic passwords
 
-A repository can have several passwords, so the old one stays until everything uses the new one. On a node, here for `databases`; the others are `vault/raft`, `forgejo/restic` and `netbird/restic`:
+A repository can have several passwords, so the old one stays until everything uses the new one. On a node, here for `databases`; the others are `vault/raft`, `forgejo/restic`, `netbird/restic` and `valheim/restic`:
 
 ```bash
 secret() { kubectl -n storage get secret check-backup -o jsonpath="{.data.$1}" | base64 -d; }
@@ -69,7 +71,7 @@ The copy in pCloud gets the change with the next sync. The old key stays in `Bac
 
 **Keep in the password manager** (nothing is readable without them):
 
-- restic passwords of `databases`, `vault`, `forgejo`, `netbird` (Vault `argocd/restic-backup`)
+- restic passwords of `databases`, `vault`, `forgejo`, `netbird`, `valheim` (Vault `argocd/restic-backup`)
 - encryption key of the NetBird server (Vault `argocd/netbird-server`)
 - the pCloud `rclone.conf`
 - Vault unseal keys and root token
@@ -81,6 +83,7 @@ The copy in pCloud gets the change with the next sync. The old key stays in `Bac
 3. RustFS, from pCloud: [backup-services.md](backup-services.md#restore-from-pcloud)
 4. PostgreSQL, from RustFS: [databases.md](databases.md#restore-into-the-cluster)
 5. NetBird fills itself from RustFS at its start: [backup-services.md](backup-services.md#netbird-backup)
+6. Valheim waits for its world: [valheim.md](valheim.md#back-to-an-older-state)
 
 Offsite sync, backups and `postgresql-apply` need no pause: they refuse to run (and fail) until RustFS and PostgreSQL are complete.
 

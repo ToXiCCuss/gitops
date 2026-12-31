@@ -1,11 +1,12 @@
 {
-  "buckets": ["databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher", "rt-games-launcher-dev", "rt-games-launcher"],
-  "repositories": ["databases/restic", "vault/raft", "forgejo/restic", "netbird/restic"],
+  "buckets": ["databases", "vault", "netbird", "forgejo", "valheim", "er-launcher-dev", "er-launcher", "rt-games-launcher-dev", "rt-games-launcher"],
+  "repositories": ["databases/restic", "vault/raft", "forgejo/restic", "netbird/restic", "valheim/restic"],
   "identities": [
-    { "name": "restic-backup", "access": "readwrite", "buckets": ["databases", "vault", "netbird", "forgejo"] },
+    { "name": "restic-backup", "access": "readwrite", "buckets": ["databases", "vault", "netbird", "forgejo", "valheim"] },
     { "name": "vault", "access": "readwrite", "buckets": ["vault"] },
     { "name": "netbird", "access": "readwrite", "buckets": ["netbird"] },
     { "name": "forgejo", "access": "readwrite", "buckets": ["forgejo"] },
+    { "name": "valheim", "access": "readwrite", "buckets": ["valheim"] },
     { "name": "er-launcher-dev", "access": "readwrite", "buckets": ["er-launcher-dev"],
       "vaultCopy": { "path": "dev/er-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
     { "name": "er-launcher", "access": "readwrite", "buckets": ["er-launcher"],
@@ -14,6 +15,6 @@
       "vaultCopy": { "path": "dev/rt-games-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
     { "name": "rt-games-launcher", "access": "readwrite", "buckets": ["rt-games-launcher"],
       "vaultCopy": { "path": "prod/rt-games-launcher-service", "accessKey": "launcher.storage.access-key", "secretKey": "launcher.storage.secret-key" } },
-    { "name": "offsite-sync", "access": "read", "buckets": ["databases", "vault", "netbird", "forgejo", "er-launcher-dev", "er-launcher", "rt-games-launcher-dev", "rt-games-launcher"] }
+    { "name": "offsite-sync", "access": "read", "buckets": ["databases", "vault", "netbird", "forgejo", "valheim", "er-launcher-dev", "er-launcher", "rt-games-launcher-dev", "rt-games-launcher"] }
   ]
 }

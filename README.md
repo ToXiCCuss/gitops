@@ -14,7 +14,7 @@ Infrastructure as code for a k3s cluster of three nodes (`nodecw01` to `nodecw03
 | `storage/` | declared buckets and S3 users | [backup-services.md](docs/backup-services.md#rustfs) |
 | `scripts/` | `postgresql`, `storage`, `vault`, `lib` | per topic |
 | `istio/` | `IstioOperator` for the manual `istioctl install` (not synced by Argo CD) | [kubernetes.md](docs/kubernetes.md#istio-installation) |
-| `docs/concepts/` | concepts for larger changes before they are built | [k3s-three-nodes.md](docs/concepts/k3s-three-nodes.md), [forgejo-actions.md](docs/concepts/forgejo-actions.md) |
+| `docs/concepts/` | concepts for larger changes before they are built | [k3s-three-nodes.md](docs/concepts/k3s-three-nodes.md), [forgejo-actions.md](docs/concepts/forgejo-actions.md), [valheim-server.md](docs/concepts/valheim-server.md) |
 
 ## Architecture
 
@@ -88,7 +88,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  src["PostgreSQL (every 6 h), Vault and NetBird (nightly)"] -->|restic| s3[("RustFS")]
+  src["PostgreSQL (every 6 h), Vault, NetBird, Forgejo and Valheim (nightly)"] -->|restic| s3[("RustFS")]
   s3 -->|"rclone sync, every 6 h"| pcloud(["pCloud"])
 ```
 
@@ -101,12 +101,13 @@ Schedule, retention, restore and per-service setup: [backups.md](docs/backups.md
 | Kubernetes, deployment guide, Istio, tracing, logs | [docs/kubernetes.md](docs/kubernetes.md) |
 | Vault: init, secrets, operator, OIDC | [docs/vault.md](docs/vault.md) |
 | Backups: overview, restore | [docs/backups.md](docs/backups.md) |
-| Backup services: dumps, offsite sync, RustFS, Vault, NetBird | [docs/backup-services.md](docs/backup-services.md) |
+| Backup services: dumps, offsite sync, RustFS, Vault, NetBird, Valheim | [docs/backup-services.md](docs/backup-services.md) |
 | Ansible roles, firewall, network between the nodes, k3s | [docs/ansible.md](docs/ansible.md) |
 | Databases: scripts, audit log, declared access | [docs/databases.md](docs/databases.md) |
 | NetBird: server, access, internal apps, `kubectl` | [docs/netbird.md](docs/netbird.md) |
 | Keycloak and OIDC logins | [docs/keycloak.md](docs/keycloak.md) |
 | Forgejo, Developer Portal | [docs/apps.md](docs/apps.md) |
+| Valheim server: setup, copy a world in, restore | [docs/valheim.md](docs/valheim.md) |
 | Renovate | [docs/updates.md](docs/updates.md) |
 | DNS failover of the public records | [docs/dns-failover.md](docs/dns-failover.md) |
 

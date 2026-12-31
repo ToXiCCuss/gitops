@@ -1,0 +1,208 @@
+# SFTP access to the files of the Valheim server for people without access to the cluster (docs/valheim.md, "Files over SFTP").
+# Only through NetBird: the group valheim-editors reaches this one Service and nothing else, by a policy set in the dashboard
+apiVersion: netbird.io/v1alpha1
+kind: Group
+metadata:
+  name: valheim-sftp
+  namespace: netbird
+spec:
+  name: valheim-sftp
+
+---
+
+# The people. The members are added by hand in the dashboard
+apiVersion: netbird.io/v1alpha1
+kind: Group
+metadata:
+  name: valheim-editors
+  namespace: netbird
+spec:
+  name: valheim-editors
+
+---
+
+apiVersion: netbird.io/v1alpha1
+kind: NetworkResource
+metadata:
+  name: valheim-sftp
+  namespace: valheim
+spec:
+  networkRouterRef:
+    name: proxy
+    namespace: netbird
+  serviceRef:
+    name: valheim-sftp
+  groups:
+    - name: valheim-sftp
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: valheim-sftp
+  namespace: valheim
+spec:
+  selector:
+    app: valheim-sftp
+  ports:
+    - name: tcp-sftp
+      port: 22
+      targetPort: sftp
+
+---
+
+# The host key. If it is lost, the clients warn about a changed key and the pod creates a new one
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: valheim-sftp-host-key
+  namespace: valheim
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Mi
+
+---
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: valheim-sftp
+  namespace: valheim
+data:
+  sshd_config: |
+    Port 2222
+    HostKey /host-key/ssh_host_ed25519_key
+    PidFile none
+    LogLevel VERBOSE
+    UseDNS no
+    # Everybody comes from the address of a NetBird router: the failed logins of one person would lock out all
+    PerSourcePenalties no
+    PermitRootLogin no
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AuthenticationMethods publickey
+    AuthorizedKeysFile /etc/sftp-keys/%u
+    DisableForwarding yes
+    PermitTTY no
+    PermitUserRC no
+    Subsystem sftp internal-sftp
+    # The volume is the folder config in it. The folder itself belongs to root, as sshd demands
+    ChrootDirectory /srv/valheim
+    ForceCommand internal-sftp -d /config -u 0022 -l INFO
+  start.sh: |
+    #!/bin/sh
+    # Creates the users of SFTP_USERS and starts sshd. All have the user id of the game, so each can change every file
+    set -eu
+
+    readonly GAME_ID=1000
+    readonly KEYS_DIRECTORY=/etc/sftp-keys
+    readonly HOST_KEY=/host-key/ssh_host_ed25519_key
+
+    log() { echo "$*" >&2; }
+
+    ensureHostKey() {
+        [ -s "$HOST_KEY" ] || ssh-keygen -q -t ed25519 -N '' -C valheim-sftp -f "$HOST_KEY"
+        log "host key: $(ssh-keygen -lf "$HOST_KEY.pub")"
+    }
+
+    ensureUser() {
+        grep -q "^$1:" /etc/passwd && return
+        echo "$1:x:$GAME_ID:$GAME_ID::/:/sbin/nologin" >>/etc/passwd
+        # No password, but not locked: sshd refuses a locked account
+        echo "$1:*:::::::" >>/etc/shadow
+        log "user $1"
+    }
+
+    # allowKey <name> <public key>
+    allowKey() {
+        case "$1" in
+            root | *[!a-z0-9-]*) log "invalid name: $1"; exit 1 ;;
+        esac
+        if ! echo "$2" | ssh-keygen -lf - >/dev/null 2>&1; then
+            log "the key of $1 is not a public key"
+            exit 1
+        fi
+        ensureUser "$1"
+        echo "$2" >>"$KEYS_DIRECTORY/$1"
+    }
+
+    main() {
+        rm -rf "$KEYS_DIRECTORY"
+        mkdir -p "$KEYS_DIRECTORY" /run/sshd
+        ensureHostKey
+        while read -r name key; do
+            [ -z "$name" ] || allowKey "$name" "$key"
+        done <<USERS
+    $SFTP_USERS
+    USERS
+        exec /usr/sbin/sshd -D -e -f /scripts/sshd_config
+    }
+
+    main "$@"
+
+---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valheim-sftp
+  namespace: valheim
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: valheim-sftp
+  template:
+    metadata:
+      labels:
+        app: valheim-sftp
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: sftp
+          image: atmoz/sftp:alpine@sha256:2b37e5416a036c567971dcdb6d7de15ef1e6e0b3ff191339f73b39188279c780
+          command: ["/bin/sh", "/scripts/start.sh"]
+          env:
+            # One line per key: <name> <public key>. The name has only a-z, 0-9 and -. A change restarts this pod, not the game
+            - name: SFTP_USERS
+              value: ""
+          ports:
+            - name: sftp
+              containerPort: 2222
+          readinessProbe:
+            tcpSocket: {port: sftp}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              # sshd locks every session into the folder and switches to the user of the game
+              add: [SETGID, SETUID, SYS_CHROOT]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: host-key
+              mountPath: /host-key
+            - name: config
+              mountPath: /srv/valheim/config
+      volumes:
+        - name: scripts
+          configMap:
+            name: valheim-sftp
+        - name: host-key
+          persistentVolumeClaim:
+            claimName: valheim-sftp-host-key
+        # The volume of the running server: it is on one node, so this pod runs there too
+        - name: config
+          persistentVolumeClaim:
+            claimName: valheim-config

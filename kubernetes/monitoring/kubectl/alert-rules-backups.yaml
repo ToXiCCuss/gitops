@@ -20,7 +20,7 @@ spec:
               kube_job_created
               * on (namespace, job_name) group_left (cronjob)
                 max by (namespace, job_name, cronjob) (
-                  label_replace(kube_job_owner{owner_kind="CronJob", owner_name=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|forgejo-backup|check-backup|rustfs-setup"}, "cronjob", "$1", "owner_name", "(.+)")
+                  label_replace(kube_job_owner{owner_kind="CronJob", owner_name=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup|rustfs-setup"}, "cronjob", "$1", "owner_name", "(.+)")
                 )
               and on (namespace, job_name) kube_job_failed{condition="true"} == 1
             )
@@ -41,7 +41,7 @@ spec:
         - alert: BackupTooOld
           expr: |
             time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"postgresql-backup|offsite-sync-backup"}) > 8 * 3600
-            or time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"vault-backup|netbird-backup|forgejo-backup|check-backup"}) > 26 * 3600
+            or time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup"}) > 26 * 3600
             or time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="rustfs-setup"}) > 3 * 3600
           for: 15m
           labels:
@@ -52,7 +52,7 @@ spec:
           expr: |
             (
               time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"postgresql-backup|offsite-sync-backup"}) > 8 * 3600
-              or time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"vault-backup|netbird-backup|forgejo-backup|check-backup"}) > 26 * 3600
+              or time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup"}) > 26 * 3600
               or time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob="rustfs-setup"}) > 3 * 3600
             ) unless on (namespace, cronjob) kube_cronjob_status_last_successful_time
           for: 15m
@@ -68,9 +68,10 @@ spec:
             or absent(kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"})
             or absent(kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"})
             or absent(kube_cronjob_spec_suspend{namespace="forgejo", cronjob="forgejo-backup"})
+            or absent(kube_cronjob_spec_suspend{namespace="valheim", cronjob="valheim-backup"})
             or absent(kube_cronjob_spec_suspend{namespace="storage", cronjob="check-backup"})
             or absent(kube_cronjob_spec_suspend{namespace="storage", cronjob="rustfs-setup"})
-            or max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|forgejo-backup|check-backup|rustfs-setup"}) == 1
+            or max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup|rustfs-setup"}) == 1
           for: 30m
           labels:
             severity: critical

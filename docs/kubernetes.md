@@ -65,13 +65,13 @@ When the node is back, everything on it starts by itself. Check that all Applica
 
 ## Public ingress gateway
 
-The public `istio-ingressgateway` (installed by hand, see [Istio installation](#istio-installation)) is the only way into the cluster from the Internet. Everything else stays on the internal gateway. The former public status page (Gatus at `status.rjst.de`) is gone.
+The public `istio-ingressgateway` (installed by hand, see [Istio installation](#istio-installation)) is the only way into the cluster from the Internet, except for the UDP ports of NetBird (STUN) and [Valheim](valheim.md). Everything else stays on the internal gateway. The former public status page (Gatus at `status.rjst.de`) is gone.
 
 - **Public apps** set `istio.public: true` in their values (`kubernetes-values`, chart `spring-boot`) and are served at `<name>-<stage>.cloud.rjst.de` (stage = namespace, e.g. `shop-prod.cloud.rjst.de`; a public host in `urls` replaces this automatic host, it must be one of the hosts of the Gateway below). The chart creates only a VirtualService bound to `istio-system/public`; the Gateway `public` and its certificate (`*.cloud.rjst.de`, `vpn.rjst.de`, secret `public-tls`) live in `infra/kubectl/kube-istio-public.yaml`. A new public app needs no change in this repository, no DNS record and no `internalPort`. A wildcard covers one label: `shop-prod.cloud.rjst.de`, not `shop.prod.cloud.rjst.de`
 - `AuthorizationPolicy` `ingress-policy-public` (`infra/kubectl/kube-istio-security.yaml`) allows only `rt-games.de`, `www.rt-games.de`, `*.cloud.rjst.de` and `vpn.rjst.de` and denies every other host: a public host outside these needs an entry there (and, without `istio.public`, its own Gateway and Certificate from the chart, the previous behavior)
 - Only `rt-games-frontend` in prod still has its own Gateway and Certificate. When no app uses its own Certificate any more, drop the Role for `certificates` in `istio-system` from `cicd/kubectl/helm-deployer.yaml`
 - Ports 80/443 are open on every node (`_k3s_node_firewall_rules`). The gateway's `hostPort` is a DNAT by the CNI portmap, so whether UFW passes it depends on the FORWARD chain: check from outside with `curl -I https://<host>`
-- DNS records are created by hand at Hetzner, TTL 60, the [DNS failover](dns-failover.md) then keeps only the addresses of healthy nodes in them: `*.cloud.rjst.de`, `rt-games.de` and `www.rt-games.de` with one A record per node, `vpn.rjst.de` only with the node of the NetBird server. `rjst.de` and `www.rjst.de` have none on purpose. After an IP change update them, see [ansible.md](ansible.md#network-between-the-nodes)
+- DNS records are created by hand at Hetzner, TTL 60, the [DNS failover](dns-failover.md) then keeps only the addresses of healthy nodes in them: `*.cloud.rjst.de`, `rt-games.de` and `www.rt-games.de` with one A record per node, `vpn.rjst.de` only with the node of the NetBird server, `valheim.rjst.de` only with the node of the game server. `rjst.de` and `www.rjst.de` have none on purpose. After an IP change update them, see [ansible.md](ansible.md#network-between-the-nodes)
 
 ## Deployment guide
 
@@ -184,6 +184,7 @@ kubectl apply -f kubernetes/kube-app-monitoring.yaml  # 2.
 kubectl apply -f kubernetes/kube-app-cicd.yaml        # 3. onwards: order doesn't matter, all only need infra
 kubectl apply -f kubernetes/kube-app-management.yaml
 kubectl apply -f kubernetes/kube-app-spring.yaml
+kubectl apply -f kubernetes/kube-app-games.yaml
 ```
 
 - Why `secrets` is its own app and comes first: some Helm apps need their Secret at start (the NetBird operator needs `netbird-mgmt-api-key`), but `helm/` runs before `kubectl/`

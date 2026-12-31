@@ -1,0 +1,77 @@
+# The game server is open to the Internet, so it is treated as if it were taken over: it reaches DNS and the Internet (Steam),
+# nothing else in the cluster and not the nodes. Tests: tests/network/policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valheim
+  namespace: valheim
+spec:
+  # Every pod but the SFTP access, which has its own rules below
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: NotIn, values: [valheim-sftp]}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: UDP, port: 2456}
+        - {protocol: UDP, port: 2457}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # The Internet, without the private networks and without the public addresses of the nodes: their firewall trusts the pods
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 89.106.75.197/32
+              - 5.231.252.35/32
+              - 5.249.161.53/32
+
+---
+
+# Only the backup also reaches RustFS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valheim-backup
+  namespace: valheim
+spec:
+  podSelector:
+    matchLabels: {app: valheim-backup}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: storage}
+      ports:
+        - {protocol: TCP, port: 9000}
+
+---
+
+# SFTP: only the routers of NetBird connect, and the pod itself connects to nothing
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valheim-sftp
+  namespace: valheim
+spec:
+  podSelector:
+    matchLabels: {app: valheim-sftp}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: netbird}
+      ports:
+        - {protocol: TCP, port: 2222}

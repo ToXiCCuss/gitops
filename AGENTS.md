@@ -14,7 +14,7 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 - Do not repair drift in the cluster (`selfHeal` would revert it anyway); fix it in Git or report it.
 
 ## Structure (app of apps)
-- `kubernetes/kube-app-<domain>.yaml`: one Argo Application per domain (`cicd`, `databases`, `infra`, `management`, `monitoring`, `secrets`, `spring`, `storage`); it points to `kubernetes/<domain>/apps.yaml`.
+- `kubernetes/kube-app-<domain>.yaml`: one Argo Application per domain (`cicd`, `databases`, `games`, `infra`, `management`, `monitoring`, `secrets`, `spring`, `storage`); it points to `kubernetes/<domain>/apps.yaml`.
 - `kubernetes/<domain>/apps.yaml`: two Applications, `<domain>-helm` (sync wave 0) and `<domain>-kubectl` (sync wave 1). Helm charts come before the plain manifests.
 - `<domain>/helm/<app>.yaml`: one Application per third-party chart (`repoURL` = chart repo, `targetRevision` = chart version, values inline via `plugin.env: HELM_VALUES`). `<domain>/kubectl/*.yaml`: plain manifests (CRDs, gateways, RBAC, network rules).
 - Naming: file and Application names in lowercase `kebab-case`; Helm apps are named after the chart (`cert-manager.yaml`). Follow the neighboring files in the folder (e.g. `infra/kubectl` uses `kube-<topic>.yaml`).

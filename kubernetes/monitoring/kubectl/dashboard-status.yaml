@@ -256,7 +256,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "(time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"postgresql-backup|offsite-sync-backup\"})) / (8 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"vault-backup|netbird-backup|forgejo-backup|check-backup\"})) / (26 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=\"rustfs-setup\"})) / (3 * 3600)",
+              "expr": "(time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"postgresql-backup|offsite-sync-backup\"})) / (8 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup\"})) / (26 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=\"rustfs-setup\"})) / (3 * 3600)",
               "legendFormat": "{{cronjob}}",
               "instant": true,
               "range": false,

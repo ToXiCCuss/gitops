@@ -26,7 +26,7 @@ kubectl -n postgresql logs -f job/postgresql-backup-now        # ends with "back
 
 ## Repository check
 
-CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `vault/raft`, `forgejo/restic` and `netbird/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
+CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `vault/raft`, `forgejo/restic`, `netbird/restic` and `valheim/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
 
 ## Offsite sync
 
@@ -119,4 +119,14 @@ CronJob `netbird-backup` in the namespace `netbird-server` (`kubernetes/infra/ku
 - Run now: `kubectl -n netbird-server create job --from=cronjob/netbird-backup netbird-backup-now`
 - Restore: the init container `restore` of the server fills an **empty** volume from the newest snapshot. If RustFS does not answer, or the repository or its snapshots are missing, the pod waits instead of starting empty. Only `RESTORE_SNAPSHOT: none` allows an empty start
 - Back to an older snapshot, or to another node: [netbird.md](netbird.md#back-to-a-snapshot)
+- The repository is created once by hand (`restic init`), the backup never does it
+
+## Valheim backup
+
+CronJob `valheim-backup` in the namespace `valheim` (`kubernetes/games/kubectl/kube-valheim-backup.yaml`), nightly: stores the newest copy that the server makes of its world every hour (`/config/backups`, kept for 3 days) in `valheim/restic`. Retention 14 daily, 8 weekly, 6 monthly. Tested by `tests/valheim/backup-test.sh`.
+
+- It fails when the newest copy is older than about two hours or holds no complete save, for example because the server does not run
+- Password of the repository: Vault `argocd/restic-backup#RESTIC_PASSWORD_VALHEIM`, S3 keys of the identity `valheim`
+- Run now: `kubectl -n valheim create job --from=cronjob/valheim-backup valheim-backup-now`
+- Restore, by hand: [valheim.md](valheim.md#back-to-an-older-state)
 - The repository is created once by hand (`restic init`), the backup never does it

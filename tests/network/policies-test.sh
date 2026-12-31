@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Who reaches PostgreSQL and RustFS, and what the builds reach: the NetworkPolicies of kubernetes/databases, storage and cicd in
-# a local k3d cluster with three nodes. Small servers listen on the ports of the real pods, a pod in every namespace tries them.
+# Who reaches PostgreSQL and RustFS, and what the builds and the game server reach: the NetworkPolicies of kubernetes/databases,
+# storage, cicd and games in a local k3d cluster with three nodes. Small servers listen on the ports of the real pods, a pod in
+# every namespace tries them.
 # Needs what tests/postgresql/lib/cluster.sh names. Usage: policies-test.sh (KEEP_TEST_CLUSTER=1 keeps the cluster)
 set -euo pipefail
 
@@ -19,6 +20,7 @@ readonly STORAGE_PORTS=(9000 9001)
 readonly API="kubernetes.default:443"
 readonly INTERNET="one.one.one.one:443"
 readonly RUNNER_POLICIES="$REPOSITORY_ROOT/kubernetes/cicd/kubectl/forgejo-runner-network-policy.yaml"
+readonly GAME_POLICIES="$REPOSITORY_ROOT/kubernetes/games/kubectl/kube-valheim-network-policy.yaml"
 readonly GROUP_VARS="$REPOSITORY_ROOT/ansible/group_vars/all/main.yml"
 readonly POLICY_SECONDS=30
 readonly FIRST_CONNECTION_SECONDS=10
@@ -41,6 +43,7 @@ declare -A EXPECTED=(
   [istio-system]="$STORAGE:9000"
   [forgejo-runner]=""
   [testcontainers]=""
+  [valheim]=""
 )
 
 # Next to PostgreSQL and RustFS: what stands for the rest of the cluster in the test of the builds
@@ -52,6 +55,7 @@ declare -A OTHER_SERVERS=(
   [dev]="8080 8081"
   [prod]="8080 8081"
   [istio-system]="8443 15021"
+  [valheim]="2222"
 )
 
 # The policies pick these pods by their label, every other server is called "server"
@@ -59,6 +63,7 @@ declare -A APP_LABELS=(
   [dev]="rt-games-launcher-service"
   [prod]="rt-games-launcher-service"
   [istio-system]="istio-ingressgateway"
+  [valheim]="valheim-sftp"
 )
 readonly NODE_PORTS=(6443 10250)
 
@@ -68,6 +73,8 @@ declare -A EXPECTED_OF_BUILDS=(
   [forgejo-runner]="$API $INTERNET server.istio-internal:8453 server.testcontainers:5432 server.vault:8200"
   [forgejo-runner/helm]="$API $INTERNET server.dev:8080 server.istio-internal:8453 server.istio-system:8443 server.prod:8080 server.testcontainers:5432 server.vault:8200"
   [testcontainers]="$INTERNET server.testcontainers:5432"
+  [valheim]="$INTERNET"
+  [valheim/valheim-sftp]=""
 )
 
 create_namespaces() {
@@ -108,13 +115,13 @@ spec:
 YAML
 }
 
-# start_client <namespace> [name]: the label runner is what the runners of Forgejo Actions carry
+# start_client <namespace> [name]: the label runner is what the runners of Forgejo Actions carry, app the backup of Valheim
 start_client() {
   local name="${2:-client}"
   kubectl -n "$1" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
-metadata: {name: $name, labels: {runner: $name}}
+metadata: {name: $name, labels: {runner: $name, app: $name}}
 spec:
   terminationGracePeriodSeconds: 1
   containers: [{name: $name, image: $TOOLS_IMAGE, command: [sleep, infinity]}]
@@ -131,11 +138,14 @@ start_pods() {
   done
   for name in "${!EXPECTED[@]}"; do start_client "$name"; done
   start_client forgejo-runner helm
+  start_client valheim valheim-backup
+  start_client valheim valheim-sftp
   for name in postgresql storage "${!OTHER_SERVERS[@]}"; do
     kubectl -n "$name" wait pod/server --for=condition=Ready --timeout=120s >/dev/null
   done
   for name in "${!EXPECTED[@]}"; do kubectl -n "$name" wait pod/client --for=condition=Ready --timeout=60s >/dev/null; done
   kubectl -n forgejo-runner wait pod/helm --for=condition=Ready --timeout=60s >/dev/null
+  kubectl -n valheim wait pod/valheim-backup pod/valheim-sftp --for=condition=Ready --timeout=60s >/dev/null
 }
 
 # reachable <namespace>[/<pod>] <address>...: the addresses that answer, sorted
@@ -184,7 +194,8 @@ runner_policies() {
 
 apply_policies() {
   kubectl apply -f "$(native_path "$REPOSITORY_ROOT/kubernetes/databases/kubectl/kube-postgresql-network-policy.yaml")" \
-    -f "$(native_path "$REPOSITORY_ROOT/kubernetes/storage/kubectl/kube-network-policy.yaml")" >/dev/null
+    -f "$(native_path "$REPOSITORY_ROOT/kubernetes/storage/kubectl/kube-network-policy.yaml")" \
+    -f "$(native_path "$GAME_POLICIES")" >/dev/null
   runner_policies | kubectl apply -f - >/dev/null
 }
 
@@ -200,18 +211,27 @@ test_every_namespace() {
   for name in $(printf '%s\n' "${!EXPECTED[@]}" | sort); do
     assert_equals "a pod in $name reaches what it needs and nothing else" "${EXPECTED[$name]}" "$(reachable_ports "$name")"
   done
+  assert_equals "the backup of Valheim reaches RustFS" "$STORAGE:9000" "$(reachable_ports valheim/valheim-backup)"
 }
 
 test_builds() {
   local name expected api_address
   api_address=$(kubectl get endpointslices -n default kubernetes -o jsonpath='{.endpoints[0].addresses[0]}')
-  for name in forgejo-runner forgejo-runner/helm testcontainers; do
+  for name in forgejo-runner forgejo-runner/helm testcontainers valheim valheim/valheim-sftp; do
     expected="${EXPECTED_OF_BUILDS[$name]}"
     # Behind the Service of the API is the port 6443 of the node
     [[ $name != forgejo-runner* ]] || expected="$api_address:6443 $expected"
-    assert_equals "a build in $name reaches nothing else of the cluster" \
+    assert_equals "a pod in $name reaches nothing else of the cluster" \
       "$(tr ' ' '\n' <<<"$expected" | LC_ALL=C sort | xargs)" "$(reachable_by_builds "$name")"
   done
+}
+
+test_sftp_of_the_game_server() {
+  local target
+  # Not through the Service: the client with the label of the SFTP pod belongs to it as well
+  target="$(kubectl -n valheim get pod server -o jsonpath='{.status.podIP}'):2222"
+  assert_equals "NetBird reaches the SFTP access of Valheim" "$target" "$(reachable netbird "$target")"
+  assert_equals "a Spring app does not" "" "$(reachable dev "$target")"
 }
 
 # The firewall of a node trusts the pods, also when they use its public address
@@ -221,6 +241,7 @@ test_public_addresses_of_nodes() {
   assert_equals "the test finds the public addresses of the three nodes" 3 "${#addresses[@]}"
   for address in "${addresses[@]}"; do
     assert_equals "both policies exclude the public address $address" 2 "$(grep -c -- "- $address/32" "$RUNNER_POLICIES")"
+    assert_equals "the policy of the game server too" 1 "$(grep -c -- "- $address/32" "$GAME_POLICIES")"
   done
 }
 
@@ -246,6 +267,7 @@ main() {
   wait_for_policies
   test_every_namespace
   test_builds
+  test_sftp_of_the_game_server
   test_public_addresses_of_nodes
   test_new_pod
   finish_tests

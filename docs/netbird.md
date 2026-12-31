@@ -95,7 +95,8 @@ In Git (via the operator), `kubernetes/infra/kubectl/kube-netbird-access.yaml` a
 | `k8s-dns-clients` | peers that use the nameserver group below: your devices, **never** nodes or router pods |
 | `k8s-nodes` | the three nodes, through their setup key |
 | `k8s-cluster-admins` | **users** (not peers) with `cluster-admin` |
-| `kubernetes-services`, `kubernetes-dns`, `kubernetes-databases`, `k8s-api-proxy` | targets, filled by the operator |
+| `valheim-editors` | people who edit the files of the game server, nothing else ([valheim.md](valheim.md#files-over-sftp)) |
+| `kubernetes-services`, `kubernetes-dns`, `kubernetes-databases`, `k8s-api-proxy`, `valheim-sftp` | targets, filled by the operator |
 
 No group per app: the policy `k8s-users` -> `kubernetes-services` decides.
 
@@ -104,7 +105,7 @@ The names people use (`<app>.pcloud.rjst.de`) have **no records in NetBird**: a 
 By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/route-to-a-kubernetes-service)), once:
 
 1. Service user `kubernetes-operator` (admin) with a token, stored in Vault `argocd/netbird#api_key`. **The token expires after 365 days**, without a new one the operator stops working
-2. `DNS > Zones > Add Zone`: domain `nb.pcloud.rjst.de` (only holds the records the operator creates, `gw-<app>.istio-internal.nb.pcloud.rjst.de`; nobody uses them). Distribution group `k8s-users`. The zone must exist before the `NetworkRouter` syncs. Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain and would answer `NXDOMAIN` for every name it does not hold
+2. `DNS > Zones > Add Zone`: domain `nb.pcloud.rjst.de` (only holds the records the operator creates, `gw-<app>.istio-internal.nb.pcloud.rjst.de`; only the SFTP of Valheim is used by such a name). Distribution groups `k8s-users` and `valheim-editors`. The zone must exist before the `NetworkRouter` syncs. Do **not** create a zone named `pcloud.rjst.de`: a zone wins over a nameserver for the same domain and would answer `NXDOMAIN` for every name it does not hold
 3. `DNS > Nameservers > Add`: custom nameserver, IP = ClusterIP of `kube-dns` (`10.43.0.10`), port 53, match domain `pcloud.rjst.de`, distribution group `k8s-dns-clients`. A node in this group sends names straight back to the cluster DNS, and CoreDNS loops until it is OOM killed (seen 2026-12-11)
 4. `Access Control > Policies`, all one-way. The policy `Default` (everyone to everyone) is deleted:
 
@@ -115,6 +116,7 @@ By hand in the dashboard ([guide](https://docs.netbird.io/use-cases/kubernetes/r
 | `k8s-dns-clients` | `kubernetes-dns` | TCP and UDP 53 |
 | `k8s-users` | `kubernetes-databases` | TCP 5432 |
 | `k8s-cluster-admins` | `k8s-api-proxy` | TCP 443 |
+| `valheim-editors` | `valheim-sftp` | TCP 22 |
 
 5. `Team > Users > <your user> > Auto-assigned groups`: `k8s-cluster-admins`. With `k8s-users` and `k8s-dns-clients` there too, a new device of yours needs nothing else
 
