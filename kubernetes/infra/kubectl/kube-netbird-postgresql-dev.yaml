@@ -1,0 +1,17 @@
+# The PostgreSQL of dev for a database client on your device, like kube-netbird-postgresql.yaml, which also has the group:
+# postgresql-dev-rw.pcloud.rjst.de:5432. The name comes from kube-coredns-custom.yaml.
+apiVersion: netbird.io/v1alpha1
+kind: NetworkResource
+metadata:
+  name: postgresql-dev-rw
+  namespace: postgresql-dev
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  networkRouterRef:
+    name: proxy
+    namespace: netbird
+  serviceRef:
+    name: postgresql-rw
+  groups:
+    - name: kubernetes-databases

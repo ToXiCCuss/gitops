@@ -23,10 +23,11 @@ data:
   # back to this CoreDNS, which loops until CoreDNS is OOM killed. The rewrite runs before the template, so the app names
   # are not caught by it. The one exception is _acme-challenge.pcloud.rjst.de, which has its own server block
   # (acme.server) and goes to the public DNS.
-  # postgresql-rw is no web app behind the gateway: its name goes to the Service of the database itself
-  # (kube-netbird-postgresql.yaml). The first matching rule wins.
+  # postgresql-rw and postgresql-dev-rw are no web apps behind the gateway: their names go to the Services of the
+  # databases themselves (kube-netbird-postgresql.yaml, kube-netbird-postgresql-dev.yaml). The first matching rule wins.
   pcloud.override: |
     rewrite stop name exact postgresql-rw.pcloud.rjst.de. postgresql-rw.postgresql.svc.cluster.local. answer auto
+    rewrite stop name exact postgresql-dev-rw.pcloud.rjst.de. postgresql-rw.postgresql-dev.svc.cluster.local. answer auto
     rewrite stop name regex ^([a-z0-9-]+)\.pcloud\.rjst\.de\.$ gw-{1}.istio-internal.svc.cluster.local. answer auto
     template ANY ANY pcloud.rjst.de {
         rcode NXDOMAIN
