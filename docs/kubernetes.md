@@ -121,6 +121,7 @@ Sidecars and gateways send spans as OTLP/gRPC to Tempo (`monitoring/helm/tempo.y
 
 - `meshConfig.extensionProviders` in `istio/istio-operator.yaml` defines provider `tempo`: run `istioctl install` **before** the `Telemetry` resource (`infra/kubectl/kube-istio-telemetry.yaml`) syncs, else istiod rejects the unknown provider. Restart workloads in `istio-injection: enabled` namespaces afterwards
 - `Telemetry` samples 100% mesh-wide (low traffic); lower `randomSamplingPercentage` if Tempo grows, or override per namespace
+- The management port of the Spring apps (80, `/actuator`) bypasses the sidecar (annotation `traffic.sidecar.istio.io/excludeInboundPorts` in `spring-boot-chart`), otherwise every scrape of Prometheus counts as a request and becomes a trace. An app gets this with its first deploy after 2026-12-31, until then its values in **Tracing**, **Istio Mesh** and **Istio Workload** contain the scrapes
 - Apps must pass trace headers on (Spring Boot: Micrometer Tracing with OpenTelemetry bridge, W3C `traceparent`), else every hop is its own trace. Put `traceId` into the log pattern
 - Tempo derives RED metrics and service graph and writes them to both Prometheus instances (`prometheusSpec.enableRemoteWriteReceiver`); Grafana reads via datasource `Tempo` (Explore -> Tempo -> Service Graph). Traces kept 48 h, not backed up
 
