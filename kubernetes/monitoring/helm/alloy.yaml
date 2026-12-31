@@ -92,6 +92,9 @@ spec:
                 limits:
                   memory: 768Mi
                   cpu: 500m
+              # The metrics of RustFS arrive here, see the end of the configuration
+              extraPorts:
+                - {name: otlp-http, port: 4318, targetPort: 4318, protocol: TCP}
               mounts:
                 extra:
                   - name: geoip
@@ -180,6 +183,54 @@ spec:
                   loki.write "default" {
                     endpoint {
                       url = "http://loki.loki:3100/loki/api/v1/push"
+                    }
+                  }
+
+                  // RustFS cannot be scraped, it sends its metrics (kubernetes/storage/kubectl/kube-rustfs.yaml)
+                  otelcol.receiver.otlp "rustfs" {
+                    http {
+                      endpoint = "0.0.0.0:4318"
+                    }
+                    output {
+                      metrics = [otelcol.exporter.prometheus.rustfs.input]
+                    }
+                  }
+
+                  otelcol.exporter.prometheus "rustfs" {
+                    forward_to = [prometheus.relabel.rustfs.receiver]
+                  }
+
+                  // RustFS has thousands of series, only those of the dashboard RustFS are kept. Without the labels that change
+                  // with every restart (the pod address is the instance) the lines go on after it.
+                  prometheus.relabel "rustfs" {
+                    forward_to = [prometheus.remote_write.default.receiver]
+
+                    rule {
+                      source_labels = ["__name__"]
+                      regex         = "rustfs_cluster_usage_buckets_(total_bytes|objects_count)|rustfs_cluster_usage_objects_since_last_update_seconds|rustfs_cluster_capacity_(free|usable_total)_bytes|rustfs_s3_http_requests_total|rustfs_http_server_request_duration_seconds_(bucket|sum|count)|rustfs_http_server_(request|response)_body_bytes_total"
+                      action        = "keep"
+                    }
+                    rule {
+                      regex  = "instance|observer|collection_scope|otel_scope_.*"
+                      action = "labeldrop"
+                    }
+                    rule {
+                      target_label = "job"
+                      replacement  = "rustfs"
+                    }
+                    rule {
+                      target_label = "namespace"
+                      replacement  = "storage"
+                    }
+                  }
+
+                  // Each instance by its name, the Service would give the metrics to one of them only
+                  prometheus.remote_write "default" {
+                    endpoint {
+                      url = "http://prometheus-prometheus-0.prometheus-operated.prometheus:9090/api/v1/write"
+                    }
+                    endpoint {
+                      url = "http://prometheus-prometheus-1.prometheus-operated.prometheus:9090/api/v1/write"
                     }
                   }
             serviceMonitor:

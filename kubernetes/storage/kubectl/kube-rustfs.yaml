@@ -88,6 +88,12 @@ spec:
             - {name: RUSTFS_OBS_LOGGER_LEVEL, value: info}
             # Empty: logs go to stdout instead of a folder
             - {name: RUSTFS_OBS_LOG_DIRECTORY, value: ""}
+            # Metrics go to Alloy (monitoring/helm/alloy.yaml), RustFS cannot be scraped. With an endpoint it stops writing logs to
+            # stdout, unless it is told to
+            - {name: RUSTFS_OBS_METRIC_ENDPOINT, value: "http://alloy.alloy.svc.cluster.local:4318/v1/metrics"}
+            - {name: RUSTFS_OBS_LOG_STDOUT_ENABLED, value: "true"}
+            - {name: RUSTFS_OBS_LOGS_EXPORT_ENABLED, value: "false"}
+            - {name: RUSTFS_OBS_TRACES_EXPORT_ENABLED, value: "false"}
             - {name: TZ, value: Europe/Berlin}
           # The root key RUSTFS_ACCESS_KEY and RUSTFS_SECRET_KEY (kubernetes/secrets/storage.yaml)
           envFrom:

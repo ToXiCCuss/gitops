@@ -64,6 +64,14 @@ kubectl -n storage logs -f job/rustfs-setup-now
 - **Root key:** Vault `argocd/rustfs` (`RUSTFS_ACCESS_KEY` only letters and digits, `RUSTFS_SECRET_KEY`), restart `rustfs-0` after a change.
 - **CORS:** `RUSTFS_CORS_ALLOWED_ORIGINS` lists the origins whose pages may call the S3 from a browser. It grants no access, every request still needs a signature
 
+### Metrics
+
+Dashboard **RustFS** (folder Infrastructure): size and objects by bucket, requests, errors, free space. RustFS cannot be scraped, it sends its metrics to Alloy (port 4318), which passes them on to both Prometheus.
+
+- Alloy keeps only the metrics of the dashboard, RustFS has thousands of series. A new one has to be added to `prometheus.relabel "rustfs"` in `monitoring/helm/alloy.yaml` first
+- With a metrics endpoint RustFS no longer writes logs to stdout by itself, so `RUSTFS_OBS_LOG_STDOUT_ENABLED` has to stay, otherwise Loki gets nothing
+- No alert of its own: `WorkloadIncomplete` (RustFS down), `DiskAlmostFull` and the alerts of the [backups](backups.md) cover it
+
 ### Console
 
 `https://s3-admin.pcloud.rjst.de`, only through NetBird (`kubernetes/storage/kubectl/kube-gw-rustfs.yaml`). Login with Keycloak, client `rustfs`; the roles are policies of RustFS: `consoleAdmin` everything, `readwrite` and `readonly` on the buckets. Without a role the login is refused.
