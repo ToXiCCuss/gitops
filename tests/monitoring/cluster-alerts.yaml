@@ -61,3 +61,17 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical}
             exp_annotations: {summary: "Only 0 of 3 etcd members work. If another one is lost, the cluster can no longer be changed"}
+
+  - name: a pod of the dev database and one of the prod database crash
+    interval: 1m
+    input_series:
+      - {series: 'kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff", namespace="postgresql", pod="postgresql-1", container="postgres"}', values: '1x30'}
+      - {series: 'kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff", namespace="postgresql-dev", pod="postgresql-1", container="postgres"}', values: '1x30'}
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PodCrashLooping
+        exp_alerts:
+          - exp_labels: {severity: critical, reason: CrashLoopBackOff, namespace: postgresql, pod: postgresql-1, container: postgres}
+            exp_annotations: {summary: "Container postgres of pod postgresql/postgresql-1 is in CrashLoopBackOff"}
+          - exp_labels: {severity: warning, reason: CrashLoopBackOff, namespace: postgresql-dev, pod: postgresql-1, container: postgres}
+            exp_annotations: {summary: "Container postgres of pod postgresql-dev/postgresql-1 is in CrashLoopBackOff"}

@@ -103,7 +103,7 @@ spec:
           expr: max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}[5m]) >= 1
           for: 10m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
             summary: "Container {{ $labels.container }} of pod {{ $labels.namespace }}/{{ $labels.pod }} is in CrashLoopBackOff"
         # the last terminated reason stays OOMKilled until the next termination, so only a recent restart counts

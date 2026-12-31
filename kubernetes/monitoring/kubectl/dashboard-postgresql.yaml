@@ -34,6 +34,24 @@ data:
       "templating": {
         "list": [
           {
+            "name": "namespace",
+            "label": "Server",
+            "type": "query",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "query": {
+              "query": "label_values(cnpg_collector_up, namespace)",
+              "refId": "namespace"
+            },
+            "definition": "label_values(cnpg_collector_up, namespace)",
+            "refresh": 2,
+            "sort": 1,
+            "multi": false,
+            "includeAll": false
+          },
+          {
             "name": "pod",
             "label": "Instance",
             "type": "query",
@@ -42,10 +60,10 @@ data:
               "uid": "prometheus"
             },
             "query": {
-              "query": "label_values(cnpg_collector_up{namespace=\"postgresql\"}, pod)",
+              "query": "label_values(cnpg_collector_up{namespace=\"$namespace\"}, pod)",
               "refId": "pod"
             },
-            "definition": "label_values(cnpg_collector_up{namespace=\"postgresql\"}, pod)",
+            "definition": "label_values(cnpg_collector_up{namespace=\"$namespace\"}, pod)",
             "refresh": 2,
             "sort": 1,
             "multi": false,
@@ -60,10 +78,10 @@ data:
               "uid": "prometheus"
             },
             "query": {
-              "query": "label_values(cnpg_pg_database_size_bytes{pod=\"$pod\"}, datname)",
+              "query": "label_values(cnpg_pg_database_size_bytes{namespace=\"$namespace\", pod=\"$pod\"}, datname)",
               "refId": "datname"
             },
-            "definition": "label_values(cnpg_pg_database_size_bytes{pod=\"$pod\"}, datname)",
+            "definition": "label_values(cnpg_pg_database_size_bytes{namespace=\"$namespace\", pod=\"$pod\"}, datname)",
             "regex": "/^(?!template).+/",
             "refresh": 2,
             "sort": 1,
@@ -114,7 +132,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_pg_replication_in_recovery{namespace=\"postgresql\"} == 0",
+              "expr": "cnpg_pg_replication_in_recovery{namespace=\"$namespace\"} == 0",
               "legendFormat": "{{pod}}",
               "instant": true,
               "range": false,
@@ -171,7 +189,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(cnpg_collector_up{namespace=\"postgresql\"})",
+              "expr": "sum(cnpg_collector_up{namespace=\"$namespace\"})",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -232,7 +250,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(cnpg_pg_replication_is_wal_receiver_up{namespace=\"postgresql\"})",
+              "expr": "sum(cnpg_pg_replication_is_wal_receiver_up{namespace=\"$namespace\"})",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -293,7 +311,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "max(cnpg_pg_replication_lag{namespace=\"postgresql\"})",
+              "expr": "max(cnpg_pg_replication_lag{namespace=\"$namespace\"})",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -358,7 +376,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(cnpg_collector_fencing_on{namespace=\"postgresql\"})",
+              "expr": "sum(cnpg_collector_fencing_on{namespace=\"$namespace\"})",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -419,7 +437,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "1 - cnpg_pg_replication_in_recovery{namespace=\"postgresql\"}",
+              "expr": "1 - cnpg_pg_replication_in_recovery{namespace=\"$namespace\"}",
               "legendFormat": "{{pod}}",
               "instant": false,
               "range": true,
@@ -490,7 +508,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_pg_replication_lag{namespace=\"postgresql\"}",
+              "expr": "cnpg_pg_replication_lag{namespace=\"$namespace\"}",
               "legendFormat": "{{pod}}",
               "instant": false,
               "range": true,
@@ -561,7 +579,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_pg_stat_replication_replay_diff_bytes{namespace=\"postgresql\"}",
+              "expr": "cnpg_pg_stat_replication_replay_diff_bytes{namespace=\"$namespace\"}",
               "legendFormat": "{{application_name}}",
               "instant": false,
               "range": true,
@@ -645,7 +663,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "kube_cronjob_spec_suspend{namespace=\"postgresql\", cronjob=\"postgresql-apply\"}",
+              "expr": "kube_cronjob_spec_suspend{namespace=\"$namespace\", cronjob=\"postgresql-apply\"}",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -719,7 +737,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "time() - kube_cronjob_status_last_successful_time{namespace=\"postgresql\", cronjob=\"postgresql-apply\"}",
+              "expr": "time() - kube_cronjob_status_last_successful_time{namespace=\"$namespace\", cronjob=\"postgresql-apply\"}",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -780,7 +798,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "count(kube_job_status_failed{namespace=\"postgresql\", job_name=~\"postgresql-apply.*\"} > 0 and on (namespace, job_name) time() - kube_job_created < 24 * 3600) or vector(0)",
+              "expr": "count(kube_job_status_failed{namespace=\"$namespace\", job_name=~\"postgresql-apply.*\"} > 0 and on (namespace, job_name) time() - kube_job_created < 24 * 3600) or vector(0)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -841,7 +859,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "time() - max(kube_cronjob_status_last_successful_time{namespace=\"postgresql\", cronjob=~\".*backup.*\"})",
+              "expr": "time() - max(kube_cronjob_status_last_successful_time{namespace=\"$namespace\", cronjob=~\".*backup.*\"})",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -902,7 +920,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "count(kube_job_status_failed{namespace=\"postgresql\", job_name=~\".*backup.*\"} > 0 and on (namespace, job_name) time() - kube_job_created < 24 * 3600) or vector(0)",
+              "expr": "count(kube_job_status_failed{namespace=\"$namespace\", job_name=~\".*backup.*\"} > 0 and on (namespace, job_name) time() - kube_job_created < 24 * 3600) or vector(0)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -976,7 +994,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_collector_up{pod=\"$pod\"}",
+              "expr": "cnpg_collector_up{namespace=\"$namespace\", pod=\"$pod\"}",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1053,7 +1071,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "time() - cnpg_pg_postmaster_start_time{pod=\"$pod\"}",
+              "expr": "time() - cnpg_pg_postmaster_start_time{namespace=\"$namespace\", pod=\"$pod\"}",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1114,7 +1132,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_collector_postgres_version{pod=\"$pod\"}",
+              "expr": "cnpg_collector_postgres_version{namespace=\"$namespace\", pod=\"$pod\"}",
               "legendFormat": "{{full}}",
               "instant": true,
               "range": false,
@@ -1169,7 +1187,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(cnpg_backends_total{pod=\"$pod\"}) / max(cnpg_pg_settings_setting{name=\"max_connections\", pod=\"$pod\"})",
+              "expr": "sum(cnpg_backends_total{namespace=\"$namespace\", pod=\"$pod\"}) / max(cnpg_pg_settings_setting{name=\"max_connections\", namespace=\"$namespace\", pod=\"$pod\"})",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1234,7 +1252,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(increase(cnpg_pg_stat_database_blks_hit{pod=\"$pod\", datname=~\"$datname\"}[$__range])) / (sum(increase(cnpg_pg_stat_database_blks_hit{pod=\"$pod\", datname=~\"$datname\"}[$__range])) + sum(increase(cnpg_pg_stat_database_blks_read{pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
+              "expr": "sum(increase(cnpg_pg_stat_database_blks_hit{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])) / (sum(increase(cnpg_pg_stat_database_blks_hit{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])) + sum(increase(cnpg_pg_stat_database_blks_read{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1299,7 +1317,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "max(cnpg_backends_max_tx_duration_seconds{pod=\"$pod\", datname=~\"$datname\"}) or vector(0)",
+              "expr": "max(cnpg_backends_max_tx_duration_seconds{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}) or vector(0)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1364,7 +1382,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(increase(cnpg_pg_stat_database_deadlocks{pod=\"$pod\", datname=~\"$datname\"}[$__range])) or vector(0)",
+              "expr": "sum(increase(cnpg_pg_stat_database_deadlocks{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])) or vector(0)",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1425,7 +1443,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(cnpg_pg_database_size_bytes{pod=\"$pod\", datname=~\"$datname\"})",
+              "expr": "sum(cnpg_pg_database_size_bytes{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"})",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -1494,7 +1512,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (state) (cnpg_backends_total{pod=\"$pod\", datname=~\"$datname\"})",
+              "expr": "sum by (state) (cnpg_backends_total{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"})",
               "legendFormat": "{{state}}",
               "instant": false,
               "range": true,
@@ -1627,7 +1645,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(cnpg_backends_total{pod=\"$pod\"})",
+              "expr": "sum(cnpg_backends_total{namespace=\"$namespace\", pod=\"$pod\"})",
               "legendFormat": "Sessions",
               "instant": false,
               "range": true,
@@ -1639,7 +1657,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "max(cnpg_pg_settings_setting{name=\"max_connections\", pod=\"$pod\"})",
+              "expr": "max(cnpg_pg_settings_setting{name=\"max_connections\", namespace=\"$namespace\", pod=\"$pod\"})",
               "legendFormat": "max_connections",
               "instant": false,
               "range": true,
@@ -1740,7 +1758,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (mode) (cnpg_pg_locks_count{pod=\"$pod\", datname=~\"$datname\"})",
+              "expr": "sum by (mode) (cnpg_pg_locks_count{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"})",
               "legendFormat": "{{mode}}",
               "instant": false,
               "range": true,
@@ -1811,7 +1829,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "max by (datname) (cnpg_backends_max_tx_duration_seconds{pod=\"$pod\", datname=~\"$datname\"})",
+              "expr": "max by (datname) (cnpg_backends_max_tx_duration_seconds{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"})",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -1894,7 +1912,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_xact_commit{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_xact_commit{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Commits",
               "instant": false,
               "range": true,
@@ -1906,7 +1924,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_xact_rollback{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_xact_rollback{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Rollbacks",
               "instant": false,
               "range": true,
@@ -2007,7 +2025,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_tup_returned{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_tup_returned{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Returned",
               "instant": false,
               "range": true,
@@ -2019,7 +2037,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_tup_fetched{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_tup_fetched{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Fetched",
               "instant": false,
               "range": true,
@@ -2031,7 +2049,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_tup_inserted{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_tup_inserted{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Inserted",
               "instant": false,
               "range": true,
@@ -2043,7 +2061,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_tup_updated{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_tup_updated{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Updated",
               "instant": false,
               "range": true,
@@ -2055,7 +2073,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_tup_deleted{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_tup_deleted{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Deleted",
               "instant": false,
               "range": true,
@@ -2126,7 +2144,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (datname) (rate(cnpg_pg_stat_database_blks_hit{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval])) / (sum by (datname) (rate(cnpg_pg_stat_database_blks_hit{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval])) + sum by (datname) (rate(cnpg_pg_stat_database_blks_read{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval])))",
+              "expr": "sum by (datname) (rate(cnpg_pg_stat_database_blks_hit{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval])) / (sum by (datname) (rate(cnpg_pg_stat_database_blks_hit{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval])) + sum by (datname) (rate(cnpg_pg_stat_database_blks_read{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval])))",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -2197,7 +2215,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (datname) (rate(cnpg_pg_stat_database_temp_bytes{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum by (datname) (rate(cnpg_pg_stat_database_temp_bytes{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -2268,7 +2286,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_deadlocks{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_deadlocks{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Deadlocks",
               "instant": false,
               "range": true,
@@ -2280,7 +2298,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(rate(cnpg_pg_stat_database_conflicts{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum(rate(cnpg_pg_stat_database_conflicts{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "Conflicts",
               "instant": false,
               "range": true,
@@ -2363,7 +2381,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_pg_database_size_bytes{pod=\"$pod\", datname=~\"$datname\"}",
+              "expr": "cnpg_pg_database_size_bytes{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -2433,7 +2451,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sort_desc(cnpg_pg_database_size_bytes{pod=\"$pod\", datname=~\"$datname\"})",
+              "expr": "sort_desc(cnpg_pg_database_size_bytes{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"})",
               "legendFormat": "{{datname}}",
               "instant": true,
               "range": false,
@@ -2488,7 +2506,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_collector_pg_wal{value=\"size\", pod=\"$pod\"}",
+              "expr": "cnpg_collector_pg_wal{value=\"size\", namespace=\"$namespace\", pod=\"$pod\"}",
               "legendFormat": "WAL",
               "instant": false,
               "range": true,
@@ -2500,7 +2518,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_pg_settings_setting{name=\"max_wal_size\", pod=\"$pod\"} * 1024 * 1024",
+              "expr": "cnpg_pg_settings_setting{name=\"max_wal_size\", namespace=\"$namespace\", pod=\"$pod\"} * 1024 * 1024",
               "legendFormat": "max_wal_size",
               "instant": false,
               "range": true,
@@ -2601,7 +2619,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "max by (datname) (cnpg_pg_database_xid_age{pod=\"$pod\", datname=~\"$datname\"})",
+              "expr": "max by (datname) (cnpg_pg_database_xid_age{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"})",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -2673,7 +2691,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "max by (datname) (cnpg_pg_database_mxid_age{pod=\"$pod\", datname=~\"$datname\"})",
+              "expr": "max by (datname) (cnpg_pg_database_mxid_age{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"})",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -2757,7 +2775,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "rate(cnpg_pg_stat_checkpointer_checkpoints_timed{pod=\"$pod\"}[$__rate_interval])",
+              "expr": "rate(cnpg_pg_stat_checkpointer_checkpoints_timed{namespace=\"$namespace\", pod=\"$pod\"}[$__rate_interval])",
               "legendFormat": "Scheduled",
               "instant": false,
               "range": true,
@@ -2769,7 +2787,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "rate(cnpg_pg_stat_checkpointer_checkpoints_req{pod=\"$pod\"}[$__rate_interval])",
+              "expr": "rate(cnpg_pg_stat_checkpointer_checkpoints_req{namespace=\"$namespace\", pod=\"$pod\"}[$__rate_interval])",
               "legendFormat": "Requested",
               "instant": false,
               "range": true,
@@ -2840,7 +2858,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "rate(cnpg_pg_stat_checkpointer_write_time{pod=\"$pod\"}[$__rate_interval]) / 1000",
+              "expr": "rate(cnpg_pg_stat_checkpointer_write_time{namespace=\"$namespace\", pod=\"$pod\"}[$__rate_interval]) / 1000",
               "legendFormat": "Write",
               "instant": false,
               "range": true,
@@ -2852,7 +2870,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "rate(cnpg_pg_stat_checkpointer_sync_time{pod=\"$pod\"}[$__rate_interval]) / 1000",
+              "expr": "rate(cnpg_pg_stat_checkpointer_sync_time{namespace=\"$namespace\", pod=\"$pod\"}[$__rate_interval]) / 1000",
               "legendFormat": "Sync",
               "instant": false,
               "range": true,
@@ -2922,7 +2940,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "rate(cnpg_pg_stat_checkpointer_buffers_written{pod=\"$pod\"}[$__rate_interval])",
+              "expr": "rate(cnpg_pg_stat_checkpointer_buffers_written{namespace=\"$namespace\", pod=\"$pod\"}[$__rate_interval])",
               "legendFormat": "Written by checkpoints",
               "instant": false,
               "range": true,
@@ -2934,7 +2952,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "rate(cnpg_pg_stat_bgwriter_buffers_clean{pod=\"$pod\"}[$__rate_interval])",
+              "expr": "rate(cnpg_pg_stat_bgwriter_buffers_clean{namespace=\"$namespace\", pod=\"$pod\"}[$__rate_interval])",
               "legendFormat": "Written by background writer",
               "instant": false,
               "range": true,
@@ -2946,7 +2964,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "rate(cnpg_pg_stat_bgwriter_buffers_alloc{pod=\"$pod\"}[$__rate_interval])",
+              "expr": "rate(cnpg_pg_stat_bgwriter_buffers_alloc{namespace=\"$namespace\", pod=\"$pod\"}[$__rate_interval])",
               "legendFormat": "Allocated",
               "instant": false,
               "range": true,
@@ -3029,7 +3047,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (datname) (rate(cnpg_pg_stat_statements_calls{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum by (datname) (rate(cnpg_pg_stat_statements_calls{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -3099,7 +3117,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (datname) (rate(cnpg_pg_stat_statements_seconds{pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
+              "expr": "sum by (datname) (rate(cnpg_pg_stat_statements_seconds{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__rate_interval]))",
               "legendFormat": "{{datname}}",
               "instant": false,
               "range": true,
@@ -3171,7 +3189,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "topk(10, sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
+              "expr": "topk(10, sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -3183,7 +3201,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_calls{pod=\"$pod\", datname=~\"$datname\"}[$__range])) and on (datname, usename, queryid) topk(10, sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
+              "expr": "sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_calls{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])) and on (datname, usename, queryid) topk(10, sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -3195,7 +3213,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "(sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{pod=\"$pod\", datname=~\"$datname\"}[$__range]))) / (sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_calls{pod=\"$pod\", datname=~\"$datname\"}[$__range]))) and on (datname, usename, queryid) topk(10, sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
+              "expr": "(sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range]))) / (sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_calls{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range]))) and on (datname, usename, queryid) topk(10, sum by (datname, usename, queryid) (increase(cnpg_pg_stat_statements_seconds{namespace=\"$namespace\", pod=\"$pod\", datname=~\"$datname\"}[$__range])))",
               "legendFormat": "",
               "instant": true,
               "range": false,
@@ -3334,7 +3352,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "sum(cnpg_collector_collection_duration_seconds{pod=\"$pod\"})",
+              "expr": "sum(cnpg_collector_collection_duration_seconds{namespace=\"$namespace\", pod=\"$pod\"})",
               "legendFormat": "Duration",
               "instant": false,
               "range": true,
@@ -3404,7 +3422,7 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "cnpg_collector_last_collection_error{pod=\"$pod\"}",
+              "expr": "cnpg_collector_last_collection_error{namespace=\"$namespace\", pod=\"$pod\"}",
               "legendFormat": "Error",
               "instant": false,
               "range": true,

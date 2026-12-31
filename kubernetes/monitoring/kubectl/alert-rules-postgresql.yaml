@@ -1,4 +1,4 @@
-# PostgreSQL (docs/databases.md, "Loss of a node")
+# PostgreSQL (docs/databases.md, "Loss of a node"), the servers of prod and dev. Dev only warns
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -16,54 +16,66 @@ spec:
           for: 4m
           labels:
             severity: critical
+            namespace: postgresql
           annotations:
-            summary: "PostgreSQL has no primary, nothing can be written"
+            summary: "PostgreSQL (postgresql) has no primary, nothing can be written"
+        # absent() has no labels behind a comparison, so each server has a rule of its own
+        - alert: PostgresNoPrimary
+          expr: absent(cnpg_pg_replication_in_recovery{namespace="postgresql-dev"} == 0)
+          for: 4m
+          labels:
+            severity: warning
+            namespace: postgresql-dev
+          annotations:
+            summary: "PostgreSQL (postgresql-dev) has no primary, nothing can be written"
         # Every instance has a volume, also one whose node is lost. So the rule needs no number and fits one and three instances
         - alert: PostgresInstanceMissing
-          expr: count(kube_persistentvolumeclaim_info{namespace="postgresql"}) - (count(cnpg_collector_up{namespace="postgresql"} == 1) or vector(0)) > 0
+          expr: |
+            count by (namespace) (kube_persistentvolumeclaim_info{namespace=~"postgresql|postgresql-dev"})
+            - (count by (namespace) (cnpg_collector_up{namespace=~"postgresql|postgresql-dev"} == 1) or 0 * count by (namespace) (kube_persistentvolumeclaim_info{namespace=~"postgresql|postgresql-dev"})) > 0
           for: 10m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "{{ $value }} instance(s) of PostgreSQL do not run"
+            summary: "{{ $value }} instance(s) of PostgreSQL ({{ $labels.namespace }}) do not run"
         # The operator fences a replica that can no longer follow the primary. It stays off until somebody builds it again
         - alert: PostgresInstanceFenced
-          expr: cnpg_collector_fencing_on{namespace="postgresql"} == 1
+          expr: cnpg_collector_fencing_on{namespace=~"postgresql|postgresql-dev"} == 1
           for: 5m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "{{ $labels.pod }} is fenced and has to be built again (docs/databases.md, Loss of a node)"
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} is fenced and has to be built again (docs/databases.md, Loss of a node)"
         - alert: PostgresReplicaNotStreaming
-          expr: cnpg_pg_replication_in_recovery{namespace="postgresql"} == 1 and on(pod) cnpg_pg_replication_is_wal_receiver_up{namespace="postgresql"} == 0
+          expr: cnpg_pg_replication_in_recovery{namespace=~"postgresql|postgresql-dev"} == 1 and on(namespace, pod) cnpg_pg_replication_is_wal_receiver_up{namespace=~"postgresql|postgresql-dev"} == 0
           for: 10m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "{{ $labels.pod }} receives no data from the primary"
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} receives no data from the primary"
         - alert: PostgresReplicaLagging
-          expr: cnpg_pg_replication_lag{namespace="postgresql"} > 60
+          expr: cnpg_pg_replication_lag{namespace=~"postgresql|postgresql-dev"} > 60
           for: 10m
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.pod }} is {{ $value | printf \"%.0f\" }} s behind the primary"
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} is {{ $value | printf \"%.0f\" }} s behind the primary"
     # The CronJob runs every 30 minutes from 08:00 to 20:30 local time. The rules only look at 09:00-18:00 UTC and allow
     # two missed runs. While it is suspended (before the move) they stay quiet.
     - name: databases-apply
       rules:
-        # Also covers runs that fail: kubectl -n postgresql logs job/<the last job>
+        # Also covers runs that fail: kubectl -n <namespace> logs job/<the last job>
         - alert: DatabasesApplyStale
-          expr: time() - kube_cronjob_status_last_successful_time{namespace="postgresql", cronjob="postgresql-apply"} > 5400 and on(namespace, cronjob) kube_cronjob_spec_suspend == 0 and on() (hour() >= 9 and hour() < 18)
+          expr: time() - kube_cronjob_status_last_successful_time{namespace=~"postgresql|postgresql-dev", cronjob="postgresql-apply"} > 5400 and on(namespace, cronjob) kube_cronjob_spec_suspend == 0 and on() (hour() >= 9 and hour() < 18)
           for: 15m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "databases/postgresql.yaml was not applied for {{ $value | humanizeDuration }} (CronJob postgresql-apply)"
+            summary: "databases/{{ $labels.namespace }}.yaml was not applied for {{ $value | humanizeDuration }} (CronJob postgresql-apply)"
         - alert: DatabasesApplyNeverSucceeded
-          expr: (kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-apply"} == 0 unless on(namespace, cronjob) kube_cronjob_status_last_successful_time) and on() (hour() >= 9 and hour() < 18)
+          expr: (kube_cronjob_spec_suspend{namespace=~"postgresql|postgresql-dev", cronjob="postgresql-apply"} == 0 unless on(namespace, cronjob) kube_cronjob_status_last_successful_time) and on() (hour() >= 9 and hour() < 18)
           for: 2h
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "The CronJob postgresql-apply never had a successful run"
+            summary: "The CronJob {{ $labels.namespace }}/postgresql-apply never had a successful run"
