@@ -16,8 +16,6 @@
 #                    logins: {<db>: [<name>]} (the login <db>_<name> with its password in Vault). Nothing else is ever
 #                    deleted. A name must not be declared and removed at once. Entries may be deleted once they ran.
 #
-removed:
-  databases: [harbor]
 databases:
   er_launcher: {}
   er_launcher_dev: {}

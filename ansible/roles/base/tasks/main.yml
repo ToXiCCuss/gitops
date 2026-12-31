@@ -36,11 +36,6 @@
       $nrconf{override_rc}->{q(^systemd-networkd)} = 0;
     mode: "0644"
 
-- name: Remove old needrestart list-only config
-  file:
-    path: /etc/needrestart/conf.d/50-list-only.conf
-    state: absent
-
 # Default is 128 instances / 8192 watches; many pods (fsnotify, Promtail,
 # config reloaders) exhaust that with "too many open files"
 - name: Raise inotify limits

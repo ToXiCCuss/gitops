@@ -30,7 +30,7 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 
 ## Secrets
 - No plaintext secrets in Git, not even base64. Runtime secrets live in Vault. Ansible holds no secrets (no ansible-vault): the NetBird join with its one-time setup key is a manual step.
-- Never read, print or commit: `override.env` (only on the server, gitignored). Do not fill secrets manifests under `kubernetes/secrets/` with real values.
+- Do not fill secrets manifests under `kubernetes/secrets/` with real values.
 - Found a plaintext secret: report it, do not delete it silently (it is in the history, rotate the secret).
 
 ## Ansible, databases and storage
