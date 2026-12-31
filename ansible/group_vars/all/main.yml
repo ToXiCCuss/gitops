@@ -23,10 +23,6 @@ netbird_wireguard_port: 51821
 # Interface of the NetBird client, its default name
 netbird_interface: wt0
 
-# SSH public keys for root (key-only login, password login gets disabled)
-ssh_authorized_keys:
-   - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ557k6uQaq3TV0Li8Y3+S3tOgQUPU6y0IM8E/TWSJGA robert@pc"
-
 # k3s nodes installed by the k3s role
 k3s_hosts: "{{ k3s_nodes.keys() | list }}"
 
