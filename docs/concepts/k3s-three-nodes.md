@@ -1,6 +1,6 @@
 # Concept: three-node k3s cluster without Docker
 
-Status: approved (2026-12-24), implemented (2026-12-29). **Changed on 2026-12-27 (operator): no parallel operation, both old servers were reinstalled after a last backup.** All parts are done, their plans are only in the Git history. It replaces the plan of the former repo `gitops-prod` (kept as [k3s-ha-cluster.md](k3s-ha-cluster.md)) and the proposal for rootless Podman (only in the Git history). Items marked **verify** have not been tested.
+Status: approved (2026-12-24), implemented (2026-12-29). **Changed on 2026-12-27 (operator): no parallel operation, both old servers were reinstalled after a last backup.** All parts are done, their plans are only in the Git history. It replaces the plan of the former repo `gitops-prod` and the proposal for rootless Podman (both only in the Git history). Items marked **verify** have not been tested.
 
 ## Context
 
@@ -123,7 +123,7 @@ Checked from outside by switching off every node once (`tests/availability/probe
 | Node lost, clients that only use the first address | single requests fail for up to about 2 minutes, until the address has left the DNS. About 3.5 minutes if the DNS failover itself ran on the lost node |
 | Node of the PostgreSQL primary lost | everything that needs the database stops for 70 to 80 s, about 2.5 minutes if that server also watched the nodes, about 3 minutes if it is frozen instead of off. Reads as well (the apps use `postgresql-rw`) |
 | Node of RustFS lost | `er-launcher` has no file storage until the node is back |
-| Whole location lost | everything is down (non-goal). ZAP had two such outages: about 12 minutes on 2026-10-25, about 4 hours on 2026-12-10 ([k3s-ha-cluster.md](k3s-ha-cluster.md)) |
+| Whole location lost | everything is down (non-goal). ZAP had two such outages: about 12 minutes on 2026-10-25, about 4 hours on 2026-12-10 |
 
 The [DNS failover](../dns-failover.md) covers `*.cloud.rjst.de`, `rt-games.de` and `www.rt-games.de`. `vpn.rjst.de` stays out on purpose.
 
@@ -213,7 +213,7 @@ RustFS holds the backups **and** the files of `er-launcher` and `er-launcher-dev
 ### Repository
 
 - The folders stay as they are, the cluster follows `master`
-- `gitops-prod` is dropped and deleted (2026-12-29). Taken over: the DNS failover (step 7) and the concept with the dedicated server and the VMs ([k3s-ha-cluster.md](k3s-ha-cluster.md))
+- `gitops-prod` is dropped and deleted (2026-12-29). Taken over: the DNS failover (step 7). The concept with the dedicated server and the VMs is only in the Git history (`docs/concepts/k3s-ha-cluster.md`, removed on 2026-12-31)
 
 ### What the backups do not bring back
 
