@@ -48,6 +48,7 @@ main() {
     [[ -n ${!name:-} ]] || die "$name is not set"
   done
   check_repository databases/restic "$RESTIC_PASSWORD_DATABASES"
+  check_repository databases/restic-dev "$RESTIC_PASSWORD_DATABASES"
   check_repository vault/raft "$RESTIC_PASSWORD_VAULT"
   check_repository forgejo/restic "$RESTIC_PASSWORD_FORGEJO"
   check_repository netbird/restic "$RESTIC_PASSWORD_NETBIRD"

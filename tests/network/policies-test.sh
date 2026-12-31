@@ -29,7 +29,7 @@ readonly FIRST_CONNECTION_SECONDS=10
 # The ports that a pod of the namespace reaches. forgejo-runner and testcontainers run the code of the builds
 declare -A EXPECTED=(
   [postgresql]="$DATABASE:5432 $DATABASE:8000 $DATABASE:9187 $STORAGE:9000"
-  [postgresql-dev]="$DEV_DATABASE:5432 $DEV_DATABASE:8000 $DEV_DATABASE:9187"
+  [postgresql-dev]="$DEV_DATABASE:5432 $DEV_DATABASE:8000 $DEV_DATABASE:9187 $STORAGE:9000"
   [storage]="$STORAGE:9000 $STORAGE:9001"
   [keycloak]="$DATABASE:5432"
   [forgejo]="$DATABASE:5432 $STORAGE:9000"

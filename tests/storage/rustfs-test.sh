@@ -108,9 +108,9 @@ all_keys() {
 
 # What the last night of the old server left in pCloud: a bucket is a folder
 fill_source() {
-  in_client "mkdir -p $SOURCE/databases/restic/data $SOURCE/databases/restic/locks $SOURCE/vault/raft $SOURCE/netbird/restic $SOURCE/forgejo/restic $SOURCE/valheim/restic $SOURCE/er-launcher $SOURCE/er-launcher-dev $SOURCE/backups
+  in_client "mkdir -p $SOURCE/databases/restic/data $SOURCE/databases/restic/locks $SOURCE/databases/restic-dev $SOURCE/vault/raft $SOURCE/netbird/restic $SOURCE/forgejo/restic $SOURCE/valheim/restic $SOURCE/er-launcher $SOURCE/er-launcher-dev $SOURCE/backups
     for n in \$(seq 1 40); do echo \"pack \$n\" >$SOURCE/databases/restic/data/\$n; done
-    echo config >$SOURCE/databases/restic/config; echo snapshot >$SOURCE/vault/raft/config; echo lock >$SOURCE/databases/restic/locks/a
+    echo config >$SOURCE/databases/restic/config; echo repository >$SOURCE/databases/restic-dev/config; echo snapshot >$SOURCE/vault/raft/config; echo lock >$SOURCE/databases/restic/locks/a
     echo repository >$SOURCE/forgejo/restic/config; echo 'Käse' >'$SOURCE/er-launcher/Käse mit Löchern.zip'; echo repository >$SOURCE/netbird/restic/config; echo repository >$SOURCE/valheim/restic/config; echo gone >$SOURCE/backups/a"
 }
 
@@ -154,6 +154,11 @@ check_restore() {
   assert_equals "a source without a repository fails" 1 "$status"
   assert_contains "it is named" "vault/raft" "$output"
   assert_equals "and nothing is written then" "" "$(s3 lsf -R --files-only RUSTFS:)"
+
+  status=0
+  output=$(in_client "mv $SOURCE/databases/restic-dev /tmp/dev; status=0; $WORK_DIR/scripts/storage/restore_buckets.sh || status=\$?; mv /tmp/dev $SOURCE/databases/restic-dev; exit \$status" 2>&1) || status=$?
+  assert_equals "a source without the repository of the dev database fails" 1 "$status"
+  assert_contains "it is named too" "databases/restic-dev" "$output"
 
   # A run is aborted in the third bucket: the two before it are complete
   status=0
