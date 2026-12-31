@@ -2,6 +2,9 @@ global:
   logging:
     format: json
     level: info
+  # The policy of the chart for argocd-server allows every pod. Ours: infra/kubectl/kube-network-policies.yaml
+  networkPolicy:
+    create: false
 
 configs:
   params:

@@ -1,0 +1,125 @@
+# Who may connect to the pods of Argo CD, Vault, Keycloak and the NetBird server. Everything that is not listed is refused.
+# Tests: tests/network/platform-policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-internal}
+      ports:
+        - {protocol: TCP, port: 8080}
+    # Metrics of the application controller
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 8082}
+
+---
+
+# An app that reads its secrets from Vault needs its namespace here
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vault
+  namespace: vault
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # prometheus: the metrics are on the same port
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [istio-internal, argocd, vault-config-operator, forgejo-runner, postgresql, storage, dev, prod, prometheus]}
+      ports:
+        - {protocol: TCP, port: 8200}
+
+---
+
+# The webhook of the injector is called by the API server. It runs on the nodes, whose addresses in the pod network are not fixed
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vault-agent-injector
+  namespace: vault
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: vault-agent-injector}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+
+---
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    # The other instance and the Job keycloak-config
+    - from:
+        - podSelector: {}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-internal}
+      ports:
+        - {protocol: TCP, port: 8080}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 9000}
+
+---
+
+# The server believes the client address that the pod network tells it (trustedHTTPProxies), so only the gateway may connect
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: netbird-server
+  namespace: netbird-server
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-system}
+      ports:
+        - {protocol: TCP, port: 80}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 9090}
+    # STUN, open to the Internet
+    - ports:
+        - {protocol: UDP, port: 3478}
