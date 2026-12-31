@@ -35,13 +35,14 @@ Chart details that are not obvious (all set in `infra/helm/keycloak.yaml`, chart
 Group `keycloak` in `kubernetes/monitoring/kubectl/alert-rules.yaml` (to Discord, [kubernetes.md](kubernetes.md)):
 
 - `KeycloakNotReady` (critical, 5 min): no ready pod, so no SSO login. Look at `kubectl -n keycloak get pods` and the logs of `keycloak-0`; a database that is not reachable ([databases.md](databases.md)) is the usual cause
+- `KeycloakClusterSplit` (warning, 10 min): both pods are ready, but do not see each other (ports 7800 and 57800 between the nodes). Look for `ISPN000094` in both logs; `kubectl -n keycloak rollout restart statefulset keycloak` lets them start together again
 - `KeycloakRealmImportFailed` (warning, 10 min): the Job `keycloak-config` did not finish; `kubectl -n keycloak logs job/keycloak-config`. It stays until the next sync of `infra-kubectl` replaces the Job
 - `KeycloakNearMemoryLimit` (warning, 15 min above 90 %): raise the limit in `infra/helm/keycloak.yaml`. An OOM kill has its own rule (`ContainerOOMKilled`)
 - The generic `PodNotReady` skips the namespace `keycloak` (it would repeat `KeycloakNotReady` after 15 minutes), `ArgoAppUnhealthy` and `WorkloadIncomplete` still apply
 
 ## Metrics
 
-No dashboard of its own. The ServiceMonitor of the chart scrapes the management port 9000 (job `keycloak-http`, every 30 s). Requests, JVM and CPU are in the dashboard **Spring Boot Overview** (namespace `keycloak`), memory and CPU against the limits in **Resources**. The Database row stays empty there: Keycloak uses Agroal (`agroal_*`), not HikariCP. Password checks (`keycloak_credentials_password_hashing_validations_total`) are only in Explore.
+Dashboard **Keycloak** (folder Infrastructure): instances, logins and failures per app, requests, database connections. The logins are counted since `KC_EVENT_METRICS_USER_ENABLED` is set, without names of users; after a restart the first login per app is missing. The ServiceMonitor of the chart scrapes the management port 9000 (job `keycloak-http`, every 30 s). JVM and CPU are in the dashboard **Spring Boot Overview** (namespace `keycloak`), memory and CPU against the limits in **Resources**. The Database row stays empty there: Keycloak uses Agroal (`agroal_*`), not HikariCP.
 
 ## Setup (fresh install)
 

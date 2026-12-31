@@ -189,6 +189,15 @@ spec:
             severity: critical
           annotations:
             summary: "Keycloak has no ready pod for 5 minutes: no SSO login, only the emergency logins of the apps work (docs/keycloak.md)"
+        # Both instances answer, but do not see each other: a change in one stays unknown to the cache of the other. With only one
+        # ready instance WorkloadIncomplete reports it.
+        - alert: KeycloakClusterSplit
+          expr: (min(vendor_cluster_size{namespace="keycloak"}) < 2) and on() (sum(kube_pod_status_ready{namespace="keycloak", pod=~"keycloak-[0-9]+", condition="true"}) > 1)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The two instances of Keycloak do not see each other for 10 minutes: logins may fail now and then (docs/keycloak.md: Alerts)"
         # The Job keycloak-config (PostSync hook of infra-kubectl) is replaced at the next sync, so a failure stays visible until
         # then. Failed pods alone are not enough (a retry that succeeds leaves them at 1), so it must not be complete either. for: 10m
         # covers the retries of one run (backoffLimit 2, each waits up to 180 s for Keycloak). Logins keep working, but a change of

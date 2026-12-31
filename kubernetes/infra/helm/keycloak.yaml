@@ -81,14 +81,19 @@ spec:
               # Only read while the realm master has no user: create a personal admin in the UI, then delete admin.
               - name: KC_BOOTSTRAP_ADMIN_USERNAME
                 value: admin
+              # Counts logins and failures per app for the dashboard Keycloak
+              - name: KC_EVENT_METRICS_USER_ENABLED
+                value: "true"
+              - name: KC_EVENT_METRICS_USER_TAGS
+                value: realm,clientId
               - name: TZ
                 value: Europe/Berlin
             # KC_DB_USERNAME, KC_DB_PASSWORD, KC_BOOTSTRAP_ADMIN_PASSWORD
             extraEnvFrom: |
               - secretRef:
                   name: keycloak
-            # Prometheus scrapes the metrics of the management port (job keycloak-http): TargetDown and the dashboard
-            # Spring Boot Overview. Prometheus picks up ServiceMonitors of every namespace.
+            # Prometheus scrapes the metrics of the management port (job keycloak-http): TargetDown and the dashboards
+            # Keycloak and Spring Boot Overview. Prometheus picks up ServiceMonitors of every namespace.
             serviceMonitor:
               enabled: true
               interval: 30s

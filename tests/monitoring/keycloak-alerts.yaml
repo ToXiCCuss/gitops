@@ -1,0 +1,29 @@
+# Unit tests of the rule KeycloakClusterSplit of alert-rules.yaml, run by alerts-test.sh.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: the instances lose each other
+    interval: 1m
+    input_series:
+      - {series: 'vendor_cluster_size{namespace="keycloak", pod="keycloak-0"}', values: '2x10 1x30'}
+      - {series: 'vendor_cluster_size{namespace="keycloak", pod="keycloak-1"}', values: '2x10 1x30'}
+      - {series: 'kube_pod_status_ready{namespace="keycloak", pod="keycloak-0", condition="true"}', values: '1x40'}
+      - {series: 'kube_pod_status_ready{namespace="keycloak", pod="keycloak-1", condition="true"}', values: '1x40'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: KeycloakClusterSplit, exp_alerts: []}
+      - {eval_time: 18m, alertname: KeycloakClusterSplit, exp_alerts: []}
+      - eval_time: 25m
+        alertname: KeycloakClusterSplit
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "The two instances of Keycloak do not see each other for 10 minutes: logins may fail now and then (docs/keycloak.md: Alerts)"}
+
+  - name: the node of one instance is lost, the other one goes on alone
+    interval: 1m
+    input_series:
+      - {series: 'vendor_cluster_size{namespace="keycloak", pod="keycloak-0"}', values: '2x10 1x30'}
+      - {series: 'vendor_cluster_size{namespace="keycloak", pod="keycloak-1"}', values: '2x10 stale'}
+      - {series: 'kube_pod_status_ready{namespace="keycloak", pod="keycloak-0", condition="true"}', values: '1x40'}
+      - {series: 'kube_pod_status_ready{namespace="keycloak", pod="keycloak-1", condition="true"}', values: '1x10 0x30'}
+    alert_rule_test:
+      - {eval_time: 35m, alertname: KeycloakClusterSplit, exp_alerts: []}
