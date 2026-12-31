@@ -309,3 +309,58 @@ spec:
             severity: warning
           annotations:
             summary: "The disk of etcd on {{ $labels.instance }} stood still for more than 8 seconds"
+
+---
+
+# What has to be updated by hand. Renovate raises the two versions below together with the ones they stand for: after the merge the
+# alert reminds of the upgrade until it is done (docs/updates.md)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: updates
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  groups:
+    - name: updates
+      rules:
+        # 0 means that no reboot is needed
+        - alert: NodeRebootPending
+          expr: (time() - (node_reboot_required_since_timestamp_seconds > 0)) > 7 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }} waits for a reboot since {{ $value | humanizeDuration }}, its kernel is outdated (docs/ansible.md)"
+        # They install themselves every day, so something is wrong when one is left for this long
+        - alert: SecurityUpdatesPending
+          expr: node_pending_updates{type="security"} > 0
+          for: 3d
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }} has {{ $value }} security updates that are not installed for 3 days"
+        - alert: UnattendedUpgradesStale
+          expr: time() - node_unattended_upgrades_last_run_timestamp_seconds > 3 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "unattended-upgrades did not run on {{ $labels.instance }} for 3 days"
+        - alert: IstioOutdated
+          # renovate: istio
+          expr: count by (tag) (istio_build{component="pilot", tag!="1.32.2"}) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Istio runs {{ $labels.tag }}, Git has a newer version: istioctl install (docs/kubernetes.md: Istio installation)"
+        - alert: K3sOutdated
+          # renovate: k3s
+          expr: count by (git_version) (kubernetes_build_info{job="apiserver", git_version!="v1.37.4+k3s1"}) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "k3s {{ $labels.git_version }} still runs on {{ $value }} of the nodes, Git has a newer version: run the playbook (docs/ansible.md: k3s)"

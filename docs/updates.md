@@ -10,9 +10,9 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 |---|---|---|
 | Digest updates of every pinned image (CronJobs, Alloy, Keycloak, Argo CD), except PostgreSQL, RustFS and the Valheim server | **Renovate itself**, at any time; no CI check in front | Argo CD syncs them: Keycloak restarts both pods at once, no login for 1 to 2 minutes ([keycloak.md](keycloak.md)). The Argo CD images only reach the cluster with the next manual helm upgrade. Rollback `git revert` |
 | Everything else | by hand | merge to `master` is live in Argo CD within minutes |
-| k3s | PR only raises `k3s_version` | upgrade stays manual, dry run first ([ansible.md](ansible.md#k3s)); release candidates ignored |
+| k3s | PR only raises `k3s_version` | upgrade stays manual, dry run first ([ansible.md](ansible.md#k3s)). The alert `K3sOutdated` reminds of it from the merge until every node is done; release candidates ignored |
 | NetBird server and dashboard | one PR for both, by hand, soon after the release: the server is public | back up **before** the merge ([netbird.md](netbird.md#update)); the VPN is gone for about a minute |
-| Istio (`istioctl`) | not tracked | by hand |
+| Istio (`istioctl`) | one PR with the chart of the internal gateway, by hand | the merge raises the version in the alert `IstioOutdated`, which reminds of `istioctl install` until it is done ([kubernetes.md](kubernetes.md#istio-installation)) |
 
 - **PostgreSQL and RustFS, also digests:** merged by hand, not at the time of a backup. PostgreSQL restarts one instance after the other and changes the primary at the end, RustFS is gone for a moment
 - **Valheim server, also digests:** merged by hand while nobody plays, the restart disconnects the players. The digests of `kube-valheim.yaml` (server and `alpine`) come in one PR "valheim"

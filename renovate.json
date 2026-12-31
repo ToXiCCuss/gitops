@@ -36,6 +36,31 @@
     },
     {
       "customType": "regex",
+      "description": "The Istio version in the alert, which reminds of the upgrade by hand after the merge (docs/updates.md)",
+      "managerFilePatterns": [
+        "/^kubernetes/monitoring/kubectl/alert-rules\\.yaml$/"
+      ],
+      "matchStrings": [
+        "# renovate: istio\\n.+tag!=\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "istio/istio",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "The k3s version in the alert, in one PR with the one of the Ansible role",
+      "managerFilePatterns": [
+        "/^kubernetes/monitoring/kubectl/alert-rules\\.yaml$/"
+      ],
+      "matchStrings": [
+        "# renovate: k3s\\n.+git_version!=\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "k3s-io/k3s",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
       "description": "Keycloak image in the Helm values of kubernetes/infra/helm/keycloak.yaml: the chart's appVersion lags behind and a downgrade of Keycloak is not supported, so tag and digest are set there",
       "managerFilePatterns": [
         "/^kubernetes/infra/helm/keycloak\\.yaml$/"
@@ -83,6 +108,14 @@
       "schedule": [
         "* 0-5 * * 1"
       ]
+    },
+    {
+      "description": "The chart of the internal gateway goes up together with the version of Istio that is installed by hand",
+      "matchPackageNames": [
+        "istio/istio",
+        "gateway"
+      ],
+      "groupName": "istio"
     },
     {
       "description": "Server and dashboard of NetBird go up together",
