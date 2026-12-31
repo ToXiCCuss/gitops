@@ -16,9 +16,13 @@ from pathlib import Path
 
 import yaml
 
-SUFFIXES = ["", "-metrics", "-network-policy"]
+SUFFIXES = ["", "-metrics", "-network-policy", "-apply", "-backup", "-restore"]
 CLIENTS = ["dev", "netbird"]
 CLIENT_PACKAGE = re.compile(r"postgresql(\d+)-client")
+# At other times than prod, and the backup before the offsite sync at 5, 11, 17 and 23
+SCHEDULES = {"postgresql-apply": "15,45 8-20 * * *", "postgresql-backup": "15 4,10,16,22 * * *", "postgresql-restore": "0 0 1 1 *"}
+SETTINGS = {"PGHOST": "postgresql-rw.postgresql-dev.svc.cluster.local", "POSTGRESQL_SERVER": "postgresql-dev"}
+REPOSITORY = "s3:http://rustfs.storage.svc.cluster.local:9000/databases/restic-dev"
 failures = 0
 
 
@@ -49,6 +53,16 @@ def expected(item, dev):
     if item["kind"] == "NetworkPolicy":
         rule = next(r for r in item["spec"]["ingress"] if {"protocol": "TCP", "port": 5432} in r.get("ports", []))
         rule["from"][0]["namespaceSelector"]["matchExpressions"][0]["values"] = CLIENTS
+    if item["kind"] == "ConfigMap" and item["metadata"]["name"] == "postgresql-apply":
+        item["data"].update(SETTINGS)
+    if item["kind"] == "CronJob":
+        item["spec"]["schedule"] = SCHEDULES[item["metadata"]["name"]]
+        container = item["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+        for variable in container["env"]:
+            if variable["name"] == "RESTIC_REPOSITORY":
+                variable["value"] = REPOSITORY
+        package = CLIENT_PACKAGE.search(yaml.safe_dump(dev, width=10**6))
+        container["args"] = [CLIENT_PACKAGE.sub(package.group(0) if package else "missing", text) for text in container["args"]]
     return item
 
 
@@ -57,11 +71,19 @@ def major_of_image(name):
 
 
 for suffix in SUFFIXES:
-    prod, dev = load(f"kube-postgresql{suffix}.yaml"), load(f"kube-postgresql-dev{suffix}.yaml")
+    # The login in Vault exists once, for the ServiceAccounts of both namespaces
+    prod = [o for o in load(f"kube-postgresql{suffix}.yaml") if o["kind"] != "KubernetesAuthEngineRole"]
+    dev = load(f"kube-postgresql-dev{suffix}.yaml")
     check(f"dev{suffix}: has the same objects", prod and len(prod) == len(dev), f"{len(prod)} / {len(dev)}")
     for prod_item, dev_item in zip(prod, dev):
         found = differences(prod_item["kind"], expected(prod_item, dev_item), dev_item)
         check(f"dev{suffix}: {prod_item['kind']} is the one of prod", not found, "\n  ".join(found))
+
+role = next(o for o in load("kube-postgresql-apply.yaml") if o["kind"] == "KubernetesAuthEngineRole")
+namespaces = role["spec"]["targetNamespaces"]["targetNamespaces"]
+check("the jobs of both servers log in to Vault, nobody else", namespaces == ["postgresql", "postgresql-dev"], str(namespaces))
+secrets = {o["metadata"]["namespace"]: o["stringData"] for o in load("../../secrets/postgresql-backup.yaml")}
+check("both backups have the same Secret", secrets.get("postgresql") == secrets.get("postgresql-dev"), str(list(secrets)))
 
 # The Developer Portal chooses the file of its pull requests by the name of the database
 names = load("../../../databases/postgresql-dev.yaml")[0]["databases"]
@@ -69,13 +91,10 @@ check("every database of dev ends with _dev", all(name.endswith("_dev") for name
 
 # pg_dump refuses a server that is newer than itself
 for server in ["postgresql", "postgresql-dev"]:
-    if not Path(f"kube-{server}.yaml").exists():
-        continue
     for job in ["apply", "backup", "restore"]:
         path = Path(f"kube-{server}-{job}.yaml")
-        if path.exists():
-            clients = [int(version) for version in CLIENT_PACKAGE.findall(path.read_text(encoding="utf-8"))]
-            check(f"{path.name}: the client is not older than the server", clients and min(clients) >= major_of_image(f"kube-{server}.yaml"), str(clients))
+        clients = [int(version) for version in CLIENT_PACKAGE.findall(path.read_text(encoding="utf-8"))] if path.exists() else []
+        check(f"{path.name}: the client is not older than the server", clients and min(clients) >= major_of_image(f"kube-{server}.yaml"), str(clients))
 
 if failures:
     sys.exit(f"{failures} checks failed")

@@ -12,7 +12,7 @@ spec:
     # Replication, and the CronJobs of this namespace
     - from:
         - podSelector: {}
-    # netbird: the access from the devices (from the move on, docs/concepts/postgresql-dev.md)
+    # netbird: the access from the devices
     - from:
         - namespaceSelector:
             matchExpressions:
