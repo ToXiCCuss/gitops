@@ -7,7 +7,7 @@ All backups go to RustFS, the S3 in the cluster, first and from there to pCloud.
 ```mermaid
 flowchart LR
   subgraph cluster["Cluster nodecw"]
-    pg[("PostgreSQL")] -->|"postgresql-backup, every 6 h"| s3[("RustFS")]
+    pg[("PostgreSQL, prod and dev")] -->|"postgresql-backup, every 6 h"| s3[("RustFS")]
     vault[("Vault")] -->|"vault-backup, nightly"| s3
     netbird[("NetBird")] -->|"netbird-backup, nightly"| s3
     forgejo[("Forgejo")] -->|"forgejo-backup, nightly"| s3
@@ -24,8 +24,9 @@ flowchart LR
 | `valheim/valheim-backup` | 02:20 | newest hourly copy of the Valheim world | `valheim/restic`: 14 daily, 8 weekly, 6 monthly |
 | `vault/vault-backup` | 02:30 | Raft snapshot of Vault | `vault/raft`: 14 daily, 8 weekly, 12 monthly |
 | `netbird-server/netbird-backup` | 02:45 | databases and keys of the NetBird server | `netbird/restic`: 14 daily, 8 weekly, 6 monthly |
-| `storage/check-backup` | 03:00 | `restic check` with 10 % of the data | `databases`, `vault`, `forgejo`, `netbird`, `valheim` |
+| `storage/check-backup` | 03:00 | `restic check` with 10 % of the data | `databases` (prod and dev), `vault`, `forgejo`, `netbird`, `valheim` |
 | `postgresql/postgresql-backup` | 04:30, 10:30, 16:30, 22:30 | roles and all databases | `databases/restic`: last 8, 14 daily, 8 weekly, 6 monthly |
+| `postgresql-dev/postgresql-backup` | 04:15, 10:15, 16:15, 22:15 | the same of the server for dev | `databases/restic-dev`: last 8, 14 daily, 8 weekly, 6 monthly |
 | `storage/offsite-sync-backup` | 05:00, 11:00, 17:00, 23:00 | all buckets to `pCloud:/Backups/nodecw` | deleted files stay 30 days |
 
 - Only the offsite sync writes to pCloud
@@ -61,8 +62,10 @@ export RESTIC_REPOSITORY=s3:http://$(kubectl -n storage get service rustfs -o js
 restic key add          # asks for the old password, then twice for the new one
 ```
 
+`databases/restic` and `databases/restic-dev` share one password: for `databases` run `restic key add` for both repositories before step 1, and step 3 as well.
+
 1. Write the new password to Vault, `argocd/restic-backup#RESTIC_PASSWORD_DATABASES` (`_VAULT`, `_FORGEJO`; for Forgejo also `argocd/forgejo#backup.restic_password`), and into the password manager
-2. Hard Refresh of the Application `secrets` in Argo CD, then run the backup job and `check-backup` once by hand. Both must succeed
+2. Hard Refresh of the Application `secrets` in Argo CD, then run the backup job (for `databases` the one of both servers) and `check-backup` once by hand. All must succeed
 3. Only then remove the old one, with the **new** password: `restic key list`, `restic key remove <ID of the old key>`
 
 The copy in pCloud gets the change with the next sync. The old key stays in `Backups-deleted` for 30 days and opens the files there until then.

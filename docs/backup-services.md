@@ -32,7 +32,7 @@ CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storag
 
 ## Offsite sync
 
-CronJob `offsite-sync-backup` in the namespace `storage`, 30 minutes after each dump, runs `scripts/storage/offsite_sync.sh`: `rclone sync` of all buckets to `pCloud:/Backups/nodecw`, then `rclone check` by size (S3 and pCloud have no hash in common). Tested by `tests/storage/offsite-test.sh`.
+CronJob `offsite-sync-backup` in the namespace `storage`, 30 minutes after each dump of prod and 45 after the one of dev, runs `scripts/storage/offsite_sync.sh`: `rclone sync` of all buckets to `pCloud:/Backups/nodecw`, then `rclone check` by size (S3 and pCloud have no hash in common). Tested by `tests/storage/offsite-test.sh`.
 
 - Deleted and overwritten files move to `pCloud:/Backups-deleted/nodecw/<time of the run>` and stay 30 days. The date of the folder counts, not the age of the files. To get them back: [backups.md](backups.md#files-deleted-or-overwritten-in-the-s3)
 - It refuses to run when a bucket or a restic repository of `storage/identities.json` is missing, when a bucket is empty but its copy is not, and during a restore: otherwise a damaged S3 would empty the copy it is restored from. A bucket that is empty on purpose: delete its folder in pCloud by hand

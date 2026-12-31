@@ -182,9 +182,18 @@ First, because a failure here changes the whole plan.
 
 Commands run in Bash on a node, not in PowerShell, whose pipes change the encoding.
 
-- [ ] Create the repository before the merge, otherwise the offsite sync stops: `restic init` for `databases/restic-dev` with the password `RESTIC_PASSWORD_DATABASES`
+- [ ] Create the repository before the merge, otherwise the offsite sync stops for every service. On a node:
+
+```sh
+secret() { kubectl -n storage get secret check-backup -o jsonpath="{.data.$1}" | base64 -d; }
+export AWS_ACCESS_KEY_ID=$(secret AWS_ACCESS_KEY_ID) AWS_SECRET_ACCESS_KEY=$(secret AWS_SECRET_ACCESS_KEY)
+export RESTIC_PASSWORD=$(secret RESTIC_PASSWORD_DATABASES)
+export RESTIC_REPOSITORY=s3:http://$(kubectl -n storage get service rustfs -o jsonpath='{.spec.clusterIP}'):9000/databases/restic-dev
+restic init
+```
+
 - [ ] Prepare the three addresses in `dev-shared.yaml` of `kubernetes-values`: `postgresql-rw.postgresql-dev.svc.cluster.local`
-- [ ] Stop the three dev apps (scale to 0). Copy roles with their hashes, then the databases:
+- [ ] Stop the three dev apps (scale to 0). Copy roles with their hashes, then the databases. Save the block as `copy.sh` and run `bash copy.sh`: pasted into the shell, `set -e` closes the session at the first error. A second run stops at what exists. After an error drop the copied databases and roles on the **dev** server first, or delete its Cluster and let Argo CD create it again:
 
 ```bash
 set -euo pipefail
@@ -206,7 +215,7 @@ done
 - [ ] Merge stage 2. `kubectl -n postgresql-dev create job --from=cronjob/postgresql-apply postgresql-apply-now`: the log has no `created` and no `stored`. This run also sets the privileges of the databases, so it comes before the apps
 - [ ] Deploy the new addresses, start the apps, check each one
 - [ ] Push the branch of the Developer Portal to its `master` (this deploys it), only after the merge of stage 2: before that no job applies `postgresql-dev.yaml`. Until then do not request or remove a `_dev` database in the portal
-- [ ] Run `postgresql-backup` by hand: `backup finished`. Restore test as in `docs/databases.md`: drop one dev database, run `postgresql-restore`, compare the row counts
+- [ ] Run `postgresql-backup` by hand: `backup finished`. Restore test: stop one app, run the backup, drop its database on the **dev** server with `DROP DATABASE <name> WITH (FORCE)`, run `postgresql-restore`, then `postgresql-apply` (it sets the privileges again), compare the row counts, start the app
 
 The copy commands are rehearsed once before, in the kept test cluster of Task 2 with a second Cluster in `postgresql-dev`.
 

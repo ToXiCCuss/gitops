@@ -24,7 +24,18 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 First the server of dev, at least one week later the one of prod. Renovate opens a pull request for each. The one for prod stays open until then. For each server:
 
 1. In the same pull request, raise `postgresql<version>-client` in its three jobs (`kube-postgresql[-dev]-{apply,backup,restore}.yaml`): an older `pg_dump` refuses a newer server. For dev `tests/postgresql/dev-manifests-test.sh` fails without it
-2. Directly before the merge, run a backup ([backup-services.md](backup-services.md#database-dumps)). After the conversion it is the only way back
+2. Directly before the merge, run a backup ([backup-services.md](backup-services.md#database-dumps)) and take its two snapshots out of the retention, otherwise they are gone after two days. After the conversion this backup is the only way back. On a node, for dev with `restic-dev`:
+
+```bash
+secret() { kubectl -n storage get secret check-backup -o jsonpath="{.data.$1}" | base64 -d; }
+export AWS_ACCESS_KEY_ID=$(secret AWS_ACCESS_KEY_ID) AWS_SECRET_ACCESS_KEY=$(secret AWS_SECRET_ACCESS_KEY)
+export RESTIC_PASSWORD=$(secret RESTIC_PASSWORD_DATABASES)
+export RESTIC_REPOSITORY=s3:http://$(kubectl -n storage get service rustfs -o jsonpath='{.spec.clusterIP}'):9000/databases/restic
+restic tag --tag postgresql-roles --set before-upgrade-roles latest
+restic tag --tag postgresql --set before-upgrade latest
+restic snapshots --compact          # one snapshot of each new tag, from just now
+```
+
 3. Merge, not at the time of a backup. The operator stops all instances, converts the data and builds the replicas again: 54 s without an answer with a tiny database (`tests/postgresql/major-upgrade-test.sh`), longer with more data. If the image is missing or `pg_upgrade` refuses the server, `git revert` brings the old version back
 4. On the primary, run `ANALYZE` in every database, and `update_extensions.sql` in the data folder if it exists:
 
@@ -34,6 +45,18 @@ kubectl -n <namespace> exec <primary> -c postgres -- sh -c 'cd "$PGDATA" && if [
 ```
 
 5. Run `postgresql-apply` (nothing `created` or `stored`) and a backup by hand. For dev also test a restore of one database ([databases.md](databases.md#restore-into-the-cluster)), then check the apps and the alerts for the week
+6. When the new version stays: `restic forget --tag before-upgrade --tag before-upgrade-roles --keep-last 1 --group-by tags` keeps only the snapshots of the last upgrade
+
+**Back to the old version after the conversion.** Everything written since the backup is lost, and the server is deleted. Stop the apps, `git revert` the pull request and wait for the sync. Then make the old snapshots the newest ones that the restore finds (variables as above), delete the Cluster with its volumes and restore:
+
+```bash
+restic tag --tag postgresql --tag postgresql-roles --set set-aside
+restic tag --tag before-upgrade-roles --set postgresql-roles
+restic tag --tag before-upgrade --set postgresql
+kubectl -n <namespace> delete cluster postgresql     # deletes all data of this server, Argo CD creates an empty one
+```
+
+Continue with [Restore into the cluster](databases.md#restore-into-the-cluster). The snapshots `set-aside` hold the other backups, also the newer ones, and are not cleaned up by themselves.
 
 ## Repositories in Forgejo
 
