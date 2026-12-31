@@ -1,8 +1,10 @@
 # Declared state of the PostgreSQL for dev (namespace postgresql-dev), which gets every new version first. The keys and what
 # they do: databases/postgresql.yaml. The passwords are in Vault under databases/postgresql-dev/.
-# Every name ends with _dev: the Developer Portal finds the server of a database by it.
+# The names are the ones of prod, only the server differs.
 databases:
-  er_launcher_dev: {}
-  edgerunner_dev: {}
-  rt_games_launcher_dev: {}
+  er_launcher: {}
+  edgerunner: {}
+  rt_games_launcher: {}
 people: {}
+removed:
+  databases: [er_launcher_dev, edgerunner_dev, rt_games_launcher_dev]

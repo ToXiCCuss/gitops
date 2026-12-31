@@ -1,6 +1,6 @@
 # Concept: Own PostgreSQL for dev
 
-Status: decided (2026-12-31). The server, its jobs, alerts and access are built. Open: the move of the three databases and the deletion of the old copies. The running servers: [databases.md](../databases.md#the-server-of-dev).
+Status: decided (2026-12-31). The server, its jobs, alerts and access are live since 2027-01-01. The dev databases start empty there under their new names. Open: the deletion of the old ones on the server of prod. The running servers: [databases.md](../databases.md#the-server-of-dev).
 
 ## Context
 
@@ -32,8 +32,8 @@ One CloudNativePG cluster holds the databases of `prod`, `dev` and the platform 
 |---|---|---|
 | Name | Cluster `postgresql` in the new namespace `postgresql-dev`, address `postgresql-rw.postgresql-dev.svc.cluster.local:5432` | the manifests differ from `prod` in little more than the namespace |
 | Size | as `prod`: 3 instances, 4 CPU and 4 GiB each, same parameters | a test on another setup proves less. Together 8 of 16 vCPU and 8 of 62 GB per node are reserved |
-| Databases | `er_launcher_dev`, `edgerunner_dev`, `rt_games_launcher_dev`, declared in the new `databases/postgresql-dev.yaml` | one file per server, `apply_declared.sh` already has `--file` |
-| Names | every database of dev ends with `_dev` | the Developer Portal finds the server by the name: its form needs no new field, and a pull request cannot name the wrong file |
+| Databases | `er_launcher`, `edgerunner`, `rt_games_launcher`, declared in the new `databases/postgresql-dev.yaml` | one file per server, `apply_declared.sh` already has `--file` |
+| Names | the same as in prod, without `_dev` (operator, 2027-01-01, before that they ended with it) | the server already says that it is dev. The Developer Portal needs a field for the server |
 | Manifests | copies in `kubernetes/databases/kubectl/kube-postgresql-dev*.yaml` | plain manifests like everywhere here; Kustomize for two copies is not worth it |
 | Passwords in Vault | own path `databases/postgresql-dev/<login>` | with a shared path, the deletion of the old databases would also delete the passwords of the new ones |
 | Backup | own repository `databases/restic-dev`, same password as `databases/restic` | a restore loads the newest snapshot of its repository, the two servers must not mix |

@@ -504,13 +504,14 @@ report_undeclared_databases() {
 }
 
 # With REQUIRE_EXISTING_LOGINS=true an empty server is refused: it is one before its restore, and new logins would get new
-# passwords that no app knows. For a real first installation leave the variable out
+# passwords that no app knows. A database under removed: counts too, otherwise a file that replaces every database would be
+# refused. For a real first installation leave the variable out
 require_restored_server() {
   local database unfinished owners=0
   unfinished=$(psql_admin --no-align --tuples-only <<<"SELECT string_agg(datname, ' ') FROM pg_database WHERE datname LIKE '%\_restoring'")
   [[ -z $unfinished ]] || die "a restore is not finished ($unfinished), run it again (docs/databases.md)"
   if [[ ${REQUIRE_EXISTING_LOGINS:-false} == true ]]; then
-    for database in "${DECLARED_DATABASES[@]}"; do
+    for database in "${DECLARED_DATABASES[@]}" "${REMOVED_DATABASES[@]}"; do
       owners=$((owners + $(psql_admin --no-align --tuples-only -v login="${database}_owner" <<<"SELECT count(*) FROM pg_roles WHERE rolname = :'login'")))
     done
     ((owners > 0)) || die "no declared database has its owner login: restore the backup first (docs/databases.md)"
