@@ -101,8 +101,8 @@ First, because a failure here changes the whole plan.
 
 ### Rollout 1 (user)
 
-- [ ] Every node has 4 CPU and 4 GiB of requests free: `kubectl describe nodes | grep -A 8 'Allocated resources'`. If not, stop
-- [ ] Merge. Then `kubectl -n postgresql-dev get cluster` shows 3 ready instances
+- [x] Every node has 4 CPU and 4 GiB of requests free: `kubectl describe nodes | grep -A 8 'Allocated resources'`. If not, stop
+- [x] Merge. Then `kubectl -n postgresql-dev get cluster` shows 3 ready instances
 - [ ] Note the fsync p99 of etcd before the merge and look at it for a week. Clearly worse: `instances: 1`, as in the concept
 
 ---

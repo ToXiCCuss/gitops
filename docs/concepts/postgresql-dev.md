@@ -76,7 +76,7 @@ The pull request for PostgreSQL 19 that is open now stays unmerged until dev has
 
 ## Risks
 
-- **Disks:** three more instances write to disks that already stall at times. Watch the fsync times of etcd (p99 about 50 ms on 2026-12-29) for a week after step 2. If they get clearly worse, dev goes down to one instance
+- **Disks:** three more instances write to disks that already stall at times. Watch the fsync times of etcd for a week after step 2. Before the merge on 2026-12-31, over 24 h: p99 of 30, 29 and 29 ms on `nodecw01` to `03`, and 12, 17 and 15 writes that took longer than 1 s. If they get clearly worse, dev goes down to one instance
 - **Major version:** after a successful conversion there is no way back to the old version except the backup from before. So one backup run belongs directly before every major upgrade
 
 ## Verify
