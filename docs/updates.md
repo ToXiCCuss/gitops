@@ -16,7 +16,7 @@ Renovate (GitHub app, `renovate.json`) opens a pull request for every new versio
 
 - **PostgreSQL and RustFS, also digests:** merged by hand, not at the time of a backup. PostgreSQL restarts one instance after the other and changes the primary at the end, RustFS is gone for a moment
 - **Valheim server, also digests:** merged by hand while nobody plays, the restart disconnects the players. The digests of `kube-valheim.yaml` (server and `alpine`) come in one PR "valheim"
-- Digest updates are merged for everything else, patch updates are reviewed by hand, minor and major updates come as single PRs; the exceptions are the groups for monitoring, netbird and valheim
+- Digest updates are merged for everything else, patch updates are reviewed by hand, minor and major updates come as single PRs; the exceptions are the groups for monitoring, netbird, valheim and postgresql-dev
 - kube-prometheus-stack and prometheus-operator-crds come in one PR "monitoring", major updates included; compare the prometheus-operator appVersion of both before merging
 
 ## Repositories in Forgejo

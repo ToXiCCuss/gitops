@@ -1,0 +1,79 @@
+# PostgreSQL of dev, provisioned like the one of prod (kube-postgresql.yaml, which explains the settings) and the first to get
+# a new version (docs/concepts/postgresql-dev.md). tests/postgresql/dev-manifests-test.sh keeps both the same.
+# Databases and logins: databases/postgresql-dev.yaml
+# Address for the apps: postgresql-rw.postgresql-dev.svc.cluster.local:5432
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgresql
+  namespace: postgresql-dev
+  annotations:
+    # The operator deletes the volumes of a deleted Cluster
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d
+  # One per node
+  instances: 3
+  # The CronJob postgresql-apply needs the superuser (Secret postgresql-superuser)
+  enableSuperuserAccess: true
+  bootstrap:
+    initdb:
+      # The operator insists on a first database. With the owner postgres it would give the superuser the password of the
+      # Secret postgresql-app, and postgresql-superuser would no longer fit
+      database: unused
+      owner: unused
+      # The default C knows no umlauts: lower() and ILIKE would not match them. Cannot be changed later
+      localeProvider: builtin
+      builtinLocale: C.UTF-8
+      localeCType: C.UTF-8
+  storage:
+    storageClass: local-path
+    # local-path does not enforce the size
+    size: 20Gi
+  affinity:
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  # Kubernetes already takes about 50 s to notice a dead node
+  failoverDelay: 0
+  # A replica is ready only while it receives data. Otherwise one that hangs on a frozen server still counts, and the new
+  # primary waits for its confirmation forever. The limit (18 * 10 s) must stay above the time Kubernetes needs to notice a
+  # lost node (up to 119 s, docs/databases.md): without a ready replica the operator does not choose a new primary
+  probes:
+    readiness: {type: streaming, periodSeconds: 10, failureThreshold: 18}
+  monitoring:
+    # Next to the default metrics (kube-postgresql-metrics.yaml). Prometheus finds the pods with the PodMonitor postgresql
+    customQueriesConfigMap:
+      # The operator adds this one itself. Without it here Argo CD would see a difference for ever
+      - {name: cnpg-default-monitoring, key: queries}
+      - {name: postgresql-metrics, key: queries.yaml}
+  resources:
+    # Equal requests and limits (QoS class Guaranteed): when the memory of the node runs out, the kernel ends other pods first
+    requests: {cpu: "4", memory: 4Gi}
+    limits: {cpu: "4", memory: 4Gi}
+  postgresql:
+    # One replica confirms every write, so none is lost with a node. preferred: without any replica writes go on
+    synchronous: {method: any, number: 1, dataDurability: preferred}
+    # From pgtune. No io_method: containerd blocks io_uring
+    parameters:
+      max_connections: "100"
+      shared_buffers: 2GB
+      effective_cache_size: 6GB
+      maintenance_work_mem: 512MB
+      wal_buffers: 16MB
+      random_page_cost: "1.1"
+      effective_io_concurrency: "200"
+      maintenance_io_concurrency: "200"
+      work_mem: 12MB
+      jit: "off"
+      wal_compression: lz4
+      min_wal_size: 1GB
+      max_wal_size: 4GB
+      max_parallel_workers_per_gather: "2"
+      max_parallel_workers: "4"
+      max_parallel_maintenance_workers: "2"
+      # Notice a client that vanished with its node after 5 minutes (240 + 3 * 20 s). Pods do not get the sysctl of the host
+      tcp_keepalives_idle: "240"
+      tcp_keepalives_interval: "20"
+      tcp_keepalives_count: "3"
+      # A parameter of pg_stat_statements makes the operator load the extension
+      pg_stat_statements.track: top

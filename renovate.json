@@ -115,6 +115,16 @@
       "automerge": false
     },
     {
+      "description": "The PostgreSQL of dev gets a new version before the one of prod: the group gives it a PR of its own",
+      "matchFileNames": [
+        "kubernetes/databases/kubectl/kube-postgresql-dev.yaml"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/cloudnative-pg/postgresql"
+      ],
+      "groupName": "postgresql-dev"
+    },
+    {
       "description": "A new image restarts the Valheim server and disconnects the players: merged by hand. The group gives the file a PR of its own, otherwise its alpine would block the automerge of alpine everywhere else.",
       "matchFileNames": [
         "kubernetes/games/kubectl/kube-valheim.yaml"
