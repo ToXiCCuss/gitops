@@ -106,7 +106,7 @@ SQL
 
   ensure_login_absent() {
     require_vault_access
-    ensure_vault_entry_absent "postgresql/$LOGIN"
+    ensure_vault_entry_absent "$POSTGRESQL_SERVER/$LOGIN"
 
     if login_exists; then
       # NOLOGIN first, so no new session starts after the old ones were terminated

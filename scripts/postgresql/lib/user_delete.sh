@@ -101,7 +101,7 @@ SQL
     require_vault_access
     require_not_person_login
 
-    ensure_vault_entry_absent "postgresql/$FULL_USER"
+    ensure_vault_entry_absent "$POSTGRESQL_SERVER/$FULL_USER"
     ensure_user_absent
   }
 

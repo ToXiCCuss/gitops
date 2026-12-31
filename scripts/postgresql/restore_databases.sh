@@ -22,7 +22,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/apply_lock.sh"
 # shellcheck source=lib/server_roles.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/server_roles.sh"
 
-DECLARED_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/databases/postgresql.yaml"
+DECLARED_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/databases/$POSTGRESQL_SERVER.yaml"
 readonly DECLARED_FILE
 readonly ROLES_TAG="postgresql-roles"
 readonly ROLES_FILE="/roles/roles.sql"
