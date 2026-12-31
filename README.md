@@ -61,7 +61,7 @@ flowchart LR
 | Databases (`databases/`) | CronJob `postgresql-apply`, every 30 minutes 08:00-20:30 (no `--prune`) | `git revert` | [databases.md](docs/databases.md#declared-access) |
 | Buckets, S3 users (`storage/`) | CronJob `rustfs-setup`, hourly | `git revert` | [backup-services.md](docs/backup-services.md#rustfs) |
 | Scripts of the CronJobs (`scripts/`) | live with the next run | `git revert` | |
-| Versions | Renovate PRs; some Docker digests auto-merge | `git revert` | [updates.md](docs/updates.md) |
+| Versions | Renovate PRs; image digests auto-merge except PostgreSQL, RustFS and the Valheim server | `git revert` | [updates.md](docs/updates.md) |
 
 ## Secrets
 
