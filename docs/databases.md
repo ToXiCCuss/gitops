@@ -1,10 +1,10 @@
 # Databases
 
-PostgreSQL 18 runs in the cluster, see [PostgreSQL in the cluster](#postgresql-in-the-cluster). The scripts in `scripts/postgresql/` run in its CronJobs: with `PGHOST` set they connect over the network (`scripts/lib/postgresql-connection.sh`), and with `VAULT_KUBERNETES_ROLE` they log in to Vault as a ServiceAccount. Tests: `tests/postgresql/*-test.sh`, need only Docker.
+PostgreSQL 18 runs in the cluster as two servers, see [PostgreSQL in the cluster](#postgresql-in-the-cluster) and [The server of dev](#the-server-of-dev). The scripts in `scripts/postgresql/` run in its CronJobs: with `PGHOST` set they connect over the network (`scripts/lib/postgresql-connection.sh`), and with `VAULT_KUBERNETES_ROLE` they log in to Vault as a ServiceAccount. Tests: `tests/postgresql/*-test.sh`, need only Docker.
 
 ## Script rules
 
-- Databases and logins are only created through GitOps (`databases/postgresql.yaml`), never by hand with `CREATE DATABASE` or `CREATE USER`: only then do the roles and the passwords in Vault get set up
+- Databases and logins are only created through GitOps (`databases/postgresql.yaml`, for dev `databases/postgresql-dev.yaml`), never by hand with `CREATE DATABASE` or `CREATE USER`: only then do the roles and the passwords in Vault get set up
 - Idempotent: second run reports `unchanged`; aborted runs are finished by running again
 - Everything that changes something has `--dry-run` (read-only `list_user_roles.sh`, `audit_list.sh` have none)
 - Errors stop the script; no password is ever printed
@@ -13,13 +13,13 @@ PostgreSQL 18 runs in the cluster, see [PostgreSQL in the cluster](#postgresql-i
 
 ## From your device
 
-Any database client over NetBird (`infra/kubectl/kube-netbird-postgresql.yaml`), nothing is public:
+Any database client over NetBird (`infra/kubectl/kube-netbird-postgresql.yaml`, `kube-netbird-postgresql-dev.yaml`), nothing is public:
 
 | Field | Value |
 |---|---|
-| Host, port | `postgresql-rw.pcloud.rjst.de`, 5432. Always the primary |
+| Host, port | `postgresql-rw.pcloud.rjst.de`, for dev `postgresql-dev-rw.pcloud.rjst.de`, 5432. Always the primary |
 | Login | your personal login ([personal logins](#personal-logins)), or `<db>_owner`, which may change and delete everything in its database |
-| Password | Vault `databases/postgresql/<login>` |
+| Password | Vault `databases/postgresql/<login>`, for dev `databases/postgresql-dev/<login>` |
 | SSL | `require`. The certificate comes from the operator's own CA, so not `verify-full` |
 
 Needs the policy `k8s-users` -> `kubernetes-databases` ([netbird.md](netbird.md#configuration-for-kubernetes)). A failover ends the connection, connect again.
@@ -144,6 +144,24 @@ kubectl -n postgresql logs -f job/postgresql-apply-now
 kubectl -n postgresql exec -it postgresql-1 -c postgres -- psql                         # superuser, on the primary
 ```
 
+### The server of dev
+
+A second server with the same setup holds the databases of the `dev` apps and gets every new version of PostgreSQL first ([updates.md](updates.md#major-version-of-postgresql), [concept](concepts/postgresql-dev.md)). Everything on this page applies to both. The differences:
+
+| | prod and platform | dev |
+|---|---|---|
+| Namespace | `postgresql` | `postgresql-dev` |
+| Manifests in `databases/kubectl/` | `kube-postgresql*.yaml` | `kube-postgresql-dev*.yaml` |
+| Address in the cluster | `postgresql-rw.postgresql.svc.cluster.local` | `postgresql-rw.postgresql-dev.svc.cluster.local` |
+| Declared in | `databases/postgresql.yaml` | `databases/postgresql-dev.yaml` |
+| Names of the databases | | end with `_dev`, the Developer Portal finds the server by it |
+| Passwords in Vault | `databases/postgresql/` | `databases/postgresql-dev/` |
+| Backup repository | `databases/restic` | `databases/restic-dev` |
+| Alerts | critical | the same ones as warnings |
+
+- The Cluster is called `postgresql` in both namespaces, so every command of this page works for dev with `-n postgresql-dev`
+- The scripts choose the file and the folder in Vault with `POSTGRESQL_SERVER` (`postgresql` if it is not set, or `postgresql-dev`)
+
 ### Loss of a node
 
 With three instances, measured on 2026-12-26 in a local cluster (`tests/postgresql/failover-test.sh`):
@@ -176,8 +194,8 @@ A new instance copies the data only after the next checkpoint, that can take fiv
 
 ### Monitoring
 
-- **Metrics:** exporter of CloudNativePG in every instance (`PodMonitor` `postgresql`), two queries of our own for locks and `pg_stat_statements` (`kube-postgresql-metrics.yaml`)
-- **Dashboard:** `dashboard-postgresql.yaml`. The backup panels show every CronJob in the namespace `postgresql` with `backup` in its name
+- **Metrics:** exporter of CloudNativePG in every instance (`PodMonitor` `postgresql` for both servers), two queries of our own for locks and `pg_stat_statements` (`kube-postgresql-metrics.yaml`)
+- **Dashboard:** `dashboard-postgresql.yaml`, the variable "Server" switches between prod and dev. The backup panels show every CronJob in the namespace of the server with `backup` in its name
 - **Alerts:** `PostgresNoPrimary`, `PostgresInstanceMissing`, `PostgresInstanceFenced`, `PostgresReplicaNotStreaming`, `PostgresReplicaLagging`, `DatabasesApplyStale`, `DatabasesApplyNeverSucceeded`. Test: `tests/monitoring/alerts-test.sh`
 
 ### Restore into the cluster

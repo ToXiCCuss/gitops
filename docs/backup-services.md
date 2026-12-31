@@ -6,6 +6,8 @@ Setup details per service. Overview, schedule and restore: [backups.md](backups.
 
 CronJob `postgresql-backup` in the namespace `postgresql` (`kubernetes/databases/kubectl/kube-postgresql-backup.yaml`), every six hours, runs `scripts/postgresql/backup_databases.sh`. Repository `databases/restic`. Tested by `tests/postgresql/backup-test.sh`.
 
+The server of dev has the same CronJob in the namespace `postgresql-dev` (`kube-postgresql-dev-backup.yaml`), 15 minutes earlier, with the repository `databases/restic-dev` and the same password: a restore loads the newest snapshot of its repository, so two servers must not share one.
+
 | Snapshot (tag) | Content |
 |---|---|
 | `postgresql-roles` | `/roles/roles.sql`: all roles with the hashes of their passwords |
@@ -26,11 +28,11 @@ kubectl -n postgresql logs -f job/postgresql-backup-now        # ends with "back
 
 ## Repository check
 
-CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `vault/raft`, `forgejo/restic`, `netbird/restic` and `valheim/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
+CronJob `check-backup` in the namespace `storage`, nightly, runs `scripts/storage/check_repositories.sh`: `restic check` of `databases/restic`, `databases/restic-dev`, `vault/raft`, `forgejo/restic`, `netbird/restic` and `valheim/restic` with 10 % of the data, chosen at random. A damaged repository is named and fails the job, the others are checked anyway. Tested by `tests/storage/offsite-test.sh`.
 
 ## Offsite sync
 
-CronJob `offsite-sync-backup` in the namespace `storage`, 30 minutes after each dump, runs `scripts/storage/offsite_sync.sh`: `rclone sync` of all buckets to `pCloud:/Backups/nodecw`, then `rclone check` by size (S3 and pCloud have no hash in common). Tested by `tests/storage/offsite-test.sh`.
+CronJob `offsite-sync-backup` in the namespace `storage`, 30 minutes after each dump of prod and 45 after the one of dev, runs `scripts/storage/offsite_sync.sh`: `rclone sync` of all buckets to `pCloud:/Backups/nodecw`, then `rclone check` by size (S3 and pCloud have no hash in common). Tested by `tests/storage/offsite-test.sh`.
 
 - Deleted and overwritten files move to `pCloud:/Backups-deleted/nodecw/<time of the run>` and stay 30 days. The date of the folder counts, not the age of the files. To get them back: [backups.md](backups.md#files-deleted-or-overwritten-in-the-s3)
 - It refuses to run when a bucket or a restic repository of `storage/identities.json` is missing, when a bucket is empty but its copy is not, and during a restore: otherwise a damaged S3 would empty the copy it is restored from. A bucket that is empty on purpose: delete its folder in pCloud by hand

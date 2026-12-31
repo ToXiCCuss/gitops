@@ -1,6 +1,6 @@
 # The backups are CronJobs (docs/backup-services.md), their results come from kube-state-metrics. A run started by hand from
 # the CronJob counts like a scheduled one. rustfs-setup is no backup, but without it a new backup has no bucket and no key.
-# A new backup needs its name in every rule of the group backups. Tests: tests/monitoring/alerts-test.sh
+# The backup of the dev database only warns. A new backup needs its name in every rule of the group backups. Tests: tests/monitoring/alerts-test.sh
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -34,7 +34,7 @@ spec:
             )
           for: 5m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
             summary: "{{ $labels.cronjob }} failed: kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}"
         # The interval of the CronJob plus two hours
@@ -45,9 +45,9 @@ spec:
             or time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="rustfs-setup"}) > 3 * 3600
           for: 15m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "{{ $labels.cronjob }} has had no successful run for {{ $value | humanizeDuration }}"
+            summary: "{{ $labels.namespace }}/{{ $labels.cronjob }} has had no successful run for {{ $value | humanizeDuration }}"
         - alert: BackupNeverSucceeded
           expr: |
             (
@@ -57,13 +57,14 @@ spec:
             ) unless on (namespace, cronjob) kube_cronjob_status_last_successful_time
           for: 15m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "{{ $labels.cronjob }} exists longer than its interval and never had a successful run"
+            summary: "{{ $labels.namespace }}/{{ $labels.cronjob }} exists longer than its interval and never had a successful run"
         # absent() returns the labels of its selector, only without a comparison around it
         - alert: BackupCronJobMissing
           expr: |
             absent(kube_cronjob_spec_suspend{namespace="postgresql", cronjob="postgresql-backup"})
+            or absent(kube_cronjob_spec_suspend{namespace="postgresql-dev", cronjob="postgresql-backup"})
             or absent(kube_cronjob_spec_suspend{namespace="storage", cronjob="offsite-sync-backup"})
             or absent(kube_cronjob_spec_suspend{namespace="vault", cronjob="vault-backup"})
             or absent(kube_cronjob_spec_suspend{namespace="netbird-server", cronjob="netbird-backup"})
@@ -74,9 +75,9 @@ spec:
             or max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup|rustfs-setup"}) == 1
           for: 30m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "The CronJob {{ $labels.cronjob }} does not exist or is suspended"
+            summary: "The CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} does not exist or is suspended"
     - name: jobs
       rules:
         # A job that hangs neither fails nor succeeds. The longest one, the offsite sync, takes about 20 minutes

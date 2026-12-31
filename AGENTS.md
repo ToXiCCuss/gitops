@@ -35,7 +35,7 @@ Extends the global instructions (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`).
 
 ## Ansible, databases and storage
 - Ansible: dry run first (see `docs/ansible.md`, section "Run"), apply only on explicit request.
-- Database access is declared in `databases/postgresql.yaml`; the CronJob `postgresql-apply` applies it between 08:00 and 20:30 within 30 minutes of a merge to `master`, **including revokes and the deletions that the key `removed:` lists** (databases with all data, logins), never with `--prune`. So a change to the file is live like a merge for Argo CD. I change the files, I do not run `apply_declared.sh` against the server unless asked (`--dry-run` first).
+- Database access is declared in `databases/postgresql.yaml` (prod and platform) and `databases/postgresql-dev.yaml` (dev, every name ends with `_dev`); the CronJob `postgresql-apply` of each server applies its file between 08:00 and 20:30 within 30 minutes of a merge to `master`, **including revokes and the deletions that the key `removed:` lists** (databases with all data, logins), never with `--prune`. So a change to one of the files is live like a merge for Argo CD. I change the files, I do not run `apply_declared.sh` against the server unless asked (`--dry-run` first).
 - Buckets and S3 users are declared in `storage/identities.json`; the CronJob `rustfs-setup` applies the file every hour, **including the deletions under `removedBuckets`** (with all objects).
 
 ## Check before "done" (local, without cluster)

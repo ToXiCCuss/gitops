@@ -1,0 +1,78 @@
+# Loads the newest backup into an empty PostgreSQL of dev, like kube-postgresql-restore.yaml. Never runs by itself.
+# Run it: kubectl -n postgresql-dev create job --from=cronjob/postgresql-restore postgresql-restore-now
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgresql-restore
+  namespace: postgresql-dev
+spec:
+  suspend: true
+  # Needed by the API, without effect while suspended
+  schedule: "0 0 1 1 *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 7200
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: restore
+              image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  # apk and git wait forever for a connection that stands still
+                  for attempt in 1 2 3; do
+                    timeout 60 apk add --no-cache --quiet bash coreutils git jq postgresql18-client restic sed yq-python && break
+                    echo "install $attempt of 3 failed" >&2
+                    [ "$attempt" -lt 3 ] || exit 1
+                  done
+                  for attempt in 1 2 3; do
+                    timeout 60 git clone --quiet --depth 1 --branch "$GIT_BRANCH" "$GIT_REPOSITORY" /work/gitops && break
+                    echo "clone $attempt of 3 failed" >&2
+                    rm -rf /work/gitops
+                  done
+                  exec /work/gitops/scripts/postgresql/restore_databases.sh
+              # The repository and how to reach PostgreSQL are the same as for postgresql-apply
+              envFrom:
+                - configMapRef:
+                    name: postgresql-apply
+                - secretRef:
+                    name: postgresql-backup
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: s3:http://rustfs.storage.svc.cluster.local:9000/databases/restic-dev
+                - name: RESTIC_CACHE_DIR
+                  value: /work/cache
+                - name: TMPDIR
+                  value: /work
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgresql-superuser
+                      key: password
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: "2", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: certificates
+                  mountPath: /certificates
+                  readOnly: true
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: certificates
+              secret:
+                secretName: postgresql-ca
+                items:
+                  - key: ca.crt
+                    path: ca.crt

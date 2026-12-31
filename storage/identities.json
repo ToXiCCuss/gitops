@@ -1,6 +1,6 @@
 {
   "buckets": ["databases", "vault", "netbird", "forgejo", "valheim", "er-launcher-dev", "er-launcher", "rt-games-launcher-dev", "rt-games-launcher"],
-  "repositories": ["databases/restic", "vault/raft", "forgejo/restic", "netbird/restic", "valheim/restic"],
+  "repositories": ["databases/restic", "databases/restic-dev", "vault/raft", "forgejo/restic", "netbird/restic", "valheim/restic"],
   "identities": [
     { "name": "restic-backup", "access": "readwrite", "buckets": ["databases", "vault", "netbird", "forgejo", "valheim"] },
     { "name": "vault", "access": "readwrite", "buckets": ["vault"] },

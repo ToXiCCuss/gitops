@@ -223,7 +223,7 @@ data:
                 "uid": "prometheus"
               },
               "expr": "(time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"postgresql-backup|offsite-sync-backup\"})) / (8 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~\"vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup\"})) / (26 * 3600) or (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=\"rustfs-setup\"})) / (3 * 3600)",
-              "legendFormat": "{{cronjob}}",
+              "legendFormat": "{{namespace}}/{{cronjob}}",
               "instant": true,
               "range": false,
               "format": "time_series",
@@ -287,8 +287,8 @@ data:
                 "type": "prometheus",
                 "uid": "prometheus"
               },
-              "expr": "max by (cronjob) ((kube_job_status_completion_time - kube_job_status_start_time) * on (namespace, job_name) group_left (cronjob) max by (namespace, job_name, cronjob) (label_replace(kube_job_owner{owner_kind=\"CronJob\", owner_name=~\"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup|rustfs-setup\"}, \"cronjob\", \"$1\", \"owner_name\", \"(.+)\")))",
-              "legendFormat": "{{cronjob}}",
+              "expr": "max by (namespace, cronjob) ((kube_job_status_completion_time - kube_job_status_start_time) * on (namespace, job_name) group_left (cronjob) max by (namespace, job_name, cronjob) (label_replace(kube_job_owner{owner_kind=\"CronJob\", owner_name=~\"postgresql-backup|offsite-sync-backup|vault-backup|netbird-backup|forgejo-backup|valheim-backup|check-backup|rustfs-setup\"}, \"cronjob\", \"$1\", \"owner_name\", \"(.+)\")))",
+              "legendFormat": "{{namespace}}/{{cronjob}}",
               "instant": false,
               "range": true,
               "format": "time_series",

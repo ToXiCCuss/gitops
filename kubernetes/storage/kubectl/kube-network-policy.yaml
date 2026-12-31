@@ -16,7 +16,7 @@ spec:
     - from:
         - namespaceSelector:
             matchExpressions:
-              - {key: kubernetes.io/metadata.name, operator: In, values: [postgresql, vault, netbird-server, forgejo, valheim, istio-system]}
+              - {key: kubernetes.io/metadata.name, operator: In, values: [postgresql, postgresql-dev, vault, netbird-server, forgejo, valheim, istio-system]}
       ports:
         - {protocol: TCP, port: 9000}
     # Console through the internal gateway (kube-gw-rustfs.yaml)

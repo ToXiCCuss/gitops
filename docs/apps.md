@@ -4,7 +4,7 @@ Setup that goes beyond "merge and sync". Common pattern for apps with Keycloak l
 
 | Step | Where |
 |---|---|
-| Database | declare in `databases/postgresql.yaml`, the CronJob `postgresql-apply` creates it after the merge ([databases.md](databases.md#declared-access)); owner password lands in Vault `databases/...` |
+| Database | declare in `databases/postgresql.yaml`, for a `dev` app in `databases/postgresql-dev.yaml` with a name that ends with `_dev`, the CronJob `postgresql-apply` creates it after the merge ([databases.md](databases.md#declared-access)); owner password lands in Vault `databases/...` |
 | Generated secrets | `scripts/vault/Generate-Secrets.ps1` and DB-copy block in [vault.md](vault.md#secrets) |
 | Keycloak client | `kubernetes/infra/kubectl/kube-keycloak-config.yaml` (realm file), a line for the client secret in `kubernetes/secrets/keycloak.yaml` (`keycloak-config`) **before the merge**; the Job applies it after the sync ([keycloak.md](keycloak.md#realm-as-code)) |
 | NetBird | nothing by hand: the nameserver group for `pcloud.rjst.de` and the CoreDNS rewrite answer every `<app>` ([netbird.md](netbird.md#configuration-for-kubernetes)) |

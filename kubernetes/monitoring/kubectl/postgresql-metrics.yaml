@@ -10,6 +10,7 @@ spec:
   namespaceSelector:
     matchNames:
       - postgresql
+      - postgresql-dev
   selector:
     matchLabels:
       cnpg.io/cluster: postgresql

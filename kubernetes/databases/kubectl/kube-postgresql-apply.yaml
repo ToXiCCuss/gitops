@@ -29,6 +29,7 @@ spec:
   targetNamespaces:
     targetNamespaces:
       - postgresql
+      - postgresql-dev
   targetServiceAccounts:
     - postgresql-apply
   audience: https://kubernetes.default.svc.cluster.local

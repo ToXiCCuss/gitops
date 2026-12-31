@@ -68,6 +68,7 @@ declare -A EXPECTED=(
   [vault]="$OPEN server.vault:8200 server.vault:8201"
   ["vault-config-operator"]="$OPEN server.vault:8200"
   [postgresql]="$OPEN server.vault:8200"
+  ["postgresql-dev"]="$OPEN server.vault:8200"
   [storage]="$OPEN server.vault:8200 server.alloy:4318"
   ["forgejo-runner"]="$OPEN server.vault:8200"
   ["forgejo-runner/helm"]="$OPEN server.vault:8200 server.dev:8080 server.prod:8080"

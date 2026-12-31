@@ -46,7 +46,7 @@ start_services() {
 
 fill_s3() {
   in_client "echo one >/tmp/file
-    for name in databases/restic vault/raft forgejo/restic netbird/restic valheim/restic; do
+    for name in databases/restic databases/restic-dev vault/raft forgejo/restic netbird/restic valheim/restic; do
       RESTIC_PASSWORD=\${name%%/*}-test restic -q -r s3:http://$RUSTFS:9000/\$name init
       RESTIC_PASSWORD=\${name%%/*}-test restic -q -r s3:http://$RUSTFS:9000/\$name backup /tmp/file
     done
@@ -98,6 +98,7 @@ check_repositories() {
   local output status=0
   output=$(run_script check_repositories.sh) || status=$?
   assert_equals "intact repositories pass" 0 "$status"
+  assert_contains "the one of the dev database is checked too" "ok: databases/restic-dev" "$output"
   ((status == 0)) || log "$output"
   in_client "rclone lsf -R --files-only S3:vault/raft/data | head -1 | while read -r pack; do rclone deletefile S3:vault/raft/data/\$pack; done"
   status=0
@@ -123,7 +124,9 @@ check_lost_s3() {
   expect_refusal "a bucket that was created again, empty"
   in_client "echo new | rclone rcat S3:er-launcher/new.zip; rclone delete S3:vault"
   expect_refusal "one lost repository"
-  in_client "rclone copy $TARGET/vault S3:vault; echo restore | rclone rcat S3:forgejo/.restore-in-progress"
+  in_client "rclone copy $TARGET/vault S3:vault; rclone purge S3:databases/restic-dev"
+  expect_refusal "the lost repository of the dev database"
+  in_client "rclone copy $TARGET/databases S3:databases; echo restore | rclone rcat S3:forgejo/.restore-in-progress"
   expect_refusal "a restore that is not finished"
   in_client "rclone deletefile S3:forgejo/.restore-in-progress; rclone delete S3:databases"
   expect_refusal "an empty S3"

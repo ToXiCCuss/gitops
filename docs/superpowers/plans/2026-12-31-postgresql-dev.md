@@ -57,7 +57,7 @@
 - [x] **Step 2:** Run `tests/postgresql/connection-test.sh`. Expected: the new checks fail, `keycloak` is created
 - [x] **Step 3: Implement.** In `postgresql-connection.sh`: `readonly POSTGRESQL_SERVER="${POSTGRESQL_SERVER:-postgresql}"` and a check in `require_postgres_client` that refuses everything but the two names with `die "POSTGRESQL_SERVER has to be postgresql or postgresql-dev, not ..."`. Replace the fixed folder and the fixed file in the listed places. `databases/postgresql-dev.yaml` has the three databases as `{}`, `people: {}` and a header that points to `postgresql.yaml` for the format
 - [x] **Step 4:** Run `connection-test.sh`, `apply-test.sh`, `restore-test.sh`. Expected: `all checks passed` three times
-- [ ] **Step 5: Commit** `feat(databases): let the scripts work for a second server`
+- [x] **Step 5: Commit** `feat(databases): let the scripts work for a second server`
 
 ### Task 2: Prove the conversion from 18 to 19
 
@@ -77,7 +77,7 @@ First, because a failure here changes the whole plan.
   - `pg_dump` of client 18 against the server fails with `server version mismatch`, `pg_dump` of client 19 succeeds
   - log the seconds without a successful `SELECT 1`, and whether `update_extensions.sql` exists in the data folder
 - [x] **Step 2:** Run `tests/postgresql/major-upgrade-test.sh`. Expected: `all checks passed`. If the conversion itself fails: stop, report to the user, build nothing else
-- [ ] **Step 3: Commit** `test(databases): convert PostgreSQL 18 to 19 in a local cluster`
+- [x] **Step 3: Commit** `test(databases): convert PostgreSQL 18 to 19 in a local cluster`
 
 ### Task 3: The dev server
 
@@ -97,12 +97,12 @@ First, because a failure here changes the whole plan.
 - [x] **Step 3: Write the three manifests.** The Cluster keeps `Delete=false,Prune=false`
 - [x] **Step 4: Renovate.** A rule like the one of `valheim`: `matchFileNames: ["kubernetes/databases/kubectl/kube-postgresql-dev.yaml"]`, `matchPackageNames: ["ghcr.io/cloudnative-pg/postgresql"]`, `groupName: "postgresql-dev"`. Digests stay a manual merge through the existing rule. Check: `npx --yes --package renovate renovate-config-validator renovate.json`
 - [x] **Step 5:** Run both tests, `yamllint` and `kubeconform`. Expected: all pass
-- [ ] **Step 6: Commit** `feat(databases): add the PostgreSQL server for dev`
+- [x] **Step 6: Commit** `feat(databases): add the PostgreSQL server for dev`
 
 ### Rollout 1 (user)
 
-- [ ] Every node has 4 CPU and 4 GiB of requests free: `kubectl describe nodes | grep -A 8 'Allocated resources'`. If not, stop
-- [ ] Merge. Then `kubectl -n postgresql-dev get cluster` shows 3 ready instances
+- [x] Every node has 4 CPU and 4 GiB of requests free: `kubectl describe nodes | grep -A 8 'Allocated resources'`. If not, stop
+- [x] Merge. Then `kubectl -n postgresql-dev get cluster` shows 3 ready instances
 - [ ] Note the fsync p99 of etcd before the merge and look at it for a week. Clearly worse: `instances: 1`, as in the concept
 
 ---
@@ -114,11 +114,11 @@ First, because a failure here changes the whole plan.
 **Files:**
 - Modify: `storage/identities.json` (`repositories`), `scripts/storage/check_repositories.sh`, `kubernetes/storage/kubectl/kube-network-policy.yaml:19`, `tests/storage/offsite-test.sh`, `tests/storage/rustfs-test.sh`, `tests/network/policies-test.sh`
 
-- [ ] **Step 1: Extend the tests:** `postgresql-dev` reaches `server.storage:9000`; the offsite sync refuses to run while `databases/restic-dev` is missing; the check reads `databases/restic-dev`
-- [ ] **Step 2:** Run the three tests. Expected: the new checks fail
-- [ ] **Step 3: Implement.** The check uses `RESTIC_PASSWORD_DATABASES` for both repositories
-- [ ] **Step 4:** Run the three tests. Expected: `all checks passed`
-- [ ] **Step 5: Commit** `feat(storage): add the backup repository of the dev database`
+- [x] **Step 1: Extend the tests:** `postgresql-dev` reaches `server.storage:9000`; the offsite sync refuses to run while `databases/restic-dev` is missing; the check reads `databases/restic-dev`
+- [x] **Step 2:** Run the three tests. Expected: the new checks fail
+- [x] **Step 3: Implement.** The check uses `RESTIC_PASSWORD_DATABASES` for both repositories
+- [x] **Step 4:** Run the three tests. Expected: `all checks passed`
+- [x] **Step 5: Commit** `feat(storage): add the backup repository of the dev database`
 
 ### Task 5: Apply, backup and restore for dev
 
@@ -130,13 +130,13 @@ First, because a failure here changes the whole plan.
 **Interfaces:**
 - Consumes: `POSTGRESQL_SERVER` (Task 1), `databases/restic-dev` (Task 4)
 
-- [ ] **Step 1: Extend the tests**
+- [x] **Step 1: Extend the tests**
   - the jobs equal those of `prod` except: `PGHOST=postgresql-rw.postgresql-dev.svc.cluster.local`, `POSTGRESQL_SERVER=postgresql-dev`, `RESTIC_REPOSITORY=s3:http://rustfs.storage.svc.cluster.local:9000/databases/restic-dev`, the client version, and the schedules `15,45 8-20 * * *` (apply) and `15 4,10,16,22 * * *` (backup, before the offsite sync at 5, 11, 17, 23). These values are checked exactly. The `KubernetesAuthEngineRole` exists only once, in the file of `prod`
   - the ServiceAccount `postgresql-apply` of `postgresql-dev` logs in to Vault, the one of another namespace does not
-- [ ] **Step 2:** Run both. Expected: missing files, refused login
-- [ ] **Step 3: Write the manifests**
-- [ ] **Step 4:** Run both tests, `tests/jobs/network-test.sh`, `yamllint`, `kubeconform`. Expected: all pass
-- [ ] **Step 5: Commit** `feat(databases): add apply, backup and restore of the dev server`
+- [x] **Step 2:** Run both. Expected: missing files, refused login
+- [x] **Step 3: Write the manifests**
+- [x] **Step 4:** Run both tests, `tests/jobs/network-test.sh`, `yamllint`, `kubeconform`. Expected: all pass
+- [x] **Step 5: Commit** `feat(databases): add apply, backup and restore of the dev server`
 
 ### Task 6: Monitoring for both servers
 
@@ -144,21 +144,21 @@ First, because a failure here changes the whole plan.
 - Modify in `kubernetes/monitoring/kubectl/`: `postgresql-metrics.yaml`, `alert-rules.yaml` (`ArgoAppUnhealthy` and `PodCrashLooping` are critical for dev as well), `alert-rules-postgresql.yaml`, `alert-rules-backups.yaml`, `dashboard-postgresql.yaml`, `dashboard-backups.yaml`, `dashboard-status.yaml`
 - Test: `tests/monitoring/postgresql-alerts.yaml`, `tests/monitoring/backups-alerts.yaml`
 
-- [ ] **Step 1: Write the failing cases**
+- [x] **Step 1: Write the failing cases**
   - dev has no primary for 5 minutes: `PostgresNoPrimary` with `severity: warning, namespace: postgresql-dev`, nothing for `postgresql`; the other way round `critical`
   - `postgresql-1` of dev is a replica without a WAL receiver, `postgresql-1` of prod is healthy: exactly one alert, `warning`, for `postgresql-dev`
   - one instance of dev is missing: one `PostgresInstanceMissing` with `warning`
   - the apply job of dev is stale: `warning`. Its backup failed, is too old or its CronJob is missing: `warning` each. The same for prod stays `critical`
-- [ ] **Step 2:** Run `tests/monitoring/alerts-test.sh`. Expected: the new cases fail
-- [ ] **Step 3: Implement**
+- [x] **Step 2:** Run `tests/monitoring/alerts-test.sh`. Expected: the new cases fail
+- [x] **Step 3: Implement**
   - selectors `namespace=~"postgresql|postgresql-dev"`, joins `on(namespace, pod)` instead of `on(pod)`, counts `by (namespace)`
   - `severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'`
   - `absent()` loses its labels behind a comparison: `PostgresNoPrimary` becomes two rules with the same name, one per namespace with fixed labels. `BackupCronJobMissing` gets an `absent()` for dev
   - the summaries name the namespace
   - PodMonitor: `matchNames: [postgresql, postgresql-dev]`
   - dashboard PostgreSQL: a variable `namespace` before `pod`, and in all queries with `pod="$pod"` or `namespace="postgresql"` the filter `namespace="$namespace"`. The two other dashboards show `{{namespace}}/{{cronjob}}` and group by both
-- [ ] **Step 4:** Run `alerts-test.sh` and `tests/monitoring/stack-test.sh`. Expected: both pass. `grep -c 'namespace=\\"postgresql\\"' dashboard-postgresql.yaml` prints `0`
-- [ ] **Step 5: Commit** `feat(monitoring): watch the PostgreSQL server of dev`
+- [x] **Step 4:** Run `alerts-test.sh` and `tests/monitoring/stack-test.sh`. Expected: both pass. `grep -c 'namespace=\\"postgresql\\"' dashboard-postgresql.yaml` prints `0`
+- [x] **Step 5: Commit** `feat(monitoring): watch the PostgreSQL server of dev`
 
 ### Task 7: Access from devices and docs
 
@@ -166,9 +166,9 @@ First, because a failure here changes the whole plan.
 - Create: `kubernetes/infra/kubectl/kube-netbird-postgresql-dev.yaml` (NetworkResource `postgresql-dev-rw` in `postgresql-dev`, Service `postgresql-rw`, group `kubernetes-databases`)
 - Modify: `kubernetes/infra/kubectl/kube-coredns-custom.yaml` (rewrite of `postgresql-dev-rw.pcloud.rjst.de.` before the general rule), `AGENTS.md`, `README.md`, `docs/databases.md`, `docs/backup-services.md`, `docs/updates.md`, `docs/concepts/postgresql-dev.md` (status)
 
-- [ ] **Step 1: Write the manifests**, check them with `yamllint` and `kubeconform`
-- [ ] **Step 2: Docs.** `databases.md`: both servers, which file and address belongs to which. `updates.md`: the order dev, one week, prod; the client in the three jobs is raised in the same pull request; a backup run directly before; afterwards `ANALYZE` in every database, `update_extensions.sql` if it exists, and a backup run; the downtime measured in Task 2
-- [ ] **Step 3: Commit** `feat(infra): reach the dev database over NetBird` and `docs: describe the PostgreSQL server of dev`
+- [x] **Step 1: Write the manifests**, check them with `yamllint` and `kubeconform`
+- [x] **Step 2: Docs.** `databases.md`: both servers, which file and address belongs to which. `updates.md`: the order dev, one week, prod; the client in the three jobs is raised in the same pull request; a backup run directly before; afterwards `ANALYZE` in every database, `update_extensions.sql` if it exists, and a backup run; the downtime measured in Task 2
+- [x] **Step 3: Commit** `feat(infra): reach the dev database over NetBird` and `docs: describe the PostgreSQL server of dev`
 
 ### Task 7b: Developer Portal (repository `developer-portal`, branch `feature/postgresql-dev`)
 
@@ -182,9 +182,18 @@ First, because a failure here changes the whole plan.
 
 Commands run in Bash on a node, not in PowerShell, whose pipes change the encoding.
 
-- [ ] Create the repository before the merge, otherwise the offsite sync stops: `restic init` for `databases/restic-dev` with the password `RESTIC_PASSWORD_DATABASES`
+- [ ] Create the repository before the merge, otherwise the offsite sync stops for every service. On a node:
+
+```sh
+secret() { kubectl -n storage get secret check-backup -o jsonpath="{.data.$1}" | base64 -d; }
+export AWS_ACCESS_KEY_ID=$(secret AWS_ACCESS_KEY_ID) AWS_SECRET_ACCESS_KEY=$(secret AWS_SECRET_ACCESS_KEY)
+export RESTIC_PASSWORD=$(secret RESTIC_PASSWORD_DATABASES)
+export RESTIC_REPOSITORY=s3:http://$(kubectl -n storage get service rustfs -o jsonpath='{.spec.clusterIP}'):9000/databases/restic-dev
+restic init
+```
+
 - [ ] Prepare the three addresses in `dev-shared.yaml` of `kubernetes-values`: `postgresql-rw.postgresql-dev.svc.cluster.local`
-- [ ] Stop the three dev apps (scale to 0). Copy roles with their hashes, then the databases:
+- [ ] Stop the three dev apps (scale to 0). Copy roles with their hashes, then the databases. Save the block as `copy.sh` and run `bash copy.sh`: pasted into the shell, `set -e` closes the session at the first error. Only go on when it ends with `copy finished`: an aborted copy leaves an empty database, which `postgresql-apply` does not report. A second run stops at what exists. After an error drop the copied databases and roles on the **dev** server first, or delete its Cluster and let Argo CD create it again:
 
 ```bash
 set -euo pipefail
@@ -200,13 +209,14 @@ for database in er_launcher_dev edgerunner_dev rt_games_launcher_dev; do
   old pg_dump "$database" | new psql -q -v ON_ERROR_STOP=1 --single-transaction -d "$database" >/dev/null
   new psql -d "$database" -c ANALYZE
 done
+echo "copy finished"
 ```
 
 - [ ] Copy the three Vault entries (needs a login that may read them): `vault kv get -format=json databases/postgresql/<login> | jq .data.data | vault kv put databases/postgresql-dev/<login> -` for `er_launcher_dev_owner`, `edgerunner_dev_owner`, `rt_games_launcher_dev_owner`
 - [ ] Merge stage 2. `kubectl -n postgresql-dev create job --from=cronjob/postgresql-apply postgresql-apply-now`: the log has no `created` and no `stored`. This run also sets the privileges of the databases, so it comes before the apps
 - [ ] Deploy the new addresses, start the apps, check each one
 - [ ] Push the branch of the Developer Portal to its `master` (this deploys it), only after the merge of stage 2: before that no job applies `postgresql-dev.yaml`. Until then do not request or remove a `_dev` database in the portal
-- [ ] Run `postgresql-backup` by hand: `backup finished`. Restore test as in `docs/databases.md`: drop one dev database, run `postgresql-restore`, compare the row counts
+- [ ] Run `postgresql-backup` by hand: `backup finished`. Restore test: stop one app, run the backup, drop its database on the **dev** server with `DROP DATABASE <name> WITH (FORCE)`, run `postgresql-restore`, then `postgresql-apply` (it sets the privileges again), compare the row counts, start the app
 
 The copy commands are rehearsed once before, in the kept test cluster of Task 2 with a second Cluster in `postgresql-dev`.
 
