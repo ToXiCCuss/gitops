@@ -93,7 +93,8 @@ The commands are for PowerShell. Do steps 3 to 6 in one go and not around 05:00,
      containers:
        - name: restic
          image: restic/restic:0.19.1
-         args: [init]
+         # The network policies learn the address of a new pod a few seconds after its start
+         command: [sh, -c, "for attempt in 1 2 3 4 5 6; do sleep 5; restic init && exit 0; done; exit 1"]
          env: [{name: RESTIC_REPOSITORY, value: "s3:http://rustfs.storage.svc.cluster.local:9000/valheim/restic"}]
          envFrom: [{secretRef: {name: valheim-backup}}]
    '@ | kubectl --context nodecw create -f -
@@ -102,7 +103,7 @@ The commands are for PowerShell. Do steps 3 to 6 in one go and not around 05:00,
    ```
 
 6. [Copy the world](#copy-a-world-in). The pod waits for it in the init container `wait-for-world`; the alert `PodNotReady` comes after 15 minutes
-7. Join, then run the backup once: `kubectl --context nodecw -n valheim create job --from=cronjob/valheim-backup valheim-backup-now`. It needs a copy that the server made after the world was converted, at the latest at minute 5 of the next hour
+7. Join, then run the backup once: `kubectl --context nodecw -n valheim create job --from=cronjob/valheim-backup valheim-backup-now`. It needs a copy that the server made after the world was converted, at the latest at minute 5 of the nexkubectl --context nodecw -n valheim delete pod restic-initt hour
 
 ## Copy a world in
 
