@@ -43,7 +43,7 @@ Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets 
 
 Second layer in front of UFW, **maintained by hand** in the panel of the hoster. UFW stays active, it is versioned here.
 
-**Not configured yet (2026-12-31).** Until then nothing filters the `hostPort` of a pod. The nodes have public IPv6 addresses, so the rules are needed for both.
+Active on all three nodes since 2026-12-31: the "Netzwerk-Firewall" of the server in the panel, default `DROP` incoming and `ACCEPT` outgoing. It is stateful and also filters IPv6. Not the "Edge-Firewall": that one is stateless and would drop the replies to outgoing connections.
 
 Incoming on every node, source any, everything else dropped; outgoing all allowed:
 
@@ -59,8 +59,8 @@ Incoming on every node, source any, everything else dropped; outgoing all allowe
 - A public port of a program on the host needs an entry in both places: the rules here and the panel
 - **UFW does not filter the `hostPort` of a pod**: the traffic is forwarded to the pod and never reaches the rules for the host (checked on 2026-12-31 for the gateway, STUN and Valheim: thousands of forwarded connections, none counted by UFW). From outside only the panel and a NetworkPolicy limit such a port, so it needs an entry in the panel only
 - Rules with `from_ip` (pod and service networks) stay out of the panel, that traffic never leaves the host
-- Before enabling: check that the firewall is stateful (a stateless one also drops the replies to outgoing connections: DNS, image pulls, Let's Encrypt), that it covers IPv6 if the host has a public IPv6 address, and that the console of the hoster works
-- One node after the other. Check after each: `wg show wg0` (handshakes of both peers), `curl -I https://github.com`
+- New node: first the rules, source and destination empty, then the default to `DROP`. The other way round locks the node out. Back: default to `ACCEPT` in the panel, which works without NetBird
+- One node after the other, the one of the NetBird server last. Check after each: `wg show wg0` (handshakes of both peers), `curl -4I https://github.com`, `curl -6I https://www.google.com`
 
 ## NetBird client
 
