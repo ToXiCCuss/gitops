@@ -45,7 +45,7 @@ spec:
     - from:
         - namespaceSelector:
             matchExpressions:
-              - {key: kubernetes.io/metadata.name, operator: In, values: [istio-internal, argocd, vault-config-operator, forgejo-runner, postgresql, storage, dev, prod, prometheus]}
+              - {key: kubernetes.io/metadata.name, operator: In, values: [istio-internal, argocd, vault-config-operator, forgejo-runner, postgresql, postgresql-dev, storage, dev, prod, prometheus]}
       ports:
         - {protocol: TCP, port: 8200}
 
