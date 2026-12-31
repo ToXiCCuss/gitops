@@ -46,9 +46,11 @@ spec:
               config:
                 route:
                   receiver: discord
-                  # A lost node fires many alerts at once, one message per kind is enough
+                  # A lost node fires many alerts at once, one message per kind is enough. With the severity an alert
+                  # of prod does not wait in the group of one that dev already has
                   group_by:
                     - alertname
+                    - severity
                   group_wait: 30s
                   group_interval: 5m
                   repeat_interval: 12h

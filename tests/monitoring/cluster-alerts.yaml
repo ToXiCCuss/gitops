@@ -75,3 +75,20 @@ tests:
             exp_annotations: {summary: "Container postgres of pod postgresql/postgresql-1 is in CrashLoopBackOff"}
           - exp_labels: {severity: warning, reason: CrashLoopBackOff, namespace: postgresql-dev, pod: postgresql-1, container: postgres}
             exp_annotations: {summary: "Container postgres of pod postgresql-dev/postgresql-1 is in CrashLoopBackOff"}
+
+  - name: the metrics of one instance of the dev database, one of the prod database and one node are gone
+    interval: 1m
+    input_series:
+      - {series: 'up{job="prometheus/postgresql", namespace="postgresql", instance="10.42.0.5:9187"}', values: '0x20'}
+      - {series: 'up{job="prometheus/postgresql", namespace="postgresql-dev", instance="10.42.0.7:9187"}', values: '0x20'}
+      - {series: 'up{job="node", instance="nodecw01"}', values: '0x20'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: prometheus/postgresql, namespace: postgresql, instance: "10.42.0.5:9187"}
+            exp_annotations: {summary: "prometheus/postgresql on 10.42.0.5:9187 (postgresql) is not scraped"}
+          - exp_labels: {severity: warning, job: prometheus/postgresql, namespace: postgresql-dev, instance: "10.42.0.7:9187"}
+            exp_annotations: {summary: "prometheus/postgresql on 10.42.0.7:9187 (postgresql-dev) is not scraped"}
+          - exp_labels: {severity: critical, job: node, instance: nodecw01}
+            exp_annotations: {summary: "node on nodecw01 is not scraped"}

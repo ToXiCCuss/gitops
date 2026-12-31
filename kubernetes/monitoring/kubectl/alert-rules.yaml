@@ -13,9 +13,9 @@ spec:
           expr: up == 0
           for: 5m
           labels:
-            severity: critical
+            severity: '{{ if eq $labels.namespace "postgresql-dev" }}warning{{ else }}critical{{ end }}'
           annotations:
-            summary: "{{ $labels.job }} on {{ $labels.instance }} is not scraped"
+            summary: "{{ $labels.job }} on {{ $labels.instance }}{{ with $labels.namespace }} ({{ . }}){{ end }} is not scraped"
 
 ---
 
