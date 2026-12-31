@@ -77,7 +77,6 @@
       ansible.builtin.assert:
         that:
           - ssh_rules | map(attribute='interface', default='any') | list == ['wt0']
-          - "{'port': 22, 'proto': 'tcp', 'comment': 'SSH from everywhere'} in firewall_rules_removed"
 
     - name: The first server starts the cluster
       ansible.builtin.assert:

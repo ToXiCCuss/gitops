@@ -132,8 +132,7 @@ _k3s_node_firewall_rules:
   - { port: "{{ wireguard_port }}", proto: udp, comment: "WireGuard between the k3s nodes" }
   - { interface: "{{ wireguard_interface }}", comment: "Everything from the other k3s nodes" }
 firewall_rules: "{{ _k3s_node_firewall_rules + (_config['firewall_rules'] | default([])) }}"
-_k3s_node_firewall_rules_removed:
-  - { port: 22,  proto: tcp, comment: "SSH from everywhere" }
+_k3s_node_firewall_rules_removed: []
 firewall_rules_removed: "{{ _k3s_node_firewall_rules_removed + (_config['firewall_rules_removed'] | default([])) }}"
 
 k3s_node_ip: "{{ k3s_nodes[_scope_host].cluster_address }}"
