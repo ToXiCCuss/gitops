@@ -1,0 +1,127 @@
+# Who may connect to the pods of the monitoring: Loki, Tempo and Prometheus have no login. Everything that is not listed is refused.
+# Tests: tests/network/platform-policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # Grafana and Prometheus
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-internal}
+      ports:
+        - {protocol: TCP, port: 3000}
+        - {protocol: TCP, port: 9090}
+    # Both write metrics
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [alloy, tempo]}
+      ports:
+        - {protocol: TCP, port: 9090}
+
+---
+
+# The webhook of the operator is called by the API server. It runs on the nodes, whose addresses in the pod network are not fixed
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-operator
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/component: prometheus-operator}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 10250}
+
+---
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: loki
+  namespace: loki
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # prometheus: Grafana and the metrics
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [alloy, prometheus]}
+      ports:
+        - {protocol: TCP, port: 3100}
+
+---
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tempo
+  namespace: tempo
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # Traces of the sidecars, the gateways and the apps
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [istio-system, istio-internal, dev, prod]}
+      ports:
+        - {protocol: TCP, port: 4317}
+        - {protocol: TCP, port: 4318}
+    # Grafana and the metrics
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 3200}
+
+---
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alloy
+  namespace: alloy
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # Metrics of RustFS
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: storage}
+      ports:
+        - {protocol: TCP, port: 4318}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 12345}

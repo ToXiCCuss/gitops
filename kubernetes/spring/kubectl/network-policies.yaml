@@ -1,0 +1,217 @@
+# The public apps are the way in for an attacker, so they are treated as if one were taken over: they reach only what they need,
+# not the rest of the cluster and not the nodes. An app that needs another service or another port of the Internet needs a rule here.
+# Tests: tests/network/platform-policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: spring
+  namespace: dev
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # The gateways
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [istio-system, istio-internal]}
+      ports:
+        - {protocol: TCP, port: 8080}
+    # Metrics of the app (80) and of its sidecar
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 15020}
+        - {protocol: TCP, port: 15090}
+    # The release of the launcher registers its setup (kubernetes/cicd/kubectl/forgejo-runner-network-policy.yaml)
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: forgejo-runner}
+          podSelector:
+            matchLabels: {runner: helm}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # The sidecar gets its configuration and certificate here
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-system}
+          podSelector:
+            matchLabels: {app: istiod}
+      ports:
+        - {protocol: TCP, port: 15012}
+    - to:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [postgresql, postgresql-dev]}
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: vault}
+      ports:
+        - {protocol: TCP, port: 8200}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: tempo}
+      ports:
+        - {protocol: TCP, port: 4317}
+        - {protocol: TCP, port: 4318}
+    # Keycloak, 8454 is its port of the internal gateway (kubernetes/infra/kubectl/kube-gw-keycloak.yaml)
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-internal}
+      ports:
+        - {protocol: TCP, port: 8454}
+    # s3.cloud.rjst.de leads to the public address of any node. On the own node the packet already carries the address of the
+    # gateway pod when the policy sees it, on the others the one of the node
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-system}
+          podSelector:
+            matchLabels: {app: istio-ingressgateway}
+      ports:
+        - {protocol: TCP, port: 8443}
+    - to:
+        - ipBlock: {cidr: 89.106.75.197/32}
+        - ipBlock: {cidr: 5.231.252.35/32}
+        - ipBlock: {cidr: 5.249.161.53/32}
+      ports:
+        - {protocol: TCP, port: 443}
+    # The Internet (Discord, ipquery.io), without the private networks and without the nodes: their firewall trusts the pods
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 89.106.75.197/32
+              - 5.231.252.35/32
+              - 5.249.161.53/32
+      ports:
+        - {protocol: TCP, port: 443}
+
+---
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: spring
+  namespace: prod
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # The gateways
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [istio-system, istio-internal]}
+      ports:
+        - {protocol: TCP, port: 8080}
+    # Metrics of the app (80) and of its sidecar
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 15020}
+        - {protocol: TCP, port: 15090}
+    # The release of the launcher registers its setup (kubernetes/cicd/kubectl/forgejo-runner-network-policy.yaml)
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: forgejo-runner}
+          podSelector:
+            matchLabels: {runner: helm}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # The sidecar gets its configuration and certificate here
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-system}
+          podSelector:
+            matchLabels: {app: istiod}
+      ports:
+        - {protocol: TCP, port: 15012}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: postgresql}
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: vault}
+      ports:
+        - {protocol: TCP, port: 8200}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: tempo}
+      ports:
+        - {protocol: TCP, port: 4317}
+        - {protocol: TCP, port: 4318}
+    # Keycloak, 8454 is its port of the internal gateway (kubernetes/infra/kubectl/kube-gw-keycloak.yaml)
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-internal}
+      ports:
+        - {protocol: TCP, port: 8454}
+    # s3.cloud.rjst.de leads to the public address of any node. On the own node the packet already carries the address of the
+    # gateway pod when the policy sees it, on the others the one of the node
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: istio-system}
+          podSelector:
+            matchLabels: {app: istio-ingressgateway}
+      ports:
+        - {protocol: TCP, port: 8443}
+    - to:
+        - ipBlock: {cidr: 89.106.75.197/32}
+        - ipBlock: {cidr: 5.231.252.35/32}
+        - ipBlock: {cidr: 5.249.161.53/32}
+      ports:
+        - {protocol: TCP, port: 443}
+    # The Internet (Discord, ipquery.io), without the private networks and without the nodes: their firewall trusts the pods
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 89.106.75.197/32
+              - 5.231.252.35/32
+              - 5.249.161.53/32
+      ports:
+        - {protocol: TCP, port: 443}
