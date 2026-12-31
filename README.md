@@ -14,7 +14,7 @@ Infrastructure as code for a k3s cluster of three nodes (`nodecw01` to `nodecw03
 | `storage/` | declared buckets and S3 users | [backup-services.md](docs/backup-services.md#rustfs) |
 | `scripts/` | `postgresql`, `storage`, `vault`, `lib` | per topic |
 | `istio/` | `IstioOperator` for the manual `istioctl install` (not synced by Argo CD) | [kubernetes.md](docs/kubernetes.md#istio-installation) |
-| `docs/concepts/` | concepts for larger changes before they are built | [k3s-three-nodes.md](docs/concepts/k3s-three-nodes.md), [forgejo-actions.md](docs/concepts/forgejo-actions.md), [valheim-server.md](docs/concepts/valheim-server.md) |
+| `docs/concepts/` | concepts for larger changes before they are built | [k3s-three-nodes.md](docs/concepts/k3s-three-nodes.md), [forgejo-actions.md](docs/concepts/forgejo-actions.md), [valheim-server.md](docs/concepts/valheim-server.md), [postgresql-dev.md](docs/concepts/postgresql-dev.md) |
 
 ## Architecture
 
