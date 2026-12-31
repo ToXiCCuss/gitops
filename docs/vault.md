@@ -240,6 +240,21 @@ done
 - UI: method **OIDC**, type `default` into **Role** (empty gives "Invalid role"), or `vault login -method=oidc`. Give users the role `vault` in Keycloak (client roles)
 - Vault reads Keycloak's discovery when the config is written and the pod needs `auth.pcloud.rjst.de` at login: on failure check cluster DNS first
 
+## Metrics
+
+Dashboard **Vault** (folder Infrastructure): members, leader, requests, logins, Raft. Prometheus reads `/v1/sys/metrics` of every member without a login (`monitoring/kubectl/vault-metrics.yaml`); it holds no secrets, but names of engines and login methods, so the internal gateway answers 404 there.
+
+- `VaultNotReady` (5 min): a member is sealed or not running
+- `VaultNoLeader` (2 min): fewer than two members reach each other. They stay unsealed and ready, but no secret can be read. Look at `kubectl -n vault get pods -o wide` and at the lost nodes
+
+**A change of the configuration** in `kube-vault.yaml` needs two steps by hand: no domain contains the file, so apply it, and the pods only take it when they are deleted (`OnDelete`). One after the other, the leader last, each only when the one before is ready again; `vault-unsealer` unseals them:
+
+```bash
+kubectl apply -f kubernetes/kube-vault.yaml
+kubectl -n vault get pods -L vault-active
+kubectl -n vault delete pod vault-<N>
+```
+
 ## Backups
 
 Vault is backed up every night by the CronJob `vault-backup` in the namespace `vault`, into RustFS and from there to pCloud. See [backup-services.md](backup-services.md#vault-backup) and [backups.md](backups.md#vault).

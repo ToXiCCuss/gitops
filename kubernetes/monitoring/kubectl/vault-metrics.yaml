@@ -1,0 +1,23 @@
+# Metrics of every Vault member, readable without a login inside the cluster only (listener in kubernetes/kube-vault.yaml, the
+# internal gateway answers 404). A sealed member answers too. The label pod names the member.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: vault
+  namespace: prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  namespaceSelector:
+    matchNames:
+      - vault
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vault
+      component: server
+  podMetricsEndpoints:
+    - port: http
+      path: /v1/sys/metrics
+      params:
+        format: ["prometheus"]
+      interval: 30s

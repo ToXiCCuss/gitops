@@ -1,0 +1,27 @@
+# Unit tests of the Vault rules of alert-rules.yaml, run by alerts-test.sh.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a new leader is elected
+    interval: 1m
+    input_series:
+      - {series: 'vault_core_active{pod="vault-0"}', values: '1x10 stale'}
+      - {series: 'vault_core_active{pod="vault-1"}', values: '0x10 1x20'}
+      - {series: 'vault_core_active{pod="vault-2"}', values: '0x30'}
+    alert_rule_test:
+      - {eval_time: 5m, alertname: VaultNoLeader, exp_alerts: []}
+      - {eval_time: 20m, alertname: VaultNoLeader, exp_alerts: []}
+
+  - name: the last member has no majority
+    interval: 1m
+    input_series:
+      - {series: 'vault_core_active{pod="vault-0"}', values: '1x10 stale'}
+      - {series: 'vault_core_active{pod="vault-1"}', values: '0x10 stale'}
+      - {series: 'vault_core_active{pod="vault-2"}', values: '0x30'}
+    alert_rule_test:
+      - {eval_time: 12m, alertname: VaultNoLeader, exp_alerts: []}
+      - eval_time: 14m
+        alertname: VaultNoLeader
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Vault has no leader for 2 minutes: no secret can be read or written (docs/vault.md: Metrics)"}

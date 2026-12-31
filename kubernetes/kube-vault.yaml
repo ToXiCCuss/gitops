@@ -61,6 +61,12 @@ spec:
                       tls_disable = 1
                       address = "[::]:8200"
                       cluster_address = "[::]:8201"
+                      # For Prometheus (monitoring/kubectl/vault-metrics.yaml), the internal gateway does not pass it on
+                      telemetry { unauthenticated_metrics_access = true }
+                    }
+                    telemetry {
+                      prometheus_retention_time = "24h"
+                      disable_hostname = true
                     }
                     storage "raft" {
                       path = "/vault/data"

@@ -89,6 +89,12 @@ spec:
   gateways:
     - internal
   http:
+    # Prometheus reads the metrics inside the cluster, without a login
+    - match:
+        - uri:
+            regex: /+v1/+sys/+metrics/*
+      directResponse:
+        status: 404
     - route:
         - destination:
             host: vault.vault.svc.cluster.local

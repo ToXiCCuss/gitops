@@ -133,6 +133,14 @@ spec:
             severity: critical
           annotations:
             summary: "Vault pod {{ $labels.pod }} is not ready: sealed or not running"
+        # Members without a majority stay unsealed and ready, so VaultNotReady is silent, but no secret can be read
+        - alert: VaultNoLeader
+          expr: max(vault_core_active) < 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Vault has no leader for 2 minutes: no secret can be read or written (docs/vault.md: Metrics)"
         - alert: WorkloadIncomplete
           expr: kube_deployment_status_replicas_available < kube_deployment_spec_replicas
           for: 15m
