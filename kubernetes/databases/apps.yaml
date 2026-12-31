@@ -45,3 +45,8 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    # The waves only order the first sync. Later the manifests may come before the namespaces of the Application secrets, and
+    # Argo CD would give up after a few minutes
+    retry:
+      limit: 10
+      backoff: {duration: 30s, factor: 2, maxDuration: 5m}

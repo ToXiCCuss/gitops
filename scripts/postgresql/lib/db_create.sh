@@ -138,7 +138,7 @@ SQL
       local password
       password=$(generate_password)
       # Into Vault first: if that fails nothing was created, and a rerun after a later failure just generates a new one
-      [[ $DRY_RUN == true ]] || vault_store_password "postgresql/$DB_USER" "$DB_USER" "$password"
+      [[ $DRY_RUN == true ]] || vault_store_password "$POSTGRESQL_SERVER/$DB_USER" "$DB_USER" "$password"
       apply_sql "$DB_NAME" created "user $DB_USER" <<SQL
 \\set user_password '$password'
 BEGIN;

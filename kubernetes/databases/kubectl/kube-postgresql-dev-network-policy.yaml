@@ -1,0 +1,32 @@
+# Who may connect to the pods of the PostgreSQL of dev, like kube-postgresql-network-policy.yaml: only the namespace dev and
+# the devices. Tests: tests/network/policies-test.sh
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgresql
+  namespace: postgresql-dev
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    # Replication, and the CronJobs of this namespace
+    - from:
+        - podSelector: {}
+    # netbird: the access from the devices (from the move on, docs/concepts/postgresql-dev.md)
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - {key: kubernetes.io/metadata.name, operator: In, values: [dev, netbird]}
+      ports:
+        - {protocol: TCP, port: 5432}
+    # Without it the operator does not see the state of the instances and chooses no new primary
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: cnpg-system}
+      ports:
+        - {protocol: TCP, port: 8000}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: prometheus}
+      ports:
+        - {protocol: TCP, port: 9187}

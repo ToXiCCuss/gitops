@@ -33,7 +33,7 @@
 # Usage: apply_declared.sh [--dry-run] [--prune] [--file <path>] [--pull] [--metrics-file <path>]
 #        --dry-run       only report what would be changed
 #        --prune         delete the databases that are not declared (asks for each one, needs a terminal)
-#        --file          the declared state, default databases/postgresql.yaml of this repository
+#        --file          the declared state, default databases/$POSTGRESQL_SERVER.yaml of this repository
 #        --pull          git pull --ff-only in this repository first (the postgresql-apply timer), then the run
 #                        starts again with the pulled version of this script and lib/
 #        --metrics-file  leave the result of the run for the textfile collector of the node_exporter
@@ -96,7 +96,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly SCRIPT_DIR
 readonly REPOSITORY_DIR="$SCRIPT_DIR/../.."
 
-DECLARED_FILE="$REPOSITORY_DIR/databases/postgresql.yaml"
+DECLARED_FILE="$REPOSITORY_DIR/databases/$POSTGRESQL_SERVER.yaml"
 HAS_PEOPLE_SECTION=false
 DECLARED_DATABASES=()
 DECLARED_SCHEMAS=()

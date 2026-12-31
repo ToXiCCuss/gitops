@@ -52,7 +52,7 @@ rotate_password() {
   if [[ $DRY_RUN == true ]]; then
     log "[dry-run] updated: password of $LOGIN_NAME (not executed)"
   else
-    vault_store_password "postgresql/$LOGIN_NAME" "$LOGIN_NAME" "$password"
+    vault_store_password "$POSTGRESQL_SERVER/$LOGIN_NAME" "$LOGIN_NAME" "$password"
     psql_admin <<SQL
 \\set new_password '$password'
 ALTER ROLE :"login_name" WITH PASSWORD :'new_password';

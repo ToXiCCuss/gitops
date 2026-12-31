@@ -14,6 +14,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../postgresql/lib/cluster.sh"
 
 readonly TOOLS_IMAGE="python:3.14-alpine"
 readonly DATABASE="server.postgresql"
+readonly DEV_DATABASE="server.postgresql-dev"
 readonly STORAGE="server.storage"
 readonly DATABASE_PORTS=(5432 8000 9187)
 readonly STORAGE_PORTS=(9000 9001)
@@ -28,15 +29,16 @@ readonly FIRST_CONNECTION_SECONDS=10
 # The ports that a pod of the namespace reaches. forgejo-runner and testcontainers run the code of the builds
 declare -A EXPECTED=(
   [postgresql]="$DATABASE:5432 $DATABASE:8000 $DATABASE:9187 $STORAGE:9000"
+  [postgresql-dev]="$DEV_DATABASE:5432 $DEV_DATABASE:8000 $DEV_DATABASE:9187"
   [storage]="$STORAGE:9000 $STORAGE:9001"
   [keycloak]="$DATABASE:5432"
   [forgejo]="$DATABASE:5432 $STORAGE:9000"
-  [netbird]="$DATABASE:5432"
-  [dev]="$DATABASE:5432"
+  [netbird]="$DEV_DATABASE:5432 $DATABASE:5432"
+  [dev]="$DEV_DATABASE:5432 $DATABASE:5432"
   [prod]="$DATABASE:5432"
   [developer-portal]="$DATABASE:5432"
-  [cnpg-system]="$DATABASE:8000"
-  [prometheus]="$DATABASE:9187"
+  [cnpg-system]="$DEV_DATABASE:8000 $DATABASE:8000"
+  [prometheus]="$DEV_DATABASE:9187 $DATABASE:9187"
   [vault]="$STORAGE:9000"
   [netbird-server]="$STORAGE:9000"
   [istio-internal]="$STORAGE:9001"
@@ -131,6 +133,7 @@ YAML
 start_pods() {
   local name ports
   start_server postgresql "${DATABASE_PORTS[@]}"
+  start_server postgresql-dev "${DATABASE_PORTS[@]}"
   start_server storage "${STORAGE_PORTS[@]}"
   for name in "${!OTHER_SERVERS[@]}"; do
     read -ra ports <<<"${OTHER_SERVERS[$name]}"
@@ -140,7 +143,7 @@ start_pods() {
   start_client forgejo-runner helm
   start_client valheim valheim-backup
   start_client valheim valheim-sftp
-  for name in postgresql storage "${!OTHER_SERVERS[@]}"; do
+  for name in postgresql postgresql-dev storage "${!OTHER_SERVERS[@]}"; do
     kubectl -n "$name" wait pod/server --for=condition=Ready --timeout=120s >/dev/null
   done
   for name in "${!EXPECTED[@]}"; do kubectl -n "$name" wait pod/client --for=condition=Ready --timeout=60s >/dev/null; done
@@ -162,7 +165,7 @@ reachable() {
 # reachable_ports <namespace>: what the pod reaches of PostgreSQL and RustFS
 reachable_ports() {
   local targets=() port
-  for port in "${DATABASE_PORTS[@]}"; do targets+=("$DATABASE:$port"); done
+  for port in "${DATABASE_PORTS[@]}"; do targets+=("$DATABASE:$port" "$DEV_DATABASE:$port"); done
   for port in "${STORAGE_PORTS[@]}"; do targets+=("$STORAGE:$port"); done
   reachable "$1" "${targets[@]}"
 }
@@ -194,6 +197,7 @@ runner_policies() {
 
 apply_policies() {
   kubectl apply -f "$(native_path "$REPOSITORY_ROOT/kubernetes/databases/kubectl/kube-postgresql-network-policy.yaml")" \
+    -f "$(native_path "$REPOSITORY_ROOT/kubernetes/databases/kubectl/kube-postgresql-dev-network-policy.yaml")" \
     -f "$(native_path "$REPOSITORY_ROOT/kubernetes/storage/kubectl/kube-network-policy.yaml")" \
     -f "$(native_path "$GAME_POLICIES")" >/dev/null
   runner_policies | kubectl apply -f - >/dev/null

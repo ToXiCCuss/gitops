@@ -92,7 +92,7 @@ db_delete() (
       log "unchanged: no logins of $DB_NAME"
     else
       while read -r login; do
-        ensure_vault_entry_absent "postgresql/$login"
+        ensure_vault_entry_absent "$POSTGRESQL_SERVER/$login"
         apply_sql postgres dropped "login $login" -v drop_login="$login" <<<'DROP ROLE :"drop_login";'
       done <<<"$logins"
     fi

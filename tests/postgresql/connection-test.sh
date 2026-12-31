@@ -9,6 +9,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/containers.sh"
 readonly HOST="gitops-test-connection-host"
 readonly SERVER="gitops-test-connection-server"
 readonly CLIENT="gitops-test-connection-client"
+readonly DEV_SERVER="gitops-test-connection-dev"
 readonly SERVER_PASSWORD="only-for-this-test"
 readonly CLOSED_PORT=5999
 
@@ -50,21 +51,46 @@ check_unreachable_server() {
   assert_equals "unreachable: no password reaches Vault" "" "$(docker exec "$CLIENT" cat /tmp/vault-calls)"
 }
 
+# The second server has its own file and its own folder in Vault. A wrong name must not end in a third one
+check_server_name() {
+  local dev_environment=("${NETWORK_ENVIRONMENT[@]}" -e PGHOST="$DEV_SERVER" -e POSTGRESQL_SERVER=postgresql-dev) output status=0
+  docker exec "$CLIENT" bash -c ': >/tmp/vault-calls'
+  output=$(run_script "$CLIENT" apply_declared.sh "${dev_environment[@]}" -e POSTGRESQL_SERVER=postgresql-dve) || status=$?
+  assert_equals "wrong server name: the run fails" 1 "$((status != 0))"
+  assert_contains "wrong server name: with the reason" "POSTGRESQL_SERVER" "$output"
+  assert_equals "wrong server name: no password reaches Vault" "" "$(docker exec "$CLIENT" cat /tmp/vault-calls)"
+
+  status=0
+  output=$(run_script "$CLIENT" apply_declared.sh "${dev_environment[@]}") || status=$?
+  assert_equals "dev: the first run succeeds" 0 "$status"
+  assert_contains "dev: its databases are created" "created: database er_launcher_dev" "$output"
+  assert_not_contains "dev: no database of the other server" "keycloak" "$output"
+  assert_equals "dev: the passwords go to its own folder" \
+    "store postgresql-dev/edgerunner_dev_owner store postgresql-dev/er_launcher_dev_owner store postgresql-dev/rt_games_launcher_dev_owner" \
+    "$(docker exec "$CLIENT" cat /tmp/vault-calls | LC_ALL=C sort | xargs)"
+  output=$(run_script "$CLIENT" apply_declared.sh "${dev_environment[@]}") || status=$?
+  assert_equals "dev: the second run succeeds" 0 "$status"
+  assert_equals "dev: the second run changes nothing" "" "$(grep -E '^(created|updated)' <<<"$output" || true)"
+}
+
 main() {
   local container
   build_test_images
   start_network gitops-test-connection
   start_container "$HOST" "$HOST_IMAGE" -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 -e POSTGRES_PASSWORD="$SERVER_PASSWORD"
   start_container "$SERVER" "$HOST_IMAGE" -e POSTGRES_PASSWORD="$SERVER_PASSWORD"
+  start_container "$DEV_SERVER" "$HOST_IMAGE" -e POSTGRES_PASSWORD="$SERVER_PASSWORD"
   start_container "$CLIENT" "$CLIENT_IMAGE"
   for container in "$HOST" "$CLIENT"; do stub_vault "$container"; done
   wait_for_postgres "$HOST"
   wait_for_postgres "$SERVER"
+  wait_for_postgres "$DEV_SERVER"
 
   check_apply local "$HOST"
   check_apply network "$CLIENT" "${NETWORK_ENVIRONMENT[@]}"
   check_same_result
   check_unreachable_server
+  check_server_name
   finish_tests
 }
 

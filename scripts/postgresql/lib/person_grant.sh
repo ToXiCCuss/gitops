@@ -92,7 +92,7 @@ person_grant() (
   create_login() {
     local password
     password=$(generate_password)
-    [[ $DRY_RUN == true ]] || vault_store_password "postgresql/$LOGIN" "$LOGIN" "$password"
+    [[ $DRY_RUN == true ]] || vault_store_password "$POSTGRESQL_SERVER/$LOGIN" "$LOGIN" "$password"
     apply_sql created "login $LOGIN" <<SQL
 \\set user_password '$password'
 BEGIN;
