@@ -63,14 +63,35 @@ check_server_name() {
   status=0
   output=$(run_script "$CLIENT" apply_declared.sh "${dev_environment[@]}") || status=$?
   assert_equals "dev: the first run succeeds" 0 "$status"
-  assert_contains "dev: its databases are created" "created: database er_launcher_dev" "$output"
+  assert_contains "dev: its databases are created" "created: database er_launcher" "$output"
   assert_not_contains "dev: no database of the other server" "keycloak" "$output"
   assert_equals "dev: the passwords go to its own folder" \
-    "store postgresql-dev/edgerunner_dev_owner store postgresql-dev/er_launcher_dev_owner store postgresql-dev/rt_games_launcher_dev_owner" \
+    "store postgresql-dev/edgerunner_owner store postgresql-dev/er_launcher_owner store postgresql-dev/rt_games_launcher_owner" \
     "$(docker exec "$CLIENT" cat /tmp/vault-calls | LC_ALL=C sort | xargs)"
   output=$(run_script "$CLIENT" apply_declared.sh "${dev_environment[@]}") || status=$?
   assert_equals "dev: the second run succeeds" 0 "$status"
   assert_equals "dev: the second run changes nothing" "" "$(grep -E '^(created|updated)' <<<"$output" || true)"
+}
+
+# Every database gets a new name in one merge. The server is not empty, so the guard against a server before its restore lets it pass
+check_replaced_databases() {
+  local guarded_environment=("${NETWORK_ENVIRONMENT[@]}" -e PGHOST="$DEV_SERVER" -e POSTGRESQL_SERVER=postgresql-dev -e REQUIRE_EXISTING_LOGINS=true)
+  local declared_file="/tmp/replaced.yaml" output status=0
+  docker exec "$CLIENT" sh -c "printf 'databases: {shop: {}}\nremoved: {databases: [er_launcher, edgerunner, rt_games_launcher]}\n' >$declared_file"
+  docker exec "$CLIENT" bash -c ': >/tmp/vault-calls'
+  output=$(docker exec "${guarded_environment[@]}" "$CLIENT" "$WORK_DIR/scripts/postgresql/apply_declared.sh" --file "$declared_file" 2>&1) || status=$?
+  assert_equals "replaced databases: the run succeeds" 0 "$status"
+  assert_contains "replaced databases: the new one is created" "created: database shop" "$output"
+  assert_equals "replaced databases: only the new one is left" "shop" "$(docker exec "$DEV_SERVER" psql -U postgres -qAtc \
+    "SELECT string_agg(datname, ' ') FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'")"
+}
+
+check_empty_server() {
+  local output status=0
+  output=$(run_script "$CLIENT" apply_declared.sh "${NETWORK_ENVIRONMENT[@]}" -e PGHOST="$DEV_SERVER" -e POSTGRESQL_SERVER=postgresql-dev \
+    -e REQUIRE_EXISTING_LOGINS=true) || status=$?
+  assert_equals "empty server: the run fails" 1 "$((status != 0))"
+  assert_contains "empty server: with the reason" "restore the backup first" "$output"
 }
 
 main() {
@@ -90,7 +111,9 @@ main() {
   check_apply network "$CLIENT" "${NETWORK_ENVIRONMENT[@]}"
   check_same_result
   check_unreachable_server
+  check_empty_server
   check_server_name
+  check_replaced_databases
   finish_tests
 }
 

@@ -85,10 +85,6 @@ check("the jobs of both servers log in to Vault, nobody else", namespaces == ["p
 secrets = {o["metadata"]["namespace"]: o["stringData"] for o in load("../../secrets/postgresql-backup.yaml")}
 check("both backups have the same Secret", secrets.get("postgresql") == secrets.get("postgresql-dev"), str(list(secrets)))
 
-# The Developer Portal chooses the file of its pull requests by the name of the database
-names = load("../../../databases/postgresql-dev.yaml")[0]["databases"]
-check("every database of dev ends with _dev", all(name.endswith("_dev") for name in names), str(list(names)))
-
 # pg_dump refuses a server that is newer than itself
 for server in ["postgresql", "postgresql-dev"]:
     for job in ["apply", "backup", "restore"]:

@@ -154,7 +154,7 @@ A second server with the same setup holds the databases of the `dev` apps and ge
 | Manifests in `databases/kubectl/` | `kube-postgresql*.yaml` | `kube-postgresql-dev*.yaml` |
 | Address in the cluster | `postgresql-rw.postgresql.svc.cluster.local` | `postgresql-rw.postgresql-dev.svc.cluster.local` |
 | Declared in | `databases/postgresql.yaml` | `databases/postgresql-dev.yaml` |
-| Names of the databases | | end with `_dev`, the Developer Portal finds the server by it |
+| Names of the databases | | the same as in prod. In a database client only the address tells them apart: name the connections clearly |
 | Passwords in Vault | `databases/postgresql/` | `databases/postgresql-dev/` |
 | Backup repository | `databases/restic` | `databases/restic-dev` |
 | Alerts | critical | the same ones as warnings |

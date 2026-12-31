@@ -176,7 +176,7 @@ First, because a failure here changes the whole plan.
 - [x] The catalog reads both files. While both declare a database (until stage 3), only the file of its server counts
 - [x] Tests, `tsc` and lint of the portal pass
 - [x] In `gitops`, `dev-manifests-test.sh` refuses a database of dev without `_dev`
-- [ ] In stage 3 the same check for `databases/postgresql.yaml`: no name ends with `_dev`
+- [ ] Changed on 2027-01-01: the databases of dev lose `_dev` and start empty. The check is gone, and the portal needs a field for the server instead of the name
 
 ### Rollout 2 (user): move
 
