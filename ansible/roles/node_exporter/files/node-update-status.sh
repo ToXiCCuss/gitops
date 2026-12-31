@@ -11,7 +11,7 @@
 #   node_unattended_upgrades_last_run_timestamp_seconds
 #                                                  time of the last run of unattended-upgrades, 0 if it never ran
 #
-# Prometheus alerts on them (kubernetes/monitoring/kubectl/alert-rules-os-updates.yaml). Run by the systemd
+# The dashboard Status shows them (kubernetes/monitoring/kubectl/dashboard-status.yaml). Run by the systemd
 # timer node-update-status.timer (Ansible role node_exporter). Idempotent: the file is replaced
 # atomically and only holds the state of this moment.
 #

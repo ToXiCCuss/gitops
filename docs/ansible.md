@@ -163,7 +163,7 @@ journalctl -u k3s --since "7 days ago" | grep -E "leaderelection lost|slow fdata
 | `node_unattended_upgrades_last_run_timestamp_seconds` | last unattended-upgrades run |
 
 - Security updates install automatically, **never reboot** (`unattended_upgrades_reboot: false`): reboot one node at a time and only when the other two are fine
-- Alerts to Discord (`alert-rules-os-updates.yaml`): `RebootRequired` (>7 days), `UnattendedUpgradesStalled` (no run for 3 days), `SecurityUpdatesPending` (3 days)
+- No alerts (operator, 2026-12-31): look at the dashboard **Status**, panel "OS updates per host", also for an unattended-upgrades that no longer runs
 - Reboot yourself, one node after the other: `kubectl get nodes` shows three times `Ready`, `kubectl -n postgresql get cluster` three ready instances and `kubectl -n vault get pods` no pod that is not ready, before the next one goes
 - Check: `systemctl status prometheus-node-exporter node-update-status.timer`, `curl -s localhost:9100/metrics | grep -E "node_pending_updates|node_reboot"`
 
