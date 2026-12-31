@@ -90,6 +90,7 @@ A pod only accepts connections that its namespace lists. A new caller needs a ru
 | `valheim` | `games/kubectl/kube-valheim-network-policy.yaml` | both |
 
 - **Without a policy:** the operators (`cert-manager`, `cnpg-system`, `keda`, `netbird`, `vault-config-operator`), the gateways, `kube-system`, `renovate` and `dns-failover`
+- Policies add up: the ones of the Argo CD chart stay off (`argocd-values.yaml`), its policy for `argocd-server` allows every pod
 - The API server calls webhooks from the nodes, so their ports are open for every source
 - A new public address of a node: change it in `dev`, `prod`, the runners and Valheim too
 - Tests: `tests/network/platform-policies-test.sh` and `tests/network/policies-test.sh`, in a local cluster

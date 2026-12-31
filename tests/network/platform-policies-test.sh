@@ -239,6 +239,15 @@ test_public_addresses_of_nodes() {
   done
 }
 
+# Policies add up: one of the chart that allows everything would undo ours
+test_argocd_chart_has_no_policy() {
+  local manifests
+  manifests=$(helm template argocd argo-cd --repo https://argoproj.github.io/argo-helm --namespace argocd \
+    --values "$(native_path "$REPOSITORY_ROOT/kubernetes/argocd-values.yaml")")
+  assert_contains "the chart of Argo CD renders" "name: argocd-server" "$manifests"
+  assert_not_contains "the chart of Argo CD brings no policy of its own" "kind: NetworkPolicy" "$manifests"
+}
+
 main() {
   create_test_cluster
   load_images "$TOOLS_IMAGE"
@@ -253,6 +262,7 @@ main() {
   test_every_namespace
   test_webhooks_from_a_node
   test_public_addresses_of_nodes
+  test_argocd_chart_has_no_policy
   finish_tests
 }
 
