@@ -341,8 +341,8 @@ data:
               "links": [
                 {
                   "targetBlank": true,
-                  "title": "Pod details",
-                  "url": "/d/k8s_views_pods/kubernetes-views-pods?${datasource:queryparam}&var-namespace=${__data.fields.namespace}&${cluster:queryparam}&var-pod=${__data.fields.pod}&${resolution:queryparam}&${__url_time_range}"
+                  "title": "Resources of the namespace",
+                  "url": "/d/resources?var-namespace=${__data.fields.namespace}&${__url_time_range}"
                 }
               ],
               "mappings": [],
