@@ -36,32 +36,22 @@ data:
             "type": "custom",
             "name": "stage",
             "label": "Stage",
-            "description": "Namespace of the Spring apps: their services are named <app>.<namespace> (Istio and spring-boot-chart).",
-            "query": "dev and prod : dev|prod, dev : dev, prod : prod, all : .+",
+            "description": "Namespace of the Spring apps: their services are named <app>.<namespace> (Istio and spring-boot-chart). One at a time: the databases have the same name in both, the service graph would merge them.",
+            "query": "dev, prod",
             "current": {
-              "text": "dev and prod",
-              "value": "dev|prod"
+              "text": "prod",
+              "value": "prod"
             },
             "options": [
-              {
-                "selected": true,
-                "text": "dev and prod",
-                "value": "dev|prod"
-              },
               {
                 "selected": false,
                 "text": "dev",
                 "value": "dev"
               },
               {
-                "selected": false,
+                "selected": true,
                 "text": "prod",
                 "value": "prod"
-              },
-              {
-                "selected": false,
-                "text": "all",
-                "value": ".+"
               }
             ]
           },
