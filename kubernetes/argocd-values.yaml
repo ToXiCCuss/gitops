@@ -156,10 +156,14 @@ repoServer:
       env:
         - name: AVP_VERSION
           value: 1.16.1
+        # Of the linux_amd64 file, from the checksums.txt of the release: change it together with the version
+        - name: AVP_SHA256
+          value: 7f34bdc48f404e61765da0ea3de29dd2bb75824f97112e49904e339fb4f6fb16
       command: [sh, -c]
       args:
         - >-
-          curl -L https://github.com/argoproj-labs/argocd-vault-plugin/releases/download/v$(AVP_VERSION)/argocd-vault-plugin_$(AVP_VERSION)_linux_amd64 -o argocd-vault-plugin &&
+          curl -fL https://github.com/argoproj-labs/argocd-vault-plugin/releases/download/v$(AVP_VERSION)/argocd-vault-plugin_$(AVP_VERSION)_linux_amd64 -o argocd-vault-plugin &&
+          echo "$(AVP_SHA256)  argocd-vault-plugin" | sha256sum -c - &&
           chmod +x argocd-vault-plugin &&
           mv argocd-vault-plugin /custom-tools/
       volumeMounts:
