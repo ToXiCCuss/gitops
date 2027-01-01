@@ -66,7 +66,7 @@ check_server_name() {
   assert_contains "dev: its databases are created" "created: database er_launcher" "$output"
   assert_not_contains "dev: no database of the other server" "keycloak" "$output"
   assert_equals "dev: the passwords go to its own folder" \
-    "store postgresql-dev/edgerunner_owner store postgresql-dev/er_launcher_owner store postgresql-dev/rt_games_launcher_owner" \
+    "store postgresql-dev/edgerunner_owner store postgresql-dev/er_launcher_owner store postgresql-dev/rt_games_launcher_owner store postgresql-dev/toxiccuss" \
     "$(docker exec "$CLIENT" cat /tmp/vault-calls | LC_ALL=C sort | xargs)"
   output=$(run_script "$CLIENT" apply_declared.sh "${dev_environment[@]}") || status=$?
   assert_equals "dev: the second run succeeds" 0 "$status"

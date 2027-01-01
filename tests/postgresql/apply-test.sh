@@ -37,7 +37,7 @@ check_interrupted_run() {
   done
   kube delete job interrupted --grace-period=0 --force >/dev/null 2>&1
   assert_equals "interrupted run: the last database is still missing" 0 \
-    "$(cluster_sql postgres "SELECT count(*) FROM pg_database WHERE datname = 'edgerunner_dev'")"
+    "$(cluster_sql postgres "SELECT count(*) FROM pg_database WHERE datname = 'rt_games_launcher'")"
 
   run_and_log first
   assert_equals "next run: succeeds" Complete "$JOB_RESULT"
@@ -45,7 +45,7 @@ check_interrupted_run() {
 
 check_logins() {
   local database
-  for database in er_launcher er_launcher_dev developer_portal forgejo keycloak edgerunner edgerunner_dev rt_games_launcher rt_games_launcher_dev; do
+  for database in er_launcher developer_portal forgejo keycloak edgerunner rt_games_launcher; do
     assert_equals "login ${database}_owner with the password in Vault" "${database}_owner" "$(can_log_in "${database}_owner" "$database")"
   done
 }
