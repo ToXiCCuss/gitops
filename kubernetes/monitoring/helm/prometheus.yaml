@@ -116,8 +116,12 @@ spec:
                   limits:
                     cpu: 250m
                     memory: 256Mi
+                # resource: the default also reads Secrets, which lets Grafana read every Secret of the cluster
+                datasources:
+                  resource: configmap
                 dashboards:
                   enabled: true
+                  resource: configmap
                   searchNamespace: ALL
                   # The folder of a dashboard is the annotation grafana_folder of its ConfigMap, which only takes effect
                   # together with foldersFromFilesStructure.

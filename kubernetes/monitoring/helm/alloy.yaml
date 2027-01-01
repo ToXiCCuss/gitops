@@ -74,6 +74,13 @@ spec:
                 extra:
                   - name: geoip
                     emptyDir: {}
+            # Only what discovery.kubernetes and loki.source.kubernetes need. The default also reads every Secret of the
+            # cluster, a further component may need its rule from the values of the chart
+            rbac:
+              rules:
+                - apiGroups: [""]
+                  resources: ["pods", "pods/log", "namespaces"]
+                  verbs: ["get", "list", "watch"]
             # The config-reloader sidecar: 7 days at most 46 MiB and no measurable CPU
             configReloader:
               resources:
