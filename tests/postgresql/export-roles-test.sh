@@ -29,7 +29,7 @@ main() {
   stub_vault "$SOURCE"
   wait_for_postgres "$SOURCE"
   wait_for_postgres "$TARGET"
-  docker exec "$SOURCE" sh -c "sed -i 's/^people: {}/people: {anna: {forgejo: rw}}/' $WORK_DIR/databases/postgresql.yaml && $WORK_DIR/scripts/postgresql/apply_declared.sh" >/dev/null 2>&1
+  docker exec "$SOURCE" sh -c "sed -i 's/^people:/people:\n  anna: {forgejo: rw}/' $WORK_DIR/databases/postgresql.yaml && $WORK_DIR/scripts/postgresql/apply_declared.sh" >/dev/null 2>&1
   sql "$SOURCE" "CREATE ROLE prometheus LOGIN; GRANT pg_monitor TO prometheus; CREATE ROLE backup LOGIN; GRANT pg_read_all_data TO backup; $OPERATOR_ROLES" >/dev/null
   sql "$TARGET" "$OPERATOR_ROLES" >/dev/null
   postgres_hash=$(sql "$TARGET" "SELECT rolpassword FROM pg_authid WHERE rolname = 'postgres'")

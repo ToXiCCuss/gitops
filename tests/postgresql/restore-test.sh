@@ -37,7 +37,7 @@ fill_source() {
   copy_repository "$SOURCE"
   stub_vault "$SOURCE"
   wait_for_postgres "$SOURCE"
-  docker exec "$SOURCE" sh -c "sed -i 's/^people: {}/people: {anna: {forgejo: ro}}/' $WORK_DIR/databases/postgresql.yaml && $WORK_DIR/scripts/postgresql/apply_declared.sh" >/dev/null 2>&1
+  docker exec "$SOURCE" sh -c "sed -i 's/^people:/people:\n  anna: {forgejo: ro}/' $WORK_DIR/databases/postgresql.yaml && $WORK_DIR/scripts/postgresql/apply_declared.sh" >/dev/null 2>&1
   source_sql postgres "ALTER ROLE anna PASSWORD '$OLD_PASSWORD'" >/dev/null
   for database in "${DATABASES[@]}"; do
     source_sql postgres "ALTER ROLE ${database}_owner PASSWORD '$OLD_PASSWORD'" >/dev/null
@@ -132,7 +132,7 @@ check_audit_log() {
 
 check_apply_run() {
   local result output
-  commit_to_git "sed -i 's/^people: {}/people: {anna: {forgejo: ro}}/' databases/postgresql.yaml"
+  commit_to_git "sed -i 's/^people:/people:\n  anna: {forgejo: ro}/' databases/postgresql.yaml"
   result=$(run_apply_job after-the-restore)
   output=$(kube logs job/after-the-restore 2>&1)
   assert_equals "the CronJob succeeds" Complete "$result"
