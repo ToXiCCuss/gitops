@@ -23,6 +23,19 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "Chart version of Argo CD in the helm command, which is run by hand after the merge (docs/updates.md)",
+      "managerFilePatterns": [
+        "/^kubernetes/argocd-values\\.yaml$/"
+      ],
+      "matchStrings": [
+        "# renovate: argo-cd\\n.+--version (?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "argo-cd",
+      "datasourceTemplate": "helm",
+      "registryUrlTemplate": "https://argoproj.github.io/argo-helm"
+    },
+    {
+      "customType": "regex",
       "description": "k3s version of the Ansible role (the upgrade itself stays manual, see docs/updates.md)",
       "managerFilePatterns": [
         "/^ansible/roles/k3s/defaults/main\\.yml$/"

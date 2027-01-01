@@ -1,3 +1,6 @@
+# Not synced by Argo CD: a change here, also of the version, only takes effect with this command (docs/kubernetes.md)
+# renovate: argo-cd
+# helm upgrade argocd argo/argo-cd -n argocd --version 10.21.2 --values kubernetes/argocd-values.yaml
 global:
   logging:
     format: json

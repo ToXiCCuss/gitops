@@ -188,12 +188,14 @@ Dashboard `Public traffic` (folder Observability, `monitoring/kubectl/dashboard-
 
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm
-helm install argocd argo/argo-cd -n argocd --values argocd-values.yaml --create-namespace
+helm install argocd argo/argo-cd -n argocd --version <version> --values kubernetes/argocd-values.yaml --create-namespace
 
-# later, to apply changes to argocd-values.yaml. Without --version helm would also update Argo CD to the newest chart:
-helm list -n argocd   # installed version: column CHART
-helm upgrade argocd argo/argo-cd -n argocd --version <installed version> --values argocd-values.yaml
+# later, to apply changes to argocd-values.yaml or a new version:
+helm repo update argo
+helm upgrade argocd argo/argo-cd -n argocd --version <version> --values kubernetes/argocd-values.yaml
 ```
+
+The version is in the first lines of `argocd-values.yaml`, Renovate raises it there. Without `--version` helm would take the newest chart.
 
 Argo CD is not part of GitOps: a change of `argocd-values.yaml` only takes effect with `helm upgrade` (controller restarts briefly, Applications keep running).
 
