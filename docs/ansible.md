@@ -11,6 +11,7 @@ Host setup of the k3s nodes `nodecw01` to `nodecw03`. Run everything from `ansib
 | Dry run | `ansible-playbook -i inventory.ini site.yml --check --diff` |
 | Apply | `ansible-playbook -i inventory.ini site.yml` |
 | One role | add `--tags <firewall\|k3s\|node_exporter\|wireguard>` |
+| Overview | `python3 ../scripts/ansible/list_tools.py`: all installed tools (read from the roles) and the commands above |
 
 - Playbook runs **locally on each host** (`/root/gitops/ansible`), the checkout comes via `git pull`
 - Hosts cannot push to Git; edit on the workstation
