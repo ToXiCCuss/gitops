@@ -1,6 +1,6 @@
 # Concept: Own PostgreSQL for dev
 
-Status: decided (2026-12-31). The server, its jobs, alerts and access are live since 2027-01-01. The dev databases start empty there under their new names. Open: the deletion of the old ones on the server of prod. The running servers: [databases.md](../databases.md#the-server-of-dev).
+Status: decided (2026-12-31). The server, its jobs, alerts and access are live since 2027-01-01. The dev databases start empty there under their new names. The old ones on the server of prod are removed, `dev` has no network access to it any more. The running servers: [databases.md](../databases.md#the-server-of-dev).
 
 ## Context
 

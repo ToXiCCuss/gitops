@@ -29,7 +29,7 @@ check_overlap() {
   wait
   assert_equals "both runs succeed" "0 0" "$(docker exec "$HOST" bash -c 'echo $(cat /tmp/status-1 /tmp/status-2)')"
   assert_equals "every password is stored once" "" "$(docker exec "$HOST" bash -c 'sort /tmp/vault-calls | uniq -d')"
-  for login in forgejo_owner edgerunner_dev_owner; do
+  for login in forgejo_owner edgerunner_owner; do
     assert_equals "$login logs in with the password in Vault" "$login" \
       "$(docker exec "$HOST" bash -c "PGPASSWORD=\$(cat /tmp/vault/$login) psql -h \$(hostname -i) -qAt -U $login -d ${login%_owner} -c 'SELECT session_user'" 2>&1)"
   done
@@ -38,7 +38,7 @@ check_overlap() {
 # A run that was killed must not keep the next one out
 check_killed_run() {
   local status=0
-  docker exec "$HOST" sh -c "sudo -u postgres psql -qAt -c \"DROP DATABASE edgerunner_dev\" -c \"DROP ROLE edgerunner_dev_owner\"" >/dev/null
+  docker exec "$HOST" sh -c "sudo -u postgres psql -qAt -c \"DROP DATABASE edgerunner\" -c \"DROP ROLE edgerunner_owner\"" >/dev/null
   docker exec "$HOST" bash -c "timeout --signal=KILL 2 $WORK_DIR/scripts/postgresql/apply_declared.sh" >/dev/null 2>&1 || true
   docker exec "$HOST" timeout 60 "$WORK_DIR/scripts/postgresql/apply_declared.sh" >/dev/null 2>&1 || status=$?
   assert_equals "after a killed run: the next one succeeds" 0 "$status"
