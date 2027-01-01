@@ -172,6 +172,7 @@ Sidecars and gateways send spans as OTLP/gRPC to Tempo (`monitoring/helm/tempo.y
 | Loki | `monitoring/helm/loki.yaml`, namespace `loki`, one pod on `nodecw01`, filesystem storage, 7 days, no backup, cluster-internal only (`loki.loki:3100`, no gateway entry) |
 | Alloy | `monitoring/helm/alloy.yaml`, namespace `alloy`, reads logs of all pods via the Kubernetes API, pushes to Loki. Also takes the metrics of RustFS ([backup-services.md](backup-services.md#metrics)) |
 | Labels | only `namespace`, `pod`, `container`, `app`; ids like `traceId` are never labels: `{app="er-launcher-service"} \|= "<id>"` |
+| Dropped lines | Alloy drops `no jobs found` of the namespace `tempo`: the backend worker logs it as warning and error whenever there is nothing to compact. Count: `loki_process_dropped_lines_total{reason="tempo_idle"}` |
 | Datasources | `Loki` and `Tempo` from ConfigMap `monitoring/kubectl/loki.yaml`; trace id in a log line opens the trace (expects `[app,traceId,spanId]` or ECS JSON `"traceId"`) and back |
 | Search | dashboard **Logs** (all pods, `detected_level` of Loki, free LogQL filter) and **Spring Logs** (level, trace id, MDC value) |
 | MDC values | an app with `spring-boot.logging.springJson: true` in `kubernetes-values` logs JSON, every MDC value is a field: `{namespace="dev"} \| json \| job="purgeAuthData"` |

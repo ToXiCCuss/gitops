@@ -148,7 +148,7 @@ spec:
 
                   // The access log of the public gateway (JSON, istio/istio-operator.yaml) gets the country as a label and the
                   // provider as structured metadata. The client address stays in the line, as a label it would be far too
-                  // high-cardinality. Everything else only loses the label job.
+                  // high-cardinality. Everything else only loses the label job, the idle messages of Tempo are dropped.
                   loki.process "geoip" {
                     forward_to = [loki.write.default.receiver]
 
@@ -156,6 +156,13 @@ spec:
                     // which "| json" then calls job_extracted.
                     stage.label_drop {
                       values = ["job"]
+                    }
+
+                    // The backend worker of Tempo logs a warning and an error each time the scheduler has no job for it.
+                    stage.match {
+                      selector            = "{namespace=\"tempo\"} |= \"code = NotFound desc = no jobs found\""
+                      action              = "drop"
+                      drop_counter_reason = "tempo_idle"
                     }
 
                     stage.match {
