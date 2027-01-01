@@ -5,6 +5,10 @@ databases:
   er_launcher: {}
   edgerunner: {}
   rt_games_launcher: {}
-people: {}
+people:
+  toxiccuss:
+    er_launcher: rw
+    edgerunner: rw
+    rt_games_launcher: rw
 removed:
   databases: [er_launcher_dev, edgerunner_dev, rt_games_launcher_dev]
