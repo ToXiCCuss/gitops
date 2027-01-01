@@ -32,7 +32,7 @@ spec:
   syncPolicy:
     managedNamespaceMetadata:
       labels:
-        pod-security.kubernetes.io/enforce: baseline
+        pod-security.kubernetes.io/enforce: restricted
     automated:
       prune: true
       selfHeal: true

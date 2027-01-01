@@ -100,6 +100,8 @@ A pod only accepts connections that its namespace lists. A new caller needs a ru
 
 Most namespaces enforce the Pod Security level `baseline` (label `pod-security.kubernetes.io/enforce`): the API server refuses pods that are privileged, use the host network, a `hostPort` or a `hostPath`, or add capabilities. The label is in `secrets/namespaces.yaml`, or under `managedNamespaceMetadata` of the Application that creates the namespace.
 
+`cert-manager`, `cnpg-system`, `dns-failover`, `keda`, `loki`, `prometheus` and `renovate` enforce the stricter level `restricted`: a pod there also has to run as non-root, drop all capabilities, forbid privilege escalation and set a seccomp profile. If a chart update brings a pod without these settings, set them in the values of the chart, or go back to `baseline`.
+
 | Without the label | Reason |
 |---|---|
 | `dev`, `prod` | the init container of the Istio sidecar needs `NET_ADMIN` and `NET_RAW` (no Istio CNI plugin) |
@@ -110,7 +112,7 @@ Most namespaces enforce the Pod Security level `baseline` (label `pod-security.k
 | `argocd`, `default` | not declared in this repo |
 
 - The level only applies to new pods. A refused pod does not appear at all, the reason is in the events: `kubectl -n <namespace> get events --field-selector reason=FailedCreate`
-- Test a namespace before it gets the label, this changes nothing: `kubectl label --dry-run=server --overwrite ns <namespace> pod-security.kubernetes.io/enforce=baseline`. It only sees running pods, check CronJobs in their manifest
+- Test a namespace before it gets the label, this changes nothing: `kubectl label --dry-run=server --overwrite ns <namespace> pod-security.kubernetes.io/enforce=<level>`. It only sees existing pods, check CronJobs and Helm hooks in their manifests
 
 ## Deployment guide
 
