@@ -29,6 +29,9 @@ spec:
                   cpu: 200m
                   memory: 512Mi
   syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: baseline
     automated:
       prune: true
       selfHeal: true

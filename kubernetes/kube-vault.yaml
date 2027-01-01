@@ -84,6 +84,9 @@ spec:
       jsonPointers:
         - /webhooks
   syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: baseline
     automated:
       prune: true
       selfHeal: true

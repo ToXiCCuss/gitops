@@ -96,6 +96,22 @@ A pod only accepts connections that its namespace lists. A new caller needs a ru
 - A new public address of a node: change it in `dev`, `prod`, the runners and Valheim too
 - Tests: `tests/network/platform-policies-test.sh` and `tests/network/policies-test.sh`, in a local cluster
 
+## Pod security
+
+Most namespaces enforce the Pod Security level `baseline` (label `pod-security.kubernetes.io/enforce`): the API server refuses pods that are privileged, use the host network, a `hostPort` or a `hostPath`, or add capabilities. The label is in `secrets/namespaces.yaml`, or under `managedNamespaceMetadata` of the Application that creates the namespace.
+
+| Without the label | Reason |
+|---|---|
+| `dev`, `prod` | the init container of the Istio sidecar needs `NET_ADMIN` and `NET_RAW` (no Istio CNI plugin) |
+| `istio-system`, `netbird-server`, `valheim` | `hostPort` |
+| `netbird` | the router pods are privileged |
+| `forgejo-runner` | rootless BuildKit runs without seccomp and AppArmor |
+| `kube-system` | system services, the volumes of local-path are created with a `hostPath` |
+| `argocd`, `default` | not declared in this repo |
+
+- The level only applies to new pods. A refused pod does not appear at all, the reason is in the events: `kubectl -n <namespace> get events --field-selector reason=FailedCreate`
+- Test a namespace before it gets the label, this changes nothing: `kubectl label --dry-run=server --overwrite ns <namespace> pod-security.kubernetes.io/enforce=baseline`. It only sees running pods, check CronJobs in their manifest
+
 ## Deployment guide
 
 Order for a fresh cluster. After a total loss follow [backups.md](backups.md#restore) for the data; NetBird comes after them, `kubectl` works through the SSH tunnel until then ([above](#access-with-kubectl)):

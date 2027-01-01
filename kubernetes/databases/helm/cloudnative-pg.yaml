@@ -30,6 +30,9 @@ spec:
               requests: {cpu: 50m, memory: 128Mi}
               limits: {cpu: "1", memory: 512Mi}
   syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: baseline
     automated:
       prune: true
       selfHeal: true
