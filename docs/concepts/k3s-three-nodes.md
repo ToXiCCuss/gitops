@@ -65,7 +65,7 @@ The disks are the main risk: `fdatasync` p99 is 20 to 45 ms and stalls of up to 
 | etcd timers | `heartbeat-interval=1000`, `election-timeout=10000` (ms), above the longest measured stall |
 | Leader election of the k3s components | 60/45/5 s, shorter than on `k8sdev01` (120/90/10 s): the lease delays the moment a lost server is noticed |
 | Write load | no Longhorn, a limit for parallel CI jobs |
-| Alerts | existing `K3sRestarted` and `EtcdDiskStalled`, new: leader changes, fewer than three etcd members |
+| Alerts | existing `K3sRestarted`, new: leader changes, fewer than three etcd members |
 
 **Plan B** if etcd stays unstable with three members: one server and two agents. Running apps survive the loss of an agent. While the server is down, running apps continue, but nothing is rescheduled.
 

@@ -550,7 +550,7 @@ data:
           "id": 17,
           "type": "timeseries",
           "title": "Disk stalls",
-          "description": "Writes to the WAL that took longer than about 1 s, 4 s and 8 s; the last one fires the alert EtcdDiskStalled. Long ones can end k3s (docs/ansible.md)",
+          "description": "Writes to the WAL that took longer than about 1 s, 4 s and 8 s. Long ones can end k3s (docs/ansible.md)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
