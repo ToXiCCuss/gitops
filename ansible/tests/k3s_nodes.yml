@@ -42,6 +42,7 @@
           - k3s_config['etcd-arg'] == ['heartbeat-interval=1000', 'election-timeout=10000']
           - k3s_config['kube-apiserver-arg'] == ['default-not-ready-toleration-seconds=60', 'default-unreachable-toleration-seconds=60']
           - k3s_config['flannel-backend'] == 'vxlan'
+          - k3s_config['secrets-encryption'] is true
           - k3s_config['flannel-iface'] == wireguard_interface
           - _scope_host in wireguard_hosts
           - k3s_config['disable'] == ['traefik', 'servicelb']

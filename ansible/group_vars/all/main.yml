@@ -103,6 +103,9 @@ k3s_config:
   etcd-arg:
     - heartbeat-interval=1000
     - election-timeout=10000
+  # Secrets are encrypted in etcd and its snapshots. Not enough alone on a running cluster, and a server with another value
+  # than k3s_first_server does not start: docs/ansible.md, Secrets encryption
+  secrets-encryption: true
 
 # ── Resolution helpers ───────────────────────────────────────────────────────
 # Merge the "all" layer with the current host's layer once; host entries win.

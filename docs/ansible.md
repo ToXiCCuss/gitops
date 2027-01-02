@@ -128,6 +128,23 @@ install -D -m 600 /dev/stdin /etc/rancher/k3s/cluster-token       # paste the to
 
 - The other servers need the **long form** `K10<CA hash>::server:<token>` from `/var/lib/rancher/k3s/server/token` of the first server. With the short one they would trust any server that answers, so the role refuses it
 
+### Secrets encryption
+
+`secrets-encryption: true` in `k3s_config`: k3s encrypts the Secrets in etcd and in its snapshots. The key is on every server (`/var/lib/rancher/k3s/server/cred/encryption-config.json`), so it helps against a copied snapshot or database, not against root on a node.
+
+- **All servers need the same value.** The others compare theirs with `k3s_first_server` at the start and stop with `critical configuration value mismatch`, so this one always goes first and the others follow right after it
+- State: `k3s secrets-encrypt status`, expected `Enabled`, `reencrypt_finished` and `All hashes match`
+
+Switch it on in a running cluster (k3s `v1.37.4`, [k3s docs](https://docs.k3s.io/cli/secrets-encrypt)). Start only with three nodes `Ready`, continue after each restart only when the node is `Ready` again:
+
+1. `nodecw01`: `k3s etcd-snapshot save --name before-encryption`, then `k3s secrets-encrypt enable`
+2. `nodecw01`, then `nodecw02`, then `nodecw03`: playbook with `--tags k3s`, it restarts k3s
+3. `nodecw01`: the status shows `Disabled`, stage `start`, `All hashes match`. Otherwise stop here
+4. `nodecw01`: `k3s secrets-encrypt rotate-keys`, then wait until the status shows `reencrypt_finished` (about 5 Secrets per second). **No restart before that**
+5. `nodecw01`, then `nodecw02`, then `nodecw03`: `systemctl restart k3s`
+6. The status shows `Enabled`, `reencrypt_finished`, `All hashes match`
+7. After a few days without problems delete the snapshots that still hold plain text: `k3s etcd-snapshot ls`, then on the node that has the file `k3s etcd-snapshot delete <name>`. The scheduled ones leave by themselves (k3s keeps five), `before-encryption` does not
+
 ### Tests
 
 They read variables and temporary files only and change nothing on the host. Run them after a change to the role `k3s` or to the node variables:
