@@ -183,6 +183,35 @@ spec:
                 limits:
                   memory: 256Mi
                   cpu: 250m
+              # The default of the chart without secrets: to count them it would have to read every Secret of the cluster
+              collectors:
+                - certificatesigningrequests
+                - configmaps
+                - cronjobs
+                - daemonsets
+                - deployments
+                - endpointslices
+                - horizontalpodautoscalers
+                - ingresses
+                - jobs
+                - leases
+                - limitranges
+                - mutatingwebhookconfigurations
+                - namespaces
+                - networkpolicies
+                - nodes
+                - persistentvolumeclaims
+                - persistentvolumes
+                - poddisruptionbudgets
+                - pods
+                - replicasets
+                - replicationcontrollers
+                - resourcequotas
+                - services
+                - statefulsets
+                - storageclasses
+                - validatingwebhookconfigurations
+                - volumeattachments
               # Since v2.0 the kube_*_labels metrics only exist for the resources listed here; the dashboards
               # "Kubernetes / Views / Global" and "Namespaces" count them.
               metricLabelsAllowlist:
