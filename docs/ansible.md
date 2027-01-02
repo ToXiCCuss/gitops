@@ -23,7 +23,7 @@ Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets 
 
 | Role | Hosts | Purpose |
 |---|---|---|
-| `base` | all | timezone, inotify limits, journal limit (500M, 14 days), unattended-upgrades (no auto reboot) |
+| `base` | all | timezone, inotify limits, journal limit (500M, 14 days), unattended-upgrades (no auto reboot), unused network protocols blocked (`blocked_kernel_modules`; check: `modprobe sctp` fails) |
 | `netbird` | `netbird_hosts` (all nodes) | install client; join is manual |
 | `firewall` | all nodes | UFW from `_k3s_node_firewall_rules` and `host_config.<host>.firewall_rules` |
 | `node_exporter` | all nodes | exporter + textfile collector + update status |

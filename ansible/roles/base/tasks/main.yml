@@ -45,6 +45,16 @@
     - { name: fs.inotify.max_user_instances, value: "{{ inotify_max_user_instances }}" }
     - { name: fs.inotify.max_user_watches, value: "{{ inotify_max_user_watches }}" }
 
+# A module that is already loaded stays until the next reboot
+- name: Block the kernel modules of unused network protocols
+  copy:
+    dest: /etc/modprobe.d/60-unused-protocols.conf
+    content: |
+      {% for module in blocked_kernel_modules %}
+      install {{ module }} /bin/false
+      {% endfor %}
+    mode: "0644"
+
 # The drop-in directory does not exist on a fresh Debian install
 - name: Create the journald drop-in directory
   file:
