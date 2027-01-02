@@ -98,6 +98,7 @@ netbird status -d    # "Wireguard port: 51821"; on your machine the host shows "
 | Etcd | embedded (`cluster-init`); snapshots only local in `/var/lib/rancher/k3s/server/db/snapshots` of every node, twice a day, on purpose **not backed up** ([concept](concepts/k3s-three-nodes.md#backups)) |
 | Lost node | pods without a local volume start on another node 60 s after the node counts as dead, not 300 s (`kube-apiserver-arg`). Applies to pods created after the change: restart older ones once |
 | Leader election | `k3s_leader_election`: 60 s lease, 45 s renew deadline, 5 s retry for `kube-scheduler`, `kube-controller-manager`, the cloud controller manager (flags, default 15/10/2) and the k3s controllers `k3s` and `k3s-etcd` (`/etc/default/k3s`, default 45/30/2), see [below](#k3s-restarts-by-itself) |
+| Hardening | `kubelet-arg`: a pod without a seccomp profile gets `RuntimeDefault`, and one pod has at most 4096 processes and threads. Both apply to containers and pods started after the change. `kube-apiserver-arg`: a Service with `externalIPs` is refused |
 | Istio | installed by hand, see [kubernetes.md](kubernetes.md#istio-installation) |
 | Disabled | `traefik` (Istio is the ingress) and `servicelb`: a Service of type `LoadBalancer` stays `<pending>` instead of being published on the public IP past UFW. All servers need the same `disable` list |
 

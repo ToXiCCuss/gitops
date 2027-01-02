@@ -40,13 +40,21 @@
         that:
           - k3s_node_ip == k3s_nodes[_scope_host].cluster_address
           - k3s_config['etcd-arg'] == ['heartbeat-interval=1000', 'election-timeout=10000']
-          - k3s_config['kube-apiserver-arg'] == ['default-not-ready-toleration-seconds=60', 'default-unreachable-toleration-seconds=60']
+          - "'default-not-ready-toleration-seconds=60' in k3s_config['kube-apiserver-arg']"
+          - "'default-unreachable-toleration-seconds=60' in k3s_config['kube-apiserver-arg']"
           - k3s_config['flannel-backend'] == 'vxlan'
           - k3s_config['flannel-iface'] == wireguard_interface
           - _scope_host in wireguard_hosts
           - k3s_config['disable'] == ['traefik', 'servicelb']
           - k3s_config['tls-san'] == ['10.254.0.11', '10.254.0.12', '10.254.0.13']
           - "'cluster-init' not in k3s_config"
+
+    # The list of admission plugins replaces the one of k3s: without NodeRestriction a node could change the objects of others
+    - name: Every node gets the hardening flags
+      ansible.builtin.assert:
+        that:
+          - "'enable-admission-plugins=NodeRestriction,DenyServiceExternalIPs' in k3s_config['kube-apiserver-arg']"
+          - k3s_config['kubelet-arg'] == ['seccomp-default=true', 'pod-max-pids=4096']
 
     # The nodes and the Service must name the same address, and only 10.43.0.16 to 10.43.0.255 is never given to another Service
     - name: The nodes know the address of the registry

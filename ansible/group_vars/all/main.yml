@@ -87,6 +87,14 @@ k3s_config:
   kube-apiserver-arg:
     - default-not-ready-toleration-seconds=60
     - default-unreachable-toleration-seconds=60
+    # Replaces the list of k3s, so NodeRestriction has to stay in it. The second plugin refuses Services with externalIPs,
+    # which could take over the traffic to any address
+    - enable-admission-plugins=NodeRestriction,DenyServiceExternalIPs
+  kubelet-arg:
+    # Pods without a seccomp profile of their own get RuntimeDefault instead of none
+    - seccomp-default=true
+    # Processes and threads of one pod. Without a limit a single pod can use up all of the node
+    - pod-max-pids=4096
   kube-controller-manager-arg: "{{ ['bind-address=0.0.0.0'] + _k3s_leader_election_args }}"
   kube-proxy-arg:
     - metrics-bind-address=0.0.0.0
