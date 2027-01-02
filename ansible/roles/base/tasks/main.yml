@@ -45,6 +45,37 @@
     - { name: fs.inotify.max_user_instances, value: "{{ inotify_max_user_instances }}" }
     - { name: fs.inotify.max_user_watches, value: "{{ inotify_max_user_watches }}" }
 
+- name: Harden the kernel settings
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-hardening.conf
+    state: present
+    reload: yes
+  loop: "{{ hardening_sysctls | dict2items }}"
+
+# TCP forwarding stays on: the way to kubectl without NetBird and the login of rclone use it. Of two values sshd takes the
+# first, and it reads this folder before its own file
+- name: Switch off the SSH forwarding that nobody uses
+  copy:
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    content: |
+      X11Forwarding no
+      AllowAgentForwarding no
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: reload ssh
+
+# A module that is already loaded stays until the next reboot
+- name: Block the kernel modules of unused network protocols
+  copy:
+    dest: /etc/modprobe.d/60-unused-protocols.conf
+    content: |
+      {% for module in blocked_kernel_modules %}
+      install {{ module }} /bin/false
+      {% endfor %}
+    mode: "0644"
+
 # The drop-in directory does not exist on a fresh Debian install
 - name: Create the journald drop-in directory
   file:

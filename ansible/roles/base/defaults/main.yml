@@ -6,6 +6,17 @@ server_timezone: "Europe/Berlin"
 inotify_max_user_instances: 1024
 inotify_max_user_watches: 524288
 
+# Network protocols that nothing here uses. Their kernel modules load on demand and had security holes before
+blocked_kernel_modules: [dccp, rds, sctp, tipc]
+
+# Kernel settings that make an attack from a process on the host or in a pod harder. Not changed on purpose: ip_forward and
+# rp_filter (the pod network and the tunnels need them), kernel.modules_disabled (k3s and WireGuard load modules)
+hardening_sysctls:
+  dev.tty.ldisc_autoload: 0
+  fs.protected_fifos: 2
+  kernel.kptr_restrict: 2
+  kernel.yama.ptrace_scope: 1
+
 # systemd journal: without a limit it may take 10 % of the disk (at most 4 GiB).
 # Whichever of the two limits is reached first removes the oldest entries.
 journald_max_use: 500M
