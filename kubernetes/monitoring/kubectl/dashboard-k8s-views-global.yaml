@@ -582,16 +582,6 @@ data:
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "sum(kube_secret_info{cluster=\"$cluster\"})",
-              "interval": "",
-              "legendFormat": "Secrets",
-              "refId": "L"
-            },
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
               "expr": "sum(kube_networkpolicy_labels{cluster=\"$cluster\"})",
               "interval": "",
               "legendFormat": "Network Policies",
