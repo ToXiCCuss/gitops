@@ -3,3 +3,9 @@
   service:
     name: systemd-journald
     state: restarted
+
+# Open connections stay
+- name: reload ssh
+  service:
+    name: ssh
+    state: reloaded

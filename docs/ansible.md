@@ -23,7 +23,7 @@ Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets 
 
 | Role | Hosts | Purpose |
 |---|---|---|
-| `base` | all | timezone, inotify limits, journal limit (500M, 14 days), unattended-upgrades (no auto reboot), unused network protocols blocked (`blocked_kernel_modules`; check: `modprobe sctp` fails) |
+| `base` | all | timezone, inotify limits, journal limit (500M, 14 days), unattended-upgrades (no auto reboot), unused network protocols blocked (`blocked_kernel_modules`; check: `modprobe sctp` fails), kernel settings (`hardening_sysctls`), SSH without X11 and agent forwarding |
 | `netbird` | `netbird_hosts` (all nodes) | install client; join is manual |
 | `firewall` | all nodes | UFW from `_k3s_node_firewall_rules` and `host_config.<host>.firewall_rules` |
 | `node_exporter` | all nodes | exporter + textfile collector + update status |
@@ -35,7 +35,7 @@ Host lists are in `group_vars/all/main.yml`. A host in the map `k3s_nodes` gets 
 
 - Rules of every node: `_k3s_node_firewall_rules` (everything on the interface `wg0`, from outside only the WireGuard port, SSH only on the interface `wt0` of NetBird). More for a single host: `host_config.<host>.firewall_rules`; `comment` required, `port`/`proto`/`from_ip`/`interface` optional (no port = all ports for `from_ip`)
 - Default: deny incoming
-- SSH (22) is open for NetBird only (`ssh root@nodecw01.rjst.internal`), with a key only. The key comes from the hoster, Ansible does not manage SSH: on a new node check with `sshd -T | grep -i passwordauthentication` that the password login is off. **When NetBird is down:** the console in the panel of the hoster, login `root` with its password
+- SSH (22) is open for NetBird only (`ssh root@nodecw01.rjst.internal`), with a key only. The key comes from the hoster, Ansible does not manage the login: on a new node check with `sshd -T | grep -i passwordauthentication` that the password login is off. **When NetBird is down:** the console in the panel of the hoster, login `root` with its password
 - On hosts in `netbird_hosts`: deny + enable **only while `netbird status` shows `Management: Connected`**, else a warning and the policy stays untouched (an active firewall stays active). Join NetBird first, then re-run
 - Removing an entry from `firewall_rules` does not delete the rule: move it to `_k3s_node_firewall_rules_removed` or `host_config.<host>.firewall_rules_removed` (same format, `port`/`proto`/`from_ip` must match), the playbook then deletes it, but only while NetBird is connected. Drop the entry once it has run on the host
 - Check: `--tags firewall --check --diff`, compare with `ufw status verbose`
